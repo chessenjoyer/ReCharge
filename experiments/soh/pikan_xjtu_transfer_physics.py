@@ -716,6 +716,7 @@ def benchmark_overview(table):
         "shared_current_pikan": ("shared_pikan", "validated_blend"),
         "b1_seed_ensemble": ("mean_of_three",),
         "b1_mape_selection": ("mape_at_valid_rmse",),
+        "b1_robust_loss": ("RelativeHuber", "SmoothedMAPE", "validated_robust_blend"),
     }
     for folder, recipes in supplements.items():
         path = OUT / folder / "comparison.csv"

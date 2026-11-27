@@ -18,6 +18,10 @@
 
 ## Результаты
 
+- [Подробный отчёт по XJTU, TJU, MIT и HUST](processed_results/neural_benchmark/neural_benchmark_report.md)
+- [11 групп на признаках статьи](processed_results/neural_benchmark/same_features.csv)
+- [11 групп с отдельным экспериментом на полной кривой заряда B1](processed_results/neural_benchmark/extended_inputs.csv)
+- [График по всем четырём наборам](Figures/benchmark_all_datasets.png)
 - [Новые эксперименты на всех шести батчах XJTU](processed_results/xjtu/xjtu_transfer_report.md)
 - [Сводка по каждому батчу и минимумам статьи](processed_results/xjtu/article_overview_by_batch.csv)
 - [График ошибок относительно минимумов статьи](Figures/xjtu_article_overview.png)
@@ -87,6 +91,26 @@ python experiments/soh/pikan_xjtu_transfer_physics.py --stage report
 
 Стадия `report` собирает метрики всех завершённых экспериментов и строит график.
 Выборы на валидации сохранены в [протоколе XJTU](processed_results/xjtu/protocol/).
+
+## Нейросетевые эксперименты
+
+Для B1 на признаках статьи проверены устойчивые функции потерь внутри PIKAN Opt.
+Для отдельного эксперимента на полной кривой заряда нужен исходный архив XJTU
+`Battery Dataset.zip` с файлами `Batch-1/2C_battery-*.mat`.
+
+```bash
+python experiments/soh/pikan_xjtu_b1_robust_loss.py --stage train
+python experiments/soh/pikan_xjtu_b1_robust_loss.py --stage test
+python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage prepare --archive "Battery Dataset.zip"
+python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage audit --archive "Battery Dataset.zip"
+python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage train
+python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage test
+python experiments/soh/pikan_cross_dataset_calibration.py
+python experiments/soh/pikan_final_benchmark_report.py
+```
+
+Для последней команды нужна зависимость `.[plots]`. Настройки, метрики и проверка
+совпадения циклов доступны в [результатах нейросетевых экспериментов](processed_results/neural_benchmark/).
 
 ## Источники
 

@@ -19,7 +19,7 @@
 
 | Батч | Вход по времени | Эксперимент | Получилось | Точный минимум авторов | Обе ниже |
 |---|---|---|---:|---:|:---:|
-| XJTU_B1 | Полная история | profile_calibration / age_profile_tuned_pikan | 0,3485 / 0,3190 | 0,3852 / 0,3121 | — |
+| XJTU_B1 | Полная история | b1_robust_loss / SmoothedMAPE | 0,3333 / 0,2967 | 0,3852 / 0,3121 | Да |
 | XJTU_B2 | До текущего цикла включительно | transfer / incumbent | 0,6850 / 0,5910 | 0,9343 / 0,8547 | Да |
 | XJTU_B3 | Полная история | residual_calibration / offset_incumbent | 0,7554 / 0,6420 | 0,7967 / 0,6643 | Да |
 | XJTU_B4 | Полная история | residual_calibration / ridge_best_validation | 0,4118 / 0,3886 | 0,5939 / 0,4986 | Да |

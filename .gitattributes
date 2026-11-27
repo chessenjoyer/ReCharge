@@ -1,2 +1,4 @@
 * text=auto eol=lf
 processed_results/xjtu/protocol/**/*.json -text !eol whitespace=cr-at-eol
+processed_results/neural_benchmark/**/*.json -text !eol whitespace=cr-at-eol
+processed_results/neural_benchmark/b1_charge_curves/charge_alignment.csv -text !eol whitespace=cr-at-eol
