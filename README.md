@@ -18,6 +18,7 @@
 
 ## Результаты
 
+- [Полный отчёт Word по XJTU, TJU, MIT и HUST](processed_results/neural_benchmark/ReCharge_SoH_Full_Report.docx)
 - [Подробный отчёт по XJTU, TJU, MIT и HUST](processed_results/neural_benchmark/neural_benchmark_report.md)
 - [11 групп на признаках статьи](processed_results/neural_benchmark/same_features.csv)
 - [11 групп с отдельным экспериментом на полной кривой заряда B1](processed_results/neural_benchmark/extended_inputs.csv)
