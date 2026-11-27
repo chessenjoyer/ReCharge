@@ -1,0 +1,29 @@
+# Результаты ReCharge
+
+## Основные материалы
+
+| Материал | Что внутри |
+|---|---|
+| [Технический отчёт Word](neural_benchmark/ReCharge_SoH_Full_Report.docx) и [версия для GitHub](neural_benchmark/neural_benchmark_report.md) | Четыре датасета, формулы, таблицы, графики и эксперименты B1. |
+| [Ревью методологии Word](neural_benchmark/ReCharge_PIKAN_Methodology_Review.docx) и [краткое ревью](neural_benchmark/methodology_review.md) | Совпадение тестовых батарей, различия внутренней валидации, риски утечек, модели и веса ансамблей. |
+| [Сводка по 11 группам](neural_benchmark/same_features.csv) | Одна опубликованная строка на группу для набора признаков статьи. Столбец `track` указывает доступную историю. |
+| [Все кандидаты сводки](neural_benchmark/all_candidates.csv) | Конфигурации, из которых сформирована сводка. |
+| [Сравнение с полной кривой B1](neural_benchmark/extended_inputs.csv) | Сводка с дополнительным вариантом, использующим исходные кривые заряда B1. |
+| [График по 11 группам](../Figures/benchmark_all_datasets.png) | Ошибки относительно порогов авторов. |
+
+## Эксперименты и настройки
+
+| Эксперимент | Метрики | Настройки и пояснения |
+|---|---|---|
+| PIKAN с устойчивой функцией потерь на B1 | [Тест](neural_benchmark/b1_robust_loss/comparison.csv) · [валидация](neural_benchmark/b1_robust_loss/validation.csv) | [Выбранные параметры и веса](neural_benchmark/b1_robust_loss/selection.json) |
+| Нейросети на полной кривой заряда B1 | [Тест](neural_benchmark/b1_charge_curves/comparison.csv) · [валидация](neural_benchmark/b1_charge_curves/validation.csv) | [Конфигурации](neural_benchmark/b1_charge_curves/selection.json) · [сопоставление циклов](neural_benchmark/b1_charge_curves/charge_alignment.csv) |
+| Калибровка на TJU, MIT и HUST | [Тест](neural_benchmark/other_datasets/comparison.csv) | [Зафиксированные конфигурации по группам](neural_benchmark/other_datasets/) |
+| Перенос обучения и поправки на XJTU | [Метрики](xjtu/comparison.csv) · [сводка по батчам](xjtu/article_overview_by_batch.csv) | [Отчёт](xjtu/xjtu_transfer_report.md) · [конфигурации](xjtu/protocol/) · [график](../Figures/xjtu_article_overview.png) |
+| Предыдущий раунд и проверка валидации | [Тест](comparison.csv) · [валидационные протоколы](validation_protocols.csv) | [Отчёт по разбиениям](validation_upgrade_report.md) · [отчёт по таблице 7.1](benchmark_table71.md) |
+
+## Как читать метрики
+
+- `author_rmse` и `author_mape` рассчитаны на сопоставленных циклах по авторскому коду. Его MAPE делится на прогноз. RMSE выражена в процентных пунктах SoH, MAPE — в процентах.
+- `full_rmse` и `full_mape` рассчитаны на всех наблюдаемых тестовых циклах с положительной меткой. Ошибки усредняются по батареям, MAPE делится на фактический SoH.
+- `both_below` проверяет строгий выигрыш обеих ошибок по сравнению с опубликованными порогами. В сводку попадает вариант с наименьшим худшим отношением двух ошибок к порогам по результатам уже выполненных тестов.
+- `locked_sha256` связывает измеренные метрики с `selection.json`. При сравнении содержимого используйте хеш файла, сохранённого в репозитории.
