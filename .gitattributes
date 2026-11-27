@@ -1,1 +1,2 @@
 * text=auto eol=lf
+processed_results/xjtu/protocol/**/*.json -text !eol whitespace=cr-at-eol

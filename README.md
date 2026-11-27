@@ -18,6 +18,12 @@
 
 ## Результаты
 
+- [Новые эксперименты на всех шести батчах XJTU](processed_results/xjtu/xjtu_transfer_report.md)
+- [Сводка по каждому батчу и минимумам статьи](processed_results/xjtu/article_overview_by_batch.csv)
+- [График ошибок относительно минимумов статьи](Figures/xjtu_article_overview.png)
+- [Метрики по батчам XJTU](processed_results/xjtu/comparison.csv)
+- [График сравнения XJTU со статьёй](Figures/xjtu_article_comparison.png)
+- [Диагностика расхождения с авторским PIKAN](processed_results/xjtu/batch_improvement/xjtu_batch_report.md)
 - [Сравнение с таблицей 7.1 и графики](processed_results/benchmark_table71.md)
 - [Сводная таблица RMSE и MAPE по 11 группам](processed_results/benchmark_table71.csv)
 - [Метрики ансамблей и сравнение протоколов валидации](processed_results/validation_upgrade_report.md)
@@ -56,10 +62,31 @@ python results_analysis_code/plot_benchmark.py
 | `pikan_author_honest_blends.py` | `select`, `tune`, `seal`, `test`, `report` |
 | `pikan_group_ensembles.py` | `train`, `select`, `test`, `report` |
 | `pikan_validation_upgrade.py` | `train`, `diagnostic`, `select`, `test`, `report` |
+| `pikan_xjtu_batch_improvement.py` | `train`, `tabular`, `change`, `select`, `test`, `report` |
+| `pikan_xjtu_transfer_physics.py` | `pooled`, `templates`, `opt`, `select`, `test`, `ablation`, `cv_phase`, `cv_phase_test`, `report` |
 
 Для опубликованного контроля `diagnostic` выполнялся с
 `--groups XJTU_B1 XJTU_B5 XJTU_B6`. Этап `select` выполняется после `diagnostic`.
 Результаты исследования третьих работ, на отдельные утилиты которых опирается код, здесь не воспроизводятся.
+
+Для новых экспериментов XJTU сначала завершите базовый расчёт для шести батчей
+через `pikan_xjtu_batch_improvement.py`. Затем выполните `pooled`, `templates` и `opt`
+в `pikan_xjtu_transfer_physics.py`, после чего `select` и `test`.
+Для проверки вклада отдельных методов используйте `ablation` и пару стадий
+`cv_phase`, `cv_phase_test`. После этого отдельные проверки запускаются так:
+
+```bash
+python experiments/soh/pikan_xjtu_shape_smoothing.py
+python experiments/soh/pikan_xjtu_shape_smoothing.py --calibrate
+python experiments/soh/pikan_xjtu_shape_smoothing.py --profile-calibration
+python experiments/soh/pikan_xjtu_shared_current.py
+python experiments/soh/pikan_xjtu_shape_smoothing.py --seed-ensemble
+python experiments/soh/pikan_xjtu_shape_smoothing.py --mape-choice
+python experiments/soh/pikan_xjtu_transfer_physics.py --stage report
+```
+
+Стадия `report` собирает метрики всех завершённых экспериментов и строит график.
+Выборы на валидации сохранены в [протоколе XJTU](processed_results/xjtu/protocol/).
 
 ## Источники
 
