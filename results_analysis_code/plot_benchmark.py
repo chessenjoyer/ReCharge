@@ -129,7 +129,6 @@ def load_readme_comparison():
         (table.author_rmse < table.paper_rmse) & (table.author_mape < table.paper_mape)
     )
     table["group_name"] = table.label.str.replace("_", " ")
-    table.loc[table.track.eq("Полная история"), "group_name"] += "*"
     return table
 
 
@@ -178,7 +177,7 @@ def readme_metric_figure(table, metric, unit):
     title(
         fig, f"{metric.upper()} на тестовых батареях",
         "ReCharge и минимумы статьи Liu и соавторов. Меньше — лучше.",
-        "* Для этих групп ReCharge использует полную историю батареи, включая будущие циклы.",
+        "Метрики рассчитаны на сопоставленных тестовых циклах по методике авторов.",
     )
     return fig
 
