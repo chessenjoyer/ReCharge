@@ -13,10 +13,13 @@
 | [Model](Model/) | Подключение PIKAN, метрики и базовые модели |
 | [experiments/soh](experiments/soh/) | Обучение, подбор весов и тестирование |
 | [results_analysis_code](results_analysis_code/) | Просмотр сохранённых результатов |
+| [Figures](Figures/) | Сравнение со статьёй, изменения ошибок и кривые SoH |
 | [processed_results](processed_results/) | Итоговые метрики, конфигурации по группам и отчёт |
 
 ## Результаты
 
+- [Сравнение с таблицей 7.1 и графики](processed_results/benchmark_table71.md)
+- [Сводная таблица RMSE и MAPE по 11 группам](processed_results/benchmark_table71.csv)
 - [Метрики ансамблей и сравнение протоколов валидации](processed_results/validation_upgrade_report.md)
 - [Все сравнения по группам](processed_results/comparison.csv)
 - [Результаты валидации внутри батарей](processed_results/validation_protocols.csv)
@@ -26,6 +29,13 @@
 python -m pip install -e ".[test]"
 python results_analysis_code/summarize.py
 python -m pytest
+```
+
+Графики по сохранённым прогнозам и метрикам можно построить локально.
+
+```bash
+python -m pip install -e ".[plots]"
+python results_analysis_code/plot_benchmark.py
 ```
 
 ## Воспроизведение
