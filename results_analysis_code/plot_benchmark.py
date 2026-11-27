@@ -1,4 +1,4 @@
-"""Build the Table 7.1 comparison, independent-test comparison and test traces."""
+"""Build benchmark tables and figures from saved results."""
 
 import argparse
 from io import StringIO
@@ -111,6 +111,76 @@ def cohort_axis(ax, table):
     ax.set_ylim(len(table) - .48, -.52)
     for index in (5.5, 8.5, 9.5):
         ax.axhline(index, color=GRID, lw=1, zorder=0)
+
+
+def load_readme_comparison():
+    scores = pd.read_csv(RESULTS / "neural_benchmark" / "same_features.csv")
+    article = pd.read_csv(RESULTS / "published_table71.csv")
+    keys = ["dataset", "group"]
+    pikan = article.loc[article.model.eq("PIKAN (ours)")].pivot(
+        index=keys, columns="metric", values="converted_value",
+    ).rename(columns={"RMSE": "pikan_rmse", "MAPE": "pikan_mape"})
+    minima = article.groupby([*keys, "metric"]).converted_value.min().unstack("metric")
+    minima = minima.rename(columns={"RMSE": "paper_rmse", "MAPE": "paper_mape"})
+    table = scores.join(pikan.join(minima), on=keys, validate="one_to_one")
+    for metric in ("rmse", "mape"):
+        np.testing.assert_allclose(table[f"paper_{metric}"], table[f"table_{metric}"], rtol=0, atol=1e-12)
+    table["both_below_table"] = (
+        (table.author_rmse < table.paper_rmse) & (table.author_mape < table.paper_mape)
+    )
+    table["group_name"] = table.label.str.replace("_", " ")
+    table.loc[table.track.eq("Полная история"), "group_name"] += "*"
+    return table
+
+
+def write_readme_comparison(table):
+    rows = [
+        "| Группа | ReCharge | PIKAN из статьи | Минимумы статьи | Обе ошибки ниже минимумов |",
+        "|---|---:|---:|---:|:---:|",
+    ]
+    for row in table.itertuples():
+        ours = f"{display(row.author_rmse, 4)} / {display(row.author_mape, 4)}"
+        pikan = f"{display(row.pikan_rmse, 2)} / {display(row.pikan_mape, 2)}"
+        minima = f"{display(row.paper_rmse, 2)} / {display(row.paper_mape, 2)}"
+        status = "Да" if row.both_below_table else "Нет"
+        rows.append(f"| {row.group_name} | {ours} | {pikan} | {minima} | {status} |")
+    readme = ROOT / "README.md"
+    start, end = "<!-- benchmark-table:start -->", "<!-- benchmark-table:end -->"
+    before, remainder = readme.read_text(encoding="utf-8").split(start)
+    _, after = remainder.split(end)
+    content = "\n\n".join((f"{before}{start}", "\n".join(rows), f"{end}{after}"))
+    readme.write_text(content, encoding="utf-8", newline="\n")
+
+
+def readme_metric_figure(table, metric, unit):
+    fig, ax = plt.subplots(figsize=(9.6, 6.6))
+    fig.subplots_adjust(left=.16, right=.965, top=.79, bottom=.135)
+    positions = np.arange(len(table))
+    ax.set_yticks(positions, table.group_name, fontsize=11)
+    ax.set_ylim(len(table) - .47, -.53)
+    for gap in np.flatnonzero(table.dataset.ne(table.dataset.shift()).iloc[1:]) + .5:
+        ax.axhline(gap, color=GRID, linewidth=1)
+
+    maximum = table[[f"paper_{metric}", f"author_{metric}"]].max().max()
+    for column, name, color, shift, digits in (
+        (f"paper_{metric}", "Минимум таблицы 7.1", "#a1b1c6", -.18, 2),
+        (f"author_{metric}", "ReCharge", TEAL, .18, 3),
+    ):
+        values = table[column]
+        bars = ax.barh(positions + shift, values, height=.28, color=color, label=name, zorder=2)
+        ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=5, fontsize=9)
+
+    ax.set_xlim(0, maximum * 1.17)
+    ax.xaxis.set_major_locator(MaxNLocator(7))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+    metric_axis(ax, unit)
+    fig.legend(loc="upper left", bbox_to_anchor=(.046, .851), frameon=False, ncols=2, fontsize=10.5)
+    title(
+        fig, f"{metric.upper()} на тестовых батареях",
+        "ReCharge и минимумы статьи Liu и соавторов. Меньше — лучше.",
+        "* Для этих групп ReCharge использует полную историю батареи, включая будущие циклы.",
+    )
+    return fig
 
 
 def article_figure(table):
@@ -262,8 +332,23 @@ def write_report(table):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
+    mode.add_argument("--readme", action="store_true", help="Refresh the README table and figures for all 11 groups.")
     args = parser.parse_args()
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
+                         "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
+                         "axes.titlecolor": INK, "svg.hashsalt": "recharge-soh"})
+    FIGURES.mkdir(exist_ok=True)
+    if args.readme:
+        table = load_readme_comparison()
+        write_readme_comparison(table)
+        for metric, unit in (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")):
+            figure = readme_metric_figure(table, metric, unit)
+            figure.savefig(FIGURES / f"readme_{metric}.png", dpi=150, facecolor="white")
+            plt.close(figure)
+        return
+
     table = load_comparison()
     if args.traces_from is not None:
         export_test_traces(args.traces_from, table)
@@ -274,10 +359,6 @@ def main():
                "previous_full_rmse", "previous_full_mape", "full_rmse", "full_mape", "change_rmse_pct", "change_mape_pct"]
     table[columns].to_csv(RESULTS / "benchmark_table71.csv", index=False, float_format="%.9f")
     write_report(table)
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
-                         "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
-                         "axes.titlecolor": INK, "svg.hashsalt": "recharge-soh"})
-    FIGURES.mkdir(exist_ok=True)
     for name, figure in (("table71_comparison", article_figure(table)),
                          ("test_error_change", improvement_figure(table)), ("test_soh_traces", traces_figure(traces))):
         figure.savefig(FIGURES / f"{name}.png", dpi=230, facecolor="white")
