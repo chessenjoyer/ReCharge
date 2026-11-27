@@ -1,0 +1,10 @@
+artifacts/
+Data/raw/
+Data/cache/
+.venv/
+.venv-gpu/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
