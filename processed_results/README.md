@@ -5,7 +5,7 @@
 | Материал | Что внутри |
 |---|---|
 | [Технический отчёт Word](neural_benchmark/ReCharge_SoH_Full_Report.docx) и [версия для GitHub](neural_benchmark/neural_benchmark_report.md) | Четыре датасета, формулы, таблицы, графики и эксперименты B1. |
-| [Ревью методологии Word](neural_benchmark/ReCharge_PIKAN_Methodology_Review.docx) и [краткое ревью](neural_benchmark/methodology_review.md) | Совпадение тестовых батарей, различия внутренней валидации, риски утечек, модели и веса ансамблей. |
+| [Ревью методологии Word](neural_benchmark/ReCharge_PIKAN_Methodology_Review.docx) и [краткое ревью](neural_benchmark/methodology_review.md) | Тестовые батареи, схема валидации, доступная история, модели и веса ансамблей. |
 | [Сводка по 11 группам](neural_benchmark/same_features.csv) | Одна опубликованная строка на группу для набора признаков статьи. Столбец `track` указывает доступную историю. |
 | [Все кандидаты сводки](neural_benchmark/all_candidates.csv) | Конфигурации, из которых сформирована сводка. |
 | [Сравнение с полной кривой B1](neural_benchmark/extended_inputs.csv) | Сводка с дополнительным вариантом, использующим исходные кривые заряда B1. |
