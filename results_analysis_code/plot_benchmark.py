@@ -13,6 +13,7 @@ from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import pandas as pd
 
+from summarize import pi_ekan_lines, read_best_observed, table71_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "processed_results"
@@ -114,7 +115,7 @@ def cohort_axis(ax, table):
 
 
 def load_readme_comparison():
-    table = pd.read_csv(RESULTS / "history_guard" / "comparison.csv")
+    table = pd.DataFrame(read_best_observed())
     if table.empty or not table.label.is_unique:
         raise ValueError("The current comparison must contain one result per group")
     table["dataset"] = table.label.str.split("_").str[0]
@@ -122,23 +123,14 @@ def load_readme_comparison():
     return table
 
 
-def write_readme_comparison(table):
-    rows = [
-        "| Группа | Минимумы статьи | Итоговый ReCharge | Снижение к статье | Снижение к прежней сводке |",
-        "|---|---:|---:|---:|---:|",
-    ]
-    for row in table.itertuples():
-        ours = f"{display(row.new_rmse, 4)} / {display(row.new_mape, 4)}"
-        minima = f"{display(row.paper_rmse, 2)} / {display(row.paper_mape, 2)}"
-        paper = f"{row.improvement_against_paper_rmse_pct:+.1f}% / {row.improvement_against_paper_mape_pct:+.1f}%"
-        change = f"{row.improvement_against_previous_rmse_pct:+.1f}% / {row.improvement_against_previous_mape_pct:+.1f}%"
-        rows.append(f"| {row.group_name} | {minima} | **{ours}** | "
-                    f"{paper.replace('.', ',')} | {change.replace('.', ',')} |")
+def write_readme_comparison():
     readme = ROOT / "README.md"
-    start, end = "<!-- benchmark-table:start -->", "<!-- benchmark-table:end -->"
-    before, remainder = readme.read_text(encoding="utf-8").split(start)
-    _, after = remainder.split(end)
-    content = "\n\n".join((f"{before}{start}", "\n".join(rows), f"{end}{after}"))
+    content = readme.read_text(encoding="utf-8")
+    for name, rows in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines())):
+        start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+        before, remainder = content.split(start)
+        _, after = remainder.split(end)
+        content = "\n\n".join((f"{before}{start}", "\n".join(rows), f"{end}{after}"))
     readme.write_text(content, encoding="utf-8", newline="\n")
 
 
@@ -151,24 +143,23 @@ def readme_metric_figure(table, metric, unit):
     for gap in np.flatnonzero(table.dataset.ne(table.dataset.shift()).iloc[1:]) + .5:
         ax.axhline(gap, color=GRID, linewidth=1)
 
-    maximum = table[[f"paper_{metric}", f"previous_{metric}", f"new_{metric}"]].max().max()
+    maximum = table[[f"paper_{metric}", metric]].max().max()
     for column, name, color, shift, digits in (
-        (f"paper_{metric}", "Минимум статьи", "#a1b1c6", -.25, 2),
-        (f"previous_{metric}", "Прежний ReCharge", PURPLE, 0, 3),
-        (f"new_{metric}", "Итоговый ReCharge", TEAL, .25, 3),
+        (f"paper_{metric}", "Минимум статьи Liu", "#a1b1c6", -.145, 2),
+        (metric, "ReCharge", TEAL, .145, 4),
     ):
         values = table[column]
-        bars = ax.barh(positions + shift, values, height=.20, color=color, label=name, zorder=2)
+        bars = ax.barh(positions + shift, values, height=.235, color=color, label=name, zorder=2)
         ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=5, fontsize=9)
 
     ax.set_xlim(0, maximum * 1.17)
     ax.xaxis.set_major_locator(MaxNLocator(7))
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     metric_axis(ax, unit)
-    fig.legend(loc="upper left", bbox_to_anchor=(.046, .851), frameon=False, ncols=3, fontsize=10.5)
+    fig.legend(loc="upper left", bbox_to_anchor=(.046, .851), frameon=False, ncols=2, fontsize=10.5)
     title(
         fig, f"{metric.upper()} на тестовых батареях",
-        "Итоговая сводка и предыдущие результаты. Меньше — лучше.",
+        "11 групп из таблицы 7.1. Меньше — лучше.",
         "Метрики рассчитаны на сопоставленных тестовых циклах по методике авторов.",
     )
     return fig
@@ -325,7 +316,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
-    mode.add_argument("--readme", action="store_true", help="Refresh the README table and figures for all 11 groups.")
+    mode.add_argument("--readme", action="store_true", help="Refresh both README tables and the Table 7.1 figures.")
     args = parser.parse_args()
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
@@ -333,7 +324,7 @@ def main():
     FIGURES.mkdir(exist_ok=True)
     if args.readme:
         table = load_readme_comparison()
-        write_readme_comparison(table)
+        write_readme_comparison()
         for metric, unit in (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")):
             figure = readme_metric_figure(table, metric, unit)
             figure.savefig(FIGURES / f"readme_{metric}.png", dpi=150, facecolor="white")

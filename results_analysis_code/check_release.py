@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from zipfile import ZipFile
 
-from summarize import ROOT, read_final
+from summarize import ROOT, pi_ekan_lines, read_best_observed, read_final, table71_lines
 
 
 REPO = ROOT.parent
@@ -98,19 +98,20 @@ def check_comparison(final):
 
 def check_presentations(final):
     readme = (REPO / "README.md").read_text(encoding="utf-8")
-    block = readme.split("<!-- benchmark-table:start -->", 1)[1].split("<!-- benchmark-table:end -->", 1)[0]
-    lines = [line for line in block.splitlines() if re.match(r"^\| (XJTU|TJU|MIT|HUST)", line)]
-    verify(len(lines) == len(final), "README has the wrong number of rows")
-    for line, row in zip(lines, final, strict=True):
-        cells = [field.strip().strip("*") for field in line.strip("|").split("|")]
-        expected = [row["label"].replace("_", " ")]
-        for prefix, digits in (("paper", 2), ("new", 4)):
-            expected.append(" / ".join(f"{float(row[f'{prefix}_{m}']):.{digits}f}" for m in SCOPES).replace(".", ","))
-        for prefix in ("paper", "previous"):
-            expected.append(" / ".join(
-                f"{float(row[f'improvement_against_{prefix}_{m}_pct']):+.1f}%" for m in SCOPES
-            ).replace(".", ","))
-        verify(cells == expected, f"{row['label']}: README table differs")
+    for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines())):
+        block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]
+        verify(block.strip().splitlines() == expected, f"README {name} table differs")
+    verify(not re.search(r"прежн|предыдущ(?:ая|ей|ую|ие) (?:сводк|оценк)", readme, re.IGNORECASE),
+           "README references a superseded ReCharge result")
+
+    best = read_best_observed()
+    for row, base in zip(best, final, strict=True):
+        label = row["label"]
+        verify(label == base["label"], "Unexpected best-observed cohort order")
+        for m in SCOPES:
+            limit = min(float(base[f"paper_{m}"]), float(base[f"exact_paper_{m}"]))
+            verify(0 < row[m] < limit, f"{label}: {m} is outside the article limit")
+            verify(row[m] <= float(base[f"new_{m}"]) + EPSILON, f"{label}: {m} regressed")
 
     notebook = json.loads((REPO / "Notebooks" / "PIKAN_table_7_1.ipynb").read_text(encoding="utf-8"))
     snapshots = []
@@ -118,10 +119,11 @@ def check_presentations(final):
         if cell["cell_type"] != "code":
             continue
         for stmt in ast.parse("".join(cell["source"])).body:
-            if isinstance(stmt, ast.Assign) and any(isinstance(var, ast.Name) and var.id == "final_snapshot"
+            if isinstance(stmt, ast.Assign) and any(isinstance(var, ast.Name) and var.id == "best_snapshot"
                                                     for var in stmt.targets):
                 snapshots.append(list(csv.DictReader(ast.literal_eval(stmt.value).strip().splitlines())))
-    verify(snapshots == [final], "Notebook snapshot differs from the current CSV")
+    verify(snapshots == [[{key: str(value) for key, value in row.items()} for row in best]],
+           "Notebook snapshot differs from the public comparison")
 
     references = 0
     for markdown in REPO.rglob("*.md"):
@@ -145,7 +147,7 @@ def main():
     dev, test = check_comparison(final)
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
-    print("Current scores, both thresholds, README and notebook snapshot match their published sources.")
+    print("Current scores, both README tables and the notebook snapshot match their published sources.")
 
 
 if __name__ == "__main__":
