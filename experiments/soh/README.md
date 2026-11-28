@@ -94,3 +94,9 @@ python experiments/soh/pikan_full_history.py --stage all --device cpu --pikan-ep
 ```bash
 python experiments/soh/pikan_full_history_hybrid.py --groups HUST
 ```
+
+Для XJTU B2 и TJU B1 поставлена отдельная проверка сглаживания полной траектории. Она читает сохранённые прогнозы предыдущих ансамблей и профильного эксперимента. Выбор внутри каждого набора вариантов выполняется по валидации.
+
+```bash
+python experiments/soh/pikan_history_guard.py
+```
