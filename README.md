@@ -2,7 +2,7 @@
 
 ReCharge оценивает состояние батареи в текущем цикле по характеристикам заряда. Здесь собраны модели PIKAN, ансамбли и сравнение с таблицей 7.1 статьи Liu и соавторов на **11 группах XJTU, TJU, MIT и HUST**.
 
-[Отчёт Word](processed_results/neural_benchmark/ReCharge_SoH_Full_Report.docx) · [Ревью методологии](processed_results/neural_benchmark/ReCharge_PIKAN_Methodology_Review.docx) · [Каталог результатов](processed_results/README.md) · [Воспроизведение](experiments/soh/README.md)
+[Ноутбук сравнения](Notebooks/PIKAN_table_7_1.ipynb) · [Отчёт Word](processed_results/neural_benchmark/ReCharge_SoH_Full_Report.docx) · [Ревью методологии](processed_results/neural_benchmark/ReCharge_PIKAN_Methodology_Review.docx) · [Каталог результатов](processed_results/README.md) · [Воспроизведение](experiments/soh/README.md)
 
 ## Оценка SoH по данным, доступным на момент расчёта
 
@@ -43,6 +43,8 @@ ReCharge оценивает состояние батареи в текущем 
 В отдельном эксперименте XJTU B1 модель `ChargeAttention` получила **0,0817 п.п. RMSE и 0,0614% MAPE** при доступе к полной кривой тока и напряжения. [Результаты на полной кривой заряда](processed_results/neural_benchmark/b1_charge_curves/comparison.csv)
 
 ## Быстрый просмотр
+
+В [ноутбуке](Notebooks/PIKAN_table_7_1.ipynb) видны разбиение по батареям, расчёт итоговой таблицы и графики. Для запуска сверху вниз достаточно Python с pandas и matplotlib. Ноутбук использует сохранённые результаты экспериментов.
 
 Таблица читается из опубликованных CSV. Обучение, скачивание датасетов и установка PyTorch для этой команды не нужны.
 
