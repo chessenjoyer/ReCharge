@@ -7,6 +7,7 @@ from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[1] / "processed_results"
 METRICS = ("rmse", "mape")
+MODEL_LIMIT = 5
 DISPLAY_COMPONENTS = {
     "Author_PIKAN_medium": "PIKAN Medium (авторы)",
     "CatBoost_history": "CatBoost по истории",
@@ -37,7 +38,7 @@ def read_final():
     return read_csv("history_guard/comparison.csv")
 
 
-def read_best_observed():
+def read_wide_observed():
     """Compare saved full-history runs on the matched test of Table 7.1."""
     configurations = {
         "XJTU_B1": "PIKAN · SmoothedMAPE",
@@ -103,12 +104,42 @@ def read_best_observed():
             components += f". {adjustment}"
         paper = [float(row[f"paper_{m}"]) for m in METRICS]
         results.append(dict(
-            label=label, model=model, components=components, source=source, run=run, recipe=recipe,
+            label=label, model=model, components=components, model_count=len(weights),
+            source=source, run=run, recipe=recipe,
             paper_rmse=paper[0], paper_mape=paper[1], rmse=scores[0], mape=scores[1],
             gain_rmse=100 * (1 - scores[0] / paper[0]), gain_mape=100 * (1 - scores[1] / paper[1]),
             test_cells=int(row["test_cells"]), matched_rows=int(row["matched_rows"]),
         ))
     return results
+
+
+def read_best_observed():
+    rows = read_wide_observed()
+    source = "full_history/compact_five/comparison.csv"
+    compact = {row["label"]: row for row in read_csv(source)}
+    for row in rows:
+        label = row["label"]
+        if label not in compact:
+            if row["model_count"] > MODEL_LIMIT:
+                raise ValueError(f"Missing compact recipe for {label}")
+            continue
+        saved = compact[label]
+        if any(int(saved[key]) != row[key] for key in ("matched_rows", "test_cells")):
+            raise ValueError(f"Compact recipe has a different test for {label}")
+        model_count = int(saved["model_count"])
+        weights = json.loads(saved["weights_pct"])
+        if not len(weights) <= model_count <= MODEL_LIMIT:
+            raise ValueError(f"Invalid compact recipe size for {label}")
+        components = weights_text(weights)
+        if model_count > len(weights):
+            components += " + профильный корректор"
+        recipe = saved["recipe"]
+        row.update(model="Компактный ансамбль", components=components, model_count=model_count,
+                   source=source, run="compact_five", recipe=recipe)
+        for metric in METRICS:
+            row[metric] = float(saved[f"author_{metric}"])
+            row[f"gain_{metric}"] = 100 * (1 - row[metric] / row[f"paper_{metric}"])
+    return rows
 
 
 def ru(value, digits=3):
@@ -126,42 +157,38 @@ def weights_text(weights):
 
 def table71_lines():
     lines = [
-        "| Группа | Конфигурация ReCharge | Состав моделей | Минимумы статьи | ReCharge | Снижение к статье |",
-        "|---|---|---|---:|---:|---:|",
+        "| Группа | Состав моделей ReCharge | Моделей | Минимумы статьи | ReCharge | Снижение к статье |",
+        "|---|---|---:|---:|---:|---:|",
     ]
     for row in read_best_observed():
         paper = " / ".join(ru(row[f"paper_{m}"], 2) for m in METRICS)
         ours = " / ".join(ru(row[m], 4) for m in METRICS)
         gains = " / ".join(f"{ru(row[f'gain_{m}'], 1)}%" for m in METRICS)
         label = row["label"].replace("_", " ")
-        lines.append(f"| {label} | {row['model']} | {row['components']} | {paper} | **{ours}** | {gains} |")
+        lines.append(f"| {label} | {row['components']} | {row['model_count']} | {paper} | **{ours}** | {gains} |")
     return lines
 
 
 def ncm_comparison():
-    results = {(row["selection"], row["model"]): row for row in read_csv("pi_ekan/ncm_full_history_comparison.csv")}
-    selection = json.loads((ROOT / "pi_ekan/ncm_full_history_selection.json").read_text(encoding="utf-8"))
-    reference = results["author_archive", "PI-EKAN (author archive)"]
-    runs = len(selection["seeds"])
-    mixed = next(row for row in read_csv("pi_ekan/ncm_refresh_comparison.csv")
-                 if row["track"] == "full_profile" and row["selection"] == "validation_blend")
-    mixed_lock = json.loads((ROOT / "pi_ekan/ncm_refresh_selection.json").read_text(encoding="utf-8"))
-    mixed_weights = mixed_lock["tracks"]["full_profile"]["weights"]
-    smooth = next(row for row in read_csv("pi_ekan/ncm_record_smoothing_comparison.csv") if row["model"] == "Blend")
-    smooth_lock = json.loads((ROOT / "pi_ekan/ncm_record_smoothing_selection.json").read_text(encoding="utf-8"))
-    smooth_weights = smooth_lock["weights"]
-    rows = [
-        ("ReCharge · смесь с профилем", weights_text({name: 100 * weight for name, weight in mixed_weights.items()
-                                                     if weight > 0}), mixed, True),
-        ("ReCharge · сглаживание всей кривой", weights_text({name: 100 * weight for name, weight in smooth_weights.items()
-                                                            if weight > 0}), smooth, True),
-    ]
-    for name, label in (("FullHistoryPITransformer", "PI-Transformer"), ("FullHistoryTransformer", "Transformer")):
-        rows.append((f"ReCharge · {label} с профилем", f"{label} ×{runs}, вход полного профиля",
-                     results["neural", name], True))
+    paper = {row["model"]: row for row in read_csv("pi_ekan/metrics_ensembles.csv")}
+    results = {row["recipe"]: row for row in read_csv("pi_ekan/ncm_compact_comparison.csv")}
+    selection = json.loads((ROOT / "pi_ekan/ncm_compact_selection.json").read_text(encoding="utf-8"))
+    rows = []
+    for recipe, label in (
+        ("profile_blend", "смесь с профилем"),
+        ("smooth_record", "сглаживание всей кривой"),
+        ("pitransformer_profile", "PI-Transformer с профилем"),
+        ("transformer_profile", "Transformer с профилем"),
+    ):
+        row = results[recipe]
+        weights = selection["recipes"][recipe]["weights"]
+        if not len(weights) == int(row["models"]) <= MODEL_LIMIT:
+            raise ValueError(f"Invalid NCM component count for {recipe}")
+        components = weights_text({name: 100 * weight for name, weight in weights.items()})
+        rows.append((f"ReCharge · {label}", components, row, True))
     rows.extend([
-        ("IAW-PI-EKAN, архив", "IAW-PI-EKAN ×10", reference, False),
-        ("E-KAN, архив", "E-KAN ×10", results["author_archive", "EKAN (author archive)"], False),
+        ("IAW-PI-EKAN, архив", "IAW-PI-EKAN ×10", paper["PI-EKAN (author archive)"], False),
+        ("E-KAN, архив", "E-KAN ×10", paper["EKAN (author archive)"], False),
     ])
     return rows
 
@@ -170,23 +197,23 @@ def pi_ekan_lines():
     rows = ncm_comparison()
     reference = next(row for name, _, row, _ in rows if name == "IAW-PI-EKAN, архив")
     lines = [
-        "| Модель | Состав моделей | История | RMSE, п.п. SoH | MAPE, % | Снижение RMSE / MAPE |",
-        "|---|---|---|---:|---:|---:|",
+        "| Модель | Состав моделей | Моделей | RMSE, п.п. SoH | MAPE, % | Снижение RMSE / MAPE |",
+        "|---|---|---:|---:|---:|---:|",
     ]
     best_rmse = min(float(row["rmse"]) for _, _, row, _ in rows)
     best_mape = min(float(row["mape"]) for _, _, row, _ in rows)
     for name, members, row, ours in rows:
-        scope = "Полная запись" if ours else "Протокол авторов"
+        count = row["models"] if ours else row["runs"]
         rmse, mape = (float(row[m]) for m in METRICS)
         gains = "—"
         if ours:
             gains = " / ".join(f"{ru(100 * (1 - float(row[m]) / float(reference[m])), 1)}%" for m in METRICS)
         rmse_text = f"**{ru(rmse, 4)}**" if rmse == best_rmse else ru(rmse, 4)
         mape_text = f"**{ru(mape, 4)}**" if mape == best_mape else ru(mape, 4)
-        lines.append(f"| {name} | {members} | {scope} | {rmse_text} | {mape_text} | {gains} |")
+        lines.append(f"| {name} | {members} | {count} | {rmse_text} | {mape_text} | {gains} |")
     archived = [row for row in read_csv("pi_ekan/article_runs.csv") if row["model"] == "PI-EKAN"]
     rmse, mape = (mean(float(row[m]) for row in archived) for m in METRICS)
-    lines.append(f"| IAW-PI-EKAN, ориентир статьи | Среднее метрик {len(archived)} запусков | Протокол авторов | {ru(rmse)} | {ru(mape)} | — |")
+    lines.append(f"| IAW-PI-EKAN, ориентир статьи | Среднее метрик {len(archived)} запусков | — | {ru(rmse)} | {ru(mape)} | — |")
     return lines
 
 

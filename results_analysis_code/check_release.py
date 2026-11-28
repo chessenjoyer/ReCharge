@@ -9,7 +9,9 @@ import re
 from pathlib import Path
 from zipfile import ZipFile
 
-from summarize import ROOT, ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, read_final, table71_lines
+from summarize import (
+    MODEL_LIMIT, ROOT, ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, read_final, table71_lines,
+)
 
 
 REPO = ROOT.parent
@@ -163,6 +165,45 @@ def check_ncm():
     verify(set(weights) == set(smooth["models"]) and equal(sum(weights.values()), 1)
            and all(0 <= weight <= 1 for weight in weights.values()), "Invalid smoothing blend weights")
 
+    compact = json.loads((root / "ncm_compact_selection.json").read_text(encoding="utf-8"))
+    verify(compact["max_models"] == MODEL_LIMIT and compact["test_rows"] == protocol["test_rows"],
+           "NCM compact budget or test count differs")
+    for part in ("train", "validation", "test"):
+        key = f"{part}_cells"
+        verify(compact[key] == protocol[key], f"NCM compact {part} cells differ")
+    results = read_rows(root / "ncm_compact_comparison.csv")
+    verify({row["recipe"] for row in results} == set(compact["recipes"]), "NCM compact recipes differ")
+    for row in results:
+        recipe = compact["recipes"][row["recipe"]]
+        weights = recipe["weights"]
+        verify(1 <= len(weights) == recipe["models"] == int(row["models"]) <= MODEL_LIMIT,
+               f"{row['recipe']}: NCM compact budget exceeded")
+        verify(all(0 < w <= 1 for w in weights.values()) and equal(sum(weights.values()), 1),
+               f"{row['recipe']}: invalid compact weights")
+        verify(all(math.isfinite(float(row[m])) and float(row[m]) > 0 for m in SCOPES),
+               f"{row['recipe']}: invalid compact metrics")
+    profile = compact["recipes"]["profile_blend"]["weights"]
+    verify(profile["ProfileCurveNeighbor3 + past11"] >= compact["profile_min_weight"] - EPSILON,
+           "NCM compact blend lost the full-profile branch")
+
+
+def check_liu_compact():
+    root = ROOT / "full_history" / "compact_five"
+    folds = json.loads((ROOT / "full_history" / "folds.json").read_text(encoding="utf-8"))
+    for row in read_rows(root / "comparison.csv"):
+        label = row["label"]
+        payload = (root / f"{label}.json").read_bytes()
+        lock = json.loads(payload)
+        weights = json.loads(row["weights_pct"])
+        verify(hashlib.sha256(payload).hexdigest() == row["locked_sha256"], f"{label}: compact lock changed")
+        verify(lock["folds"] == folds[label]["validation_folds"] and lock["input_history"] == "full_record",
+               f"{label}: compact split or history differs")
+        count = len(weights) + int(lock["calibration"] is not None)
+        verify(1 <= count == int(row["model_count"]) <= lock["max_models"] == MODEL_LIMIT
+               and sum(weights.values()) == 100 and all(w > 0 for w in weights.values()),
+               f"{label}: invalid compact weights or model count")
+        verify(lock["subsets"][0]["weights_pct"] == weights, f"{label}: compact weights differ")
+
 
 def check_presentations(final):
     readme = (REPO / "README.md").read_text(encoding="utf-8")
@@ -177,10 +218,8 @@ def check_presentations(final):
     for row, base in zip(best, final, strict=True):
         label = row["label"]
         verify(label == base["label"], "Unexpected best-observed cohort order")
-        for m in SCOPES:
-            limit = min(float(base[f"paper_{m}"]), float(base[f"exact_paper_{m}"]))
-            verify(0 < row[m] < limit, f"{label}: {m} is outside the article limit")
-            verify(row[m] <= float(base[f"new_{m}"]) + EPSILON, f"{label}: {m} regressed")
+        verify(1 <= row["model_count"] <= MODEL_LIMIT, f"{label}: README compact budget exceeded")
+        verify(all(math.isfinite(row[m]) and row[m] > 0 for m in SCOPES), f"{label}: invalid README score")
 
     notebook = json.loads((REPO / "Notebooks" / "PIKAN_table_7_1.ipynb").read_text(encoding="utf-8"))
     snapshots = []
@@ -214,6 +253,7 @@ def check_presentations(final):
 def main():
     final = read_final()
     dev, test = check_comparison(final)
+    check_liu_compact()
     check_ncm()
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")

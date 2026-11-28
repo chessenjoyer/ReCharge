@@ -62,6 +62,19 @@ def test_full_profile_includes_last_reading_without_label_features():
     assert not torch.equal(initial[0], changed[0])
 
 
+def test_compact_ncm_search_keeps_profile_inside_budget():
+    from xjtu_ncm_compact import sparse_weights
+
+    target = np.array([.81, .82, .83, .84, .85, .86])
+    bank = {f"seed {i}": target + np.roll(np.array([-.04, .05, .01, -.02, .03, .01]), i)
+            for i in range(6)}
+    bank["profile"] = target + .04
+    _, weights = sparse_weights(bank, target, cap=3, required="profile")
+    assert 1 <= len(weights) <= 3
+    assert weights["profile"] >= .1
+    assert sum(weights.values()) == pytest.approx(1)
+
+
 def test_scoring_matches_capacity_by_battery_and_cycle(tmp_path, monkeypatch):
     import pikan_all_blend_subsets as scoring
 

@@ -117,9 +117,12 @@ python experiments/soh/xjtu_physics_matched.py --device cuda --runs 10
 python experiments/soh/xjtu_ncm_model_refresh.py --with-transformers
 python experiments/soh/xjtu_ncm_full_history.py --device cpu --runs 10 --epochs 40
 python experiments/soh/xjtu_ncm_full_history.py --smooth-base-checkpoints artifacts/xjtu_physics_matched
+python experiments/soh/xjtu_ncm_compact.py
 ```
 
-Для основной сводки с полной записью достаточно `xjtu_ncm_full_history.py` после подготовки данных Yohannes. Скрипт обучает собственные модели и сохраняет выбранный состав, прогнозы и метрики в `artifacts/xjtu_ncm_full_history/`. Первые два скрипта обучения воспроизводят эксперименты с ограниченным окном и профильным блендингом. Для быстрой проверки первого используйте `xjtu_physics_matched.py --smoke --device cpu --runs 1`. [Разбиение и результаты](../../processed_results/pi_ekan/README.md)
+Скрипт `xjtu_ncm_full_history.py` обучает модели с полным профилем и сохраняет checkpoints, прогнозы и метрики в `artifacts/xjtu_ncm_full_history/`. Скрипты обучения перед ним воспроизводят эксперименты с ограниченным окном и профильным блендингом. Для быстрой проверки первого используйте `xjtu_physics_matched.py --smoke --device cpu --runs 1`. [Разбиение и результаты](../../processed_results/pi_ekan/README.md)
+
+Для компактной сводки `xjtu_ncm_compact.py` использует сохранённые checkpoints `xjtu_physics_matched.py` и `xjtu_ncm_full_history.py`. Состав фиксируется до расчёта тестовых метрик. Для четырёх сокращённых конфигураций Liu запустите `python experiments/soh/pikan_compact_ensembles.py` после подготовки OOF и тестовых прогнозов этапов `full_history_profiles`, `xjtu_batch_improvement`, `xjtu_transfer_physics` и `validation_upgrade`. Выходы появятся в `artifacts/xjtu_ncm_compact/` и `artifacts/pikan_table71/compact_five/`.
 
 ## Дополнительный протокол Peng на XJTU
 
