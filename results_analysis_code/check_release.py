@@ -126,6 +126,44 @@ def check_ncm():
                        f"NCM archive recomputation changed {metric} for {row['model']}")
 
 
+    full = json.loads((root / "ncm_full_history_selection.json").read_text(encoding="utf-8"))
+    verify(full["input_history"] == "full_record" and full["test_rows"] == protocol["test_rows"],
+           "NCM full-history protocol or test size differs")
+    for part in ("train", "validation", "test"):
+        key = f"{part}_cells"
+        verify(full[key] == protocol[key], f"NCM full-history {part} cells differ")
+    verify(full["seeds"] == protocol["seeds"], "NCM full-history seed set differs")
+    for name, model in full["models"].items():
+        verify([item["seed"] for item in model["training"]] == full["seeds"],
+               f"Incomplete NCM training records for {name}")
+    scores = full["validation"]
+    weights = full["weights"]
+    verify(set(weights) <= set(scores) and all(0 <= w <= 1 for w in weights.values())
+           and equal(sum(weights.values()), 1), "NCM full-history blend weights invalid")
+    floors = {m: min(score[m] for score in scores.values()) for m in SCOPES}
+    best = min(scores, key=lambda name: max(scores[name][m] / floors[m] for m in SCOPES))
+    results = read_rows(root / "ncm_full_history_comparison.csv")
+    verify(full["best"] == best and [r["model"] for r in results if r["selection"] == "validation_best"] == [best],
+           "NCM full-history selection differs")
+    for row in results:
+        for metric in SCOPES:
+            value = float(row[metric])
+            verify(math.isfinite(value) and value > 0, f"Invalid NCM full-history {metric} for {row['model']}")
+            if row["selection"] == "author_archive":
+                verify(math.isclose(value, float(baseline[row["model"]][metric]), abs_tol=1e-6, rel_tol=0),
+                       f"NCM full-history recomputation changed {metric} for {row['model']}")
+
+    smooth = json.loads((root / "ncm_record_smoothing_selection.json").read_text(encoding="utf-8"))
+    verify(smooth["input_history"] == "full_record" and smooth["test_rows"] == protocol["test_rows"],
+           "NCM whole-record smoothing protocol differs")
+    for part in ("validation", "test"):
+        key = f"{part}_cells"
+        verify(smooth[key] == protocol[key], f"NCM whole-record smoothing {part} cells differ")
+    weights = smooth["weights"]
+    verify(set(weights) == set(smooth["models"]) and equal(sum(weights.values()), 1)
+           and all(0 <= weight <= 1 for weight in weights.values()), "Invalid smoothing blend weights")
+
+
 def check_presentations(final):
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),

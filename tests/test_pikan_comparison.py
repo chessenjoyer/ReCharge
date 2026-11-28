@@ -37,6 +37,31 @@ def test_soh_scoring_rejects_broadcasted_predictions():
         score(np.array([0.9, 0.8]), np.array([[0.9], [0.8]]))
 
 
+def test_full_profile_includes_last_reading_without_label_features():
+    from torch.utils.data import DataLoader, TensorDataset
+    from xjtu_ncm_full_history import full_history_tensors
+    from xjtu_physics_matched import windows
+
+    def encode(last_voltage, label):
+        rows = np.zeros((3, 8), dtype=np.float32)
+        rows[:, -1] = [0, 1, 2]
+        rows[-1, 0] = last_voltage
+        left, right = rows[:-1], rows[1:]
+        cells = np.array(["a", "a"])
+        local, = windows(left, right, cells, np.arange(2), length=2, last_only=True)
+        labels = torch.full((2, 1), label)
+        data = {"test": DataLoader(TensorDataset(torch.from_numpy(left), torch.from_numpy(right), labels, labels)),
+                "sample_cells": {"test": cells}}
+        prepared = {"test": (local, None, labels, None, None)}
+        return full_history_tensors(data, prepared, torch.device("cpu"), 4)["test"][0][0][0]
+
+    initial = encode(3., .9)
+    changed = encode(4., .9)
+    torch.testing.assert_close(initial, encode(3., .7))
+    torch.testing.assert_close(initial[1], changed[1])
+    assert not torch.equal(initial[0], changed[0])
+
+
 def test_scoring_matches_capacity_by_battery_and_cycle(tmp_path, monkeypatch):
     import pikan_all_blend_subsets as scoring
 

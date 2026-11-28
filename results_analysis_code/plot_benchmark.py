@@ -13,7 +13,7 @@ from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import pandas as pd
 
-from summarize import ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, table71_lines
+from summarize import ncm_comparison, ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, table71_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "processed_results"
@@ -92,9 +92,9 @@ def display(value, digits=3):
     return f"{value:.{digits}f}".replace(".", ",")
 
 
-def title(fig, heading, detail, footer):
+def title(fig, heading, detail, footer, detail_y=.916):
     fig.text(.06, .965, heading, color=INK, fontsize=21, fontweight="bold", va="top")
-    fig.text(.06, .916, detail, color=MUTED, fontsize=11, va="top")
+    fig.text(.06, detail_y, detail, color=MUTED, fontsize=11, va="top")
     fig.text(.06, .03, footer, color=MUTED, fontsize=9.3, va="bottom")
 
 
@@ -135,34 +135,62 @@ def write_readme_comparison():
     readme.write_text(content, encoding="utf-8", newline="\n")
 
 
-def readme_metric_figure(table, metric, unit):
-    fig, ax = plt.subplots(figsize=(10, 8.2))
-    fig.subplots_adjust(left=.16, right=.965, top=.79, bottom=.135)
+def readme_liu_figure(table):
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 7.3), sharey=True)
+    fig.subplots_adjust(left=.117, right=.96, top=.80, bottom=.137, wspace=.18)
     positions = np.arange(len(table))
-    ax.set_yticks(positions, table.group_name, fontsize=11)
-    ax.set_ylim(len(table) - .47, -.53)
-    for gap in np.flatnonzero(table.dataset.ne(table.dataset.shift()).iloc[1:]) + .5:
-        ax.axhline(gap, color=GRID, linewidth=1)
-
-    maximum = table[[f"paper_{metric}", metric]].max().max()
-    for column, name, color, shift, digits in (
-        (f"paper_{metric}", "Минимум статьи Liu", "#a1b1c6", -.145, 2),
-        (metric, "ReCharge", TEAL, .145, 4),
-    ):
-        values = table[column]
-        bars = ax.barh(positions + shift, values, height=.235, color=color, label=name, zorder=2)
-        ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=5, fontsize=9)
-
-    ax.set_xlim(0, maximum * 1.17)
-    ax.xaxis.set_major_locator(MaxNLocator(7))
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
-    metric_axis(ax, unit)
-    fig.legend(loc="upper left", bbox_to_anchor=(.046, .851), frameon=False, ncols=2, fontsize=10.5)
+    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
+        cohort_axis(ax, table)
+        maximum = table[[f"paper_{metric}", metric]].max().max()
+        for column, name, color, shift, digits in (
+            (f"paper_{metric}", "Минимум статьи Liu", "#a1b1c6", -.145, 2),
+            (metric, "ReCharge", TEAL, .145, 3),
+        ):
+            values = table[column]
+            bars = ax.barh(positions + shift, values, height=.235, color=color, label=name, zorder=2)
+            ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=4, fontsize=9)
+        ax.set_xlim(0, maximum * 1.18)
+        ax.xaxis.set_major_locator(MaxNLocator(6))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        metric_axis(ax, unit)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(.046, .869),
+               frameon=False, ncols=2, fontsize=10.5)
     title(
-        fig, f"{metric.upper()} на тестовых батареях",
-        "11 групп из таблицы 7.1. Меньше — лучше.",
-        "Метрики рассчитаны на сопоставленных тестовых циклах по методике авторов.",
+        fig, "PIKAN · таблица 7.1 Liu",
+        "11 групп, 82 тестовые батареи. Меньше — лучше.",
+        "ReCharge использует полную запись батареи. Ошибки рассчитаны по методике Liu на сопоставленных циклах.",
     )
+    return fig
+
+
+def readme_ncm_figure():
+    rows = ncm_comparison()
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.9), sharey=True)
+    fig.subplots_adjust(left=.219, right=.956, top=.72, bottom=.22, wspace=.26)
+    positions = np.arange(len(rows))
+    labels = [label.removeprefix("ReCharge · ") for label, _, _, _ in rows]
+    labels[0] = "Transformer + профиль"
+    labels[1] = "Transformer + сглаживание"
+    colors = [TEAL if ours else "#a1b1c6" for _, _, _, ours in rows]
+    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
+        values = [float(scores[metric]) for _, _, scores, _ in rows]
+        bars = ax.barh(positions, values, height=.57, color=colors, zorder=2)
+        ax.bar_label(bars, labels=[display(v, 4) for v in values], padding=5, fontsize=10)
+        ax.set_yticks(positions, labels)
+        ax.set_ylim(len(rows) - .5, -.5)
+        ax.set_xlim(0, max(values) * 1.27)
+        ax.xaxis.set_major_locator(MaxNLocator(5))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        metric_axis(ax, unit)
+    title(
+        fig, "IAW-PI-EKAN · XJTU/NCM Yohannes",
+        "6 тестовых батарей, 2 536 общих наблюдений. Меньше — лучше.",
+        "ReCharge использует полную запись. IAW-PI-EKAN и E-KAN показаны по архивным прогнозам авторов.",
+        detail_y=.879,
+    )
+    handles = [Line2D([], [], marker="s", linestyle="", color=color, markersize=10, label=name)
+               for color, name in ((TEAL, "ReCharge · полная запись"), ("#a1b1c6", "Архив авторов"))]
+    fig.legend(handles=handles, loc="upper left", ncols=2, bbox_to_anchor=(.052, .820), frameon=False)
     return fig
 
 
@@ -326,9 +354,8 @@ def main():
     if args.readme:
         table = load_readme_comparison()
         write_readme_comparison()
-        for metric, unit in (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")):
-            figure = readme_metric_figure(table, metric, unit)
-            figure.savefig(FIGURES / f"readme_{metric}.png", dpi=150, facecolor="white")
+        for name, figure in (("readme_liu", readme_liu_figure(table)), ("readme_ncm", readme_ncm_figure())):
+            figure.savefig(FIGURES / f"{name}.png", dpi=150, facecolor="white")
             plt.close(figure)
         return
 

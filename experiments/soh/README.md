@@ -115,9 +115,11 @@ git -C artifacts/article_sources/wang_pinn4soh_full checkout --detach cc3cc5053c
 python experiments/soh/xjtu_piekan_article_audit.py
 python experiments/soh/xjtu_physics_matched.py --device cuda --runs 10
 python experiments/soh/xjtu_ncm_model_refresh.py --with-transformers
+python experiments/soh/xjtu_ncm_full_history.py --device cpu --runs 10 --epochs 40
+python experiments/soh/xjtu_ncm_full_history.py --smooth-base-checkpoints artifacts/xjtu_physics_matched
 ```
 
-Для проверки пайплайна обучения вместо полного прогона используйте `xjtu_physics_matched.py --smoke --device cpu --runs 1`. Обновление моделей NCM работает на CPU. Без `--with-transformers` оно запускает табличные и профильные модели без нейросетевых весов. [Разбиение и результаты](../../processed_results/pi_ekan/README.md)
+Для основной сводки с полной записью достаточно `xjtu_ncm_full_history.py` после подготовки данных Yohannes. Скрипт обучает собственные модели и сохраняет выбранный состав, прогнозы и метрики в `artifacts/xjtu_ncm_full_history/`. Первые два скрипта обучения воспроизводят эксперименты с ограниченным окном и профильным блендингом. Для быстрой проверки первого используйте `xjtu_physics_matched.py --smoke --device cpu --runs 1`. [Разбиение и результаты](../../processed_results/pi_ekan/README.md)
 
 ## Дополнительный протокол Peng на XJTU
 
