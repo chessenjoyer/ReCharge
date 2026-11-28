@@ -6,6 +6,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "processed_results"
 
 
+def read_final():
+    with (ROOT / "history_guard" / "comparison.csv").open(encoding="utf-8", newline="") as source:
+        return list(csv.DictReader(source))
+
+
+def print_final():
+    rows = read_final()
+    print("Matched article cycles | RMSE (SoH pp) / MAPE (%)")
+    print(f"{'Group':<10} {'Article minima':>17} {'Previous ReCharge':>19} {'Final ReCharge':>17}  Both thresholds")
+    for row in rows:
+        values = [f"{float(row[f'{prefix}_rmse']):.4f} / {float(row[f'{prefix}_mape']):.4f}"
+                  for prefix in ("paper", "previous", "new")]
+        status = "yes" if row["meets_proposed_criterion"] == "True" else "no"
+        print(f"{row['label']:<10} {values[0]:>17} {values[1]:>19} {values[2]:>17}  {status}")
+    passed = sum(row["meets_proposed_criterion"] == "True" for row in rows)
+    improved = sum(row["both_better_previous"] == "True" for row in rows)
+    print(f"{passed}/{len(rows)} meet both thresholds; {improved}/{len(rows)} improved both previous errors.")
+
+
 def print_legacy():
     import pandas as pd
 
@@ -41,11 +60,13 @@ def print_published(scope):
 
 def main():
     parser = argparse.ArgumentParser(description="Read the saved ReCharge benchmark tables.")
-    parser.add_argument("--table", choices=("article", "all-cycles", "legacy"), default="legacy",
-                        help="Choose the published article comparison, the all-cycle results, or the earlier ensemble table.")
+    parser.add_argument("--table", choices=("final", "article", "all-cycles", "legacy"), default="legacy",
+                        help="Choose the current comparison, previous article comparison, all-cycle results, or earlier ensembles.")
     args = parser.parse_args()
     if args.table == "legacy":
         print_legacy()
+    elif args.table == "final":
+        print_final()
     else:
         print_published(args.table)
 

@@ -13,7 +13,7 @@ from threadpoolctl import threadpool_limits
 
 from pikan_causal_blend_search import MODELS, POLICIES, learner, profiles, scoreable
 from pikan_mit_confirm import held_out_order
-from pikan_table71 import AUTHOR_JUMPS, COHORTS, OUT as TABLE, aggregate, author_metric_audit, cell_files
+from pikan_table71 import AUTHOR_JUMPS, COHORTS, OUT as TABLE, REPO, aggregate, author_metric_audit, cell_files
 from pikan_table71_blends import NAMES, paper_thresholds
 from pikan_table71_filters import apply_filter
 from recharge_baseline.pikan_catboost import author_module
@@ -272,22 +272,45 @@ def evaluate(label, device, kan):
     evaluate_forecasts(label, CANDIDATES, payload, test, base, test_paths, folder)
 
 
+def score_targets(test, test_paths, nominal):
+    """Attach measured capacity by battery and original cycle ordinal."""
+    paths = {path.relative_to(REPO / "Data").as_posix(): path for path in test_paths}
+    if len(paths) != len(test_paths) or set(paths) != set(test.cell):
+        raise ValueError("Test batteries do not match the capacity source files")
+    if test.duplicated(["cell", "cycle"]).any():
+        raise ValueError("Duplicate test battery and cycle")
+    result = np.empty(len(test), dtype=np.float32)
+    for name, positions in test.groupby("cell", sort=False).indices.items():
+        cycles = test.cycle.iloc[positions].to_numpy()
+        capacity = pd.read_csv(paths[name], usecols=["capacity"]).capacity.to_numpy()
+        if not np.issubdtype(cycles.dtype, np.integer) or (cycles < 0).any() or (cycles >= len(capacity)).any():
+            raise ValueError(f"Invalid test cycle ordinal for {name}")
+        result[positions] = (capacity[cycles] / nominal).astype(np.float32)
+    return test.assign(target=result)
+
+
 def evaluate_forecasts(label, candidates, payload, test, base, test_paths, folder):
     dataset, _, group, nominal = COHORTS[NAMES.index(label)]
     locked = json.loads(payload)
-    assert tuple(base) == tuple(candidates)
-    weights = np.array([[recipe["weights_pct"].get(name, 0) for recipe in locked["subsets"]] for name in candidates])
-    assert (weights.sum(axis=0) == 100).all()
-    matrix = np.column_stack(list(base.values())) @ (weights / 100)
-    assert np.isfinite(matrix).all()
-    np.savez_compressed(folder / "base_predictions_without_labels.npz", base=np.column_stack(list(base.values())),
+    if tuple(base) != tuple(candidates) or {"target", "capacity"} & set(test):
+        raise ValueError("Unexpected candidates or measured capacity in the prediction rows")
+    recipes = [recipe["weights_pct"] for recipe in locked["subsets"]]
+    if not recipes or any(set(recipe) - set(candidates) for recipe in recipes):
+        raise ValueError("Empty ensemble list or unknown ensemble member")
+    weights = np.array([[recipe.get(name, 0) for recipe in recipes] for name in candidates])
+    if not (weights >= 0).all() or not (weights.sum(axis=0) == 100).all():
+        raise ValueError("Weights must be nonnegative and sum to 100 per ensemble")
+    forecasts = np.column_stack(list(base.values()))
+    if forecasts.shape != (len(test), len(candidates)) or not np.isfinite(forecasts).all():
+        raise ValueError("Test forecasts must align with the rows and contain finite values")
+    matrix = forecasts @ (weights / 100)
+    np.savez_compressed(folder / "base_predictions_without_labels.npz", base=forecasts,
                         weights_pct=weights, candidate_names=np.asarray(candidates))
     test.to_csv(folder / "test_rows_without_labels.csv", index=False)
 
     reference, paper, workbook = [pd.read_csv(TABLE / f"{name}.csv")
                                   for name in ("test_predictions", "published_table71", "published_workbook_check")]
-    capacity = np.concatenate([pd.read_csv(path, usecols=["capacity"]).capacity.to_numpy() for path in test_paths])
-    test["target"] = (capacity / nominal).astype(np.float32)
+    test = score_targets(test, test_paths, nominal)
     matched = reference.loc[reference.dataset.eq(dataset) & reference.group.eq(group)].reset_index(drop=True)
     matched = matched.assign(target=matched.target.astype(np.float32))
     idx = held_out_order(test, matched)
@@ -310,7 +333,7 @@ def evaluate_forecasts(label, candidates, payload, test, base, test_paths, folde
     result["weights_pct"] = result.weights_pct.map(lambda row: json.dumps(row, separators=(",", ":")))
     result.to_csv(folder / "all_subset_metrics.csv", index=False)
     row = result.iloc[0]
-    print(f"{label}: OOF winner {row.weights_pct} -> {row.author_rmse:.5f}/{row.author_mape:.5f}; "
+    print(f"{label}: {row.recipe} {row.weights_pct} -> {row.author_rmse:.5f}/{row.author_mape:.5f}; "
           f"full {row.full_rmse:.5f}/{row.full_mape:.5f}", flush=True)
 
 

@@ -30,6 +30,24 @@ def test_catboost_weights_match_pair_endpoint_objective():
     assert np.average(errors**2,weights=weights) == pytest.approx(pair_mse)
 
 
+def test_scoring_matches_capacity_by_battery_and_cycle(tmp_path, monkeypatch):
+    import pikan_all_blend_subsets as scoring
+
+    root = tmp_path / "Data"
+    root.mkdir()
+    a, b = root / "a.csv", root / "b.csv"
+    pd.DataFrame({"capacity": [2.0, 1.8]}).to_csv(a, index=False)
+    pd.DataFrame({"capacity": [1.6, 1.4]}).to_csv(b, index=False)
+    monkeypatch.setattr(scoring, "REPO", tmp_path)
+    test = pd.DataFrame({"cell": ["b.csv", "a.csv", "b.csv"], "cycle": [1, 0, 0]})
+    scored = scoring.score_targets(test, [a, b], 2.0)
+    np.testing.assert_allclose(scored.target, [0.7, 1.0, 0.8])
+    assert "target" not in test
+
+    with pytest.raises(ValueError, match="Invalid test cycle"):
+        scoring.score_targets(test.assign(cycle=[-1, 0, 0]), [a, b], 2.0)
+
+
 @pytest.mark.skipif(not (ROOT/'manifest.json').exists(), reason='Pinned optional author source not downloaded')
 def test_author_pikan_dimensions_and_backward():
     torch.set_num_threads(2)

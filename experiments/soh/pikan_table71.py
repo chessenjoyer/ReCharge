@@ -178,11 +178,14 @@ def run():
         x = np.concatenate([values[:-1, :-1] for _, values, _ in profiles])
         meta = pd.concat([frame for _, _, frame in profiles], ignore_index=True)
         if stem == "XJTU_0":
-            previous = pd.read_csv(ART / "xjtu_b1_pikan_smoothing/predictions.csv")
-            with np.load(DATA, allow_pickle=False) as tensors:
-                np.testing.assert_array_equal(x, tensors["test_x1"])
-                np.testing.assert_array_equal(meta.target.to_numpy(), tensors["test_y1"].ravel())
-            np.testing.assert_array_equal(meta.cycle, previous.cycle)
+            previous_predictions = ART / "xjtu_b1_pikan_smoothing/predictions.csv"
+            if DATA.is_file():
+                with np.load(DATA, allow_pickle=False) as tensors:
+                    np.testing.assert_array_equal(x, tensors["test_x1"])
+                    np.testing.assert_array_equal(meta.target.to_numpy(), tensors["test_y1"].ravel())
+            if previous_predictions.is_file():
+                previous = pd.read_csv(previous_predictions)
+                np.testing.assert_array_equal(meta.cycle, previous.cycle)
         forecast = predict(model, x).astype(float)
         if dataset == "TJU":
             for index in range(3):

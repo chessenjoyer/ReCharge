@@ -1,0 +1,152 @@
+"""Check committed benchmark artifacts without model weights or raw data."""
+
+import ast
+import csv
+import hashlib
+import json
+import math
+import re
+from pathlib import Path
+from zipfile import ZipFile
+
+from summarize import ROOT, read_final
+
+
+REPO = ROOT.parent
+SCOPES = ("rmse", "mape")
+EPSILON = 1e-12
+
+
+def read_rows(path):
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def verify(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def equal(left, right):
+    return math.isclose(float(left), float(right), rel_tol=0, abs_tol=EPSILON)
+
+
+def check_comparison(final):
+    prior_rows = read_rows(ROOT / "neural_benchmark" / "same_features.csv")
+    prior = {row["label"]: row for row in prior_rows}
+    verify(len(final) == len(prior_rows) == len(prior) == 11, "Wrong cohort count")
+    verify([row["label"] for row in final] == list(prior), "Wrong cohort labels or order")
+    minima = {}
+    for row in read_rows(ROOT / "published_table71.csv"):
+        key = (row["dataset"], row["group"], row["metric"].lower())
+        minima[key] = min(minima.get(key, math.inf), float(row["converted_value"]))
+    fresh = {(r["run"], r["label"]): r for r in read_rows(ROOT / "full_history" / "selected_results.csv")}
+    guard_dir = ROOT / "history_guard"
+    guard = {r["label"]: r for r in read_rows(guard_dir / "smoothing_candidates.csv") if r["recipe"] == "selected_smoothing"}
+    seen_dev, seen_test = set(), set()
+    splits = json.loads((ROOT / "full_history" / "folds.json").read_text(encoding="utf-8"))
+    verify(set(splits) == set(prior), "Unexpected cohorts in the split inventory")
+    for row in final:
+        label = row["label"]
+        old = prior[label]
+        source = row["source"]
+        if source == "previous_full_history":
+            original = old
+            verify(old["track"] == "Полная история", f"{label}: expected full history")
+        elif source == "history_guard":
+            original = guard[label]
+            payload = (guard_dir / f"{label}_selection.json").read_bytes()
+            lock = json.loads(payload)
+            verify(hashlib.sha256(payload).hexdigest() == row["locked_sha256"], f"{label}: smoothing lock changed")
+            verify(lock["folds"] == splits[label]["validation_folds"], f"{label}: smoothing folds changed")
+            verify(lock["guard_policy_chosen_after_exploration"], f"{label}: missing selection provenance")
+        else:
+            original = fresh[source, label]
+        verify(row["locked_sha256"] == original["locked_sha256"], f"{label}: result provenance mismatch")
+        for count in ("test_cells", "matched_rows"):
+            verify(row[count] == old[count] == original[count], f"{label}: inconsistent {count}")
+        below, improved, preserved = True, True, True
+        for metric in SCOPES:
+            new = float(row[f"new_{metric}"])
+            previous = float(row[f"previous_{metric}"])
+            paper = float(row[f"paper_{metric}"])
+            exact = float(row[f"exact_paper_{metric}"])
+            verify(math.isfinite(new) and new >= 0, f"{label}: invalid {metric}")
+            verify(equal(new, original[f"author_{metric}"]), f"{label}: {metric} differs from source experiment")
+            verify(equal(previous, old[f"author_{metric}"]), f"{label}: previous {metric} differs")
+            verify(equal(paper, minima[old["dataset"], old["group"], metric]), f"{label}: article minimum differs")
+            verify(equal(exact, old[f"workbook_{metric}"]), f"{label}: exact article minimum differs")
+            for reference, threshold in (("paper", paper), ("previous", previous)):
+                gain = row[f"improvement_against_{reference}_{metric}_pct"]
+                verify(equal(gain, 100 * (1 - new / threshold)), f"{label}: wrong {metric} change")
+            below &= new < min(paper, exact)
+            preserved &= new <= previous + EPSILON
+            improved &= new < previous - EPSILON
+        for column, correct in (("both_below_paper", below), ("both_at_least_previous", preserved),
+                                ("both_better_previous", improved), ("meets_proposed_criterion", below and preserved)):
+            verify(row[column] == str(correct), f"{label}: incorrect {column}")
+        dev = splits[label]["validation_folds"]
+        test = splits[label]["test_cells"]
+        verify(set(dev.values()) == {1, 2, 3} and len(set(test)) == len(test) == int(row["test_cells"]),
+               f"{label}: invalid folds or test count")
+        verify(set(dev).isdisjoint(test), f"{label}: test battery appears in development folds")
+        verify((set(dev) | set(test)).isdisjoint(seen_dev | seen_test), f"{label}: duplicate battery across cohorts")
+        seen_dev.update(dev)
+        seen_test.update(test)
+    return len(seen_dev), len(seen_test)
+
+
+def check_presentations(final):
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    block = readme.split("<!-- benchmark-table:start -->", 1)[1].split("<!-- benchmark-table:end -->", 1)[0]
+    lines = [line for line in block.splitlines() if re.match(r"^\| (XJTU|TJU|MIT|HUST)", line)]
+    verify(len(lines) == len(final), "README has the wrong number of rows")
+    for line, row in zip(lines, final, strict=True):
+        cells = [field.strip().strip("*") for field in line.strip("|").split("|")]
+        expected = [row["label"].replace("_", " ")]
+        for prefix, digits in (("paper", 2), ("previous", 4), ("new", 4)):
+            expected.append(" / ".join(f"{float(row[f'{prefix}_{m}']):.{digits}f}" for m in SCOPES).replace(".", ","))
+        for prefix in ("paper", "previous"):
+            expected.append(" / ".join(
+                f"{float(row[f'improvement_against_{prefix}_{m}_pct']):+.1f}%" for m in SCOPES
+            ).replace(".", ","))
+        verify(cells == expected, f"{row['label']}: README table differs")
+
+    notebook = json.loads((REPO / "Notebooks" / "PIKAN_table_7_1.ipynb").read_text(encoding="utf-8"))
+    snapshots = []
+    for cell in notebook["cells"]:
+        if cell["cell_type"] != "code":
+            continue
+        for stmt in ast.parse("".join(cell["source"])).body:
+            if isinstance(stmt, ast.Assign) and any(isinstance(var, ast.Name) and var.id == "final_snapshot"
+                                                    for var in stmt.targets):
+                snapshots.append(list(csv.DictReader(ast.literal_eval(stmt.value).strip().splitlines())))
+    verify(snapshots == [final], "Notebook snapshot differs from the current CSV")
+
+    references = 0
+    for markdown in REPO.rglob("*.md"):
+        if any(part.startswith(".") or part in ("artifacts", "build", "dist")
+               for part in markdown.relative_to(REPO).parts):
+            continue
+        for target in re.findall(r"\]\(([^)\s]+)\)", markdown.read_text(encoding="utf-8")):
+            if target.startswith(("https://", "http://", "mailto:", "#")):
+                continue
+            path = target.split("#", 1)[0]
+            verify((markdown.parent / path).exists(), f"{markdown.relative_to(REPO)}: missing {path}")
+            references += 1
+    for word in (ROOT / "neural_benchmark").glob("*.docx"):
+        with ZipFile(word) as document:
+            verify(document.testzip() is None and "word/document.xml" in document.namelist(), f"Broken DOCX: {word.name}")
+    return references
+
+
+def main():
+    final = read_final()
+    dev, test = check_comparison(final)
+    links = check_presentations(final)
+    print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
+    print("Current scores, both thresholds, README and notebook snapshot match their published sources.")
+
+
+if __name__ == "__main__":
+    main()

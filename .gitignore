@@ -1,6 +1,8 @@
 artifacts/
 Data/raw/
 Data/cache/
+/data/raw/
+/data/cache/
 .venv/
 .venv-gpu/
 __pycache__/

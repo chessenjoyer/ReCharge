@@ -114,38 +114,27 @@ def cohort_axis(ax, table):
 
 
 def load_readme_comparison():
-    scores = pd.read_csv(RESULTS / "neural_benchmark" / "same_features.csv")
-    article = pd.read_csv(RESULTS / "published_table71.csv")
-    keys = ["dataset", "group"]
-    pikan = article.loc[article.model.eq("PIKAN (ours)")].pivot(
-        index=keys, columns="metric", values="converted_value",
-    ).rename(columns={"RMSE": "pikan_rmse", "MAPE": "pikan_mape"})
-    minima = article.groupby([*keys, "metric"]).converted_value.min().unstack("metric")
-    minima = minima.rename(columns={"RMSE": "paper_rmse", "MAPE": "paper_mape"})
-    table = scores.join(pikan.join(minima), on=keys, validate="one_to_one")
-    for metric in ("rmse", "mape"):
-        np.testing.assert_allclose(table[f"paper_{metric}"], table[f"table_{metric}"], rtol=0, atol=1e-12)
-    table["both_below_table"] = (
-        (table.author_rmse < table.paper_rmse) & (table.author_mape < table.paper_mape)
-    )
+    table = pd.read_csv(RESULTS / "history_guard" / "comparison.csv")
+    if table.empty or not table.label.is_unique:
+        raise ValueError("The current comparison must contain one result per group")
+    table["dataset"] = table.label.str.split("_").str[0]
     table["group_name"] = table.label.str.replace("_", " ")
     return table
 
 
 def write_readme_comparison(table):
     rows = [
-        "| Группа | ReCharge | PIKAN из статьи | Минимумы статьи | Снижение ошибок, % | Обе ошибки ниже минимумов |",
-        "|---|---:|---:|---:|---:|:---:|",
+        "| Группа | Минимумы статьи | Прежний ReCharge | Итоговый ReCharge | Снижение к статье | Снижение к прежней сводке |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
     for row in table.itertuples():
-        ours = f"{display(row.author_rmse, 4)} / {display(row.author_mape, 4)}"
-        pikan = f"{display(row.pikan_rmse, 2)} / {display(row.pikan_mape, 2)}"
+        ours = f"{display(row.new_rmse, 4)} / {display(row.new_mape, 4)}"
+        previous = f"{display(row.previous_rmse, 4)} / {display(row.previous_mape, 4)}"
         minima = f"{display(row.paper_rmse, 2)} / {display(row.paper_mape, 2)}"
-        gain_rmse = 100 * (1 - row.author_rmse / row.paper_rmse)
-        gain_mape = 100 * (1 - row.author_mape / row.paper_mape)
-        gain = f"{gain_rmse:+.1f}% / {gain_mape:+.1f}%".replace(".", ",")
-        status = "Да" if row.both_below_table else "Нет"
-        rows.append(f"| {row.group_name} | {ours} | {pikan} | {minima} | {gain} | {status} |")
+        paper = f"{row.improvement_against_paper_rmse_pct:+.1f}% / {row.improvement_against_paper_mape_pct:+.1f}%"
+        change = f"{row.improvement_against_previous_rmse_pct:+.1f}% / {row.improvement_against_previous_mape_pct:+.1f}%"
+        rows.append(f"| {row.group_name} | {minima} | {previous} | **{ours}** | "
+                    f"{paper.replace('.', ',')} | {change.replace('.', ',')} |")
     readme = ROOT / "README.md"
     start, end = "<!-- benchmark-table:start -->", "<!-- benchmark-table:end -->"
     before, remainder = readme.read_text(encoding="utf-8").split(start)
@@ -155,7 +144,7 @@ def write_readme_comparison(table):
 
 
 def readme_metric_figure(table, metric, unit):
-    fig, ax = plt.subplots(figsize=(9.6, 6.6))
+    fig, ax = plt.subplots(figsize=(10, 8.2))
     fig.subplots_adjust(left=.16, right=.965, top=.79, bottom=.135)
     positions = np.arange(len(table))
     ax.set_yticks(positions, table.group_name, fontsize=11)
@@ -163,23 +152,24 @@ def readme_metric_figure(table, metric, unit):
     for gap in np.flatnonzero(table.dataset.ne(table.dataset.shift()).iloc[1:]) + .5:
         ax.axhline(gap, color=GRID, linewidth=1)
 
-    maximum = table[[f"paper_{metric}", f"author_{metric}"]].max().max()
+    maximum = table[[f"paper_{metric}", f"previous_{metric}", f"new_{metric}"]].max().max()
     for column, name, color, shift, digits in (
-        (f"paper_{metric}", "Минимум таблицы 7.1", "#a1b1c6", -.18, 2),
-        (f"author_{metric}", "ReCharge", TEAL, .18, 3),
+        (f"paper_{metric}", "Минимум статьи", "#a1b1c6", -.25, 2),
+        (f"previous_{metric}", "Прежний ReCharge", PURPLE, 0, 3),
+        (f"new_{metric}", "Итоговый ReCharge", TEAL, .25, 3),
     ):
         values = table[column]
-        bars = ax.barh(positions + shift, values, height=.28, color=color, label=name, zorder=2)
+        bars = ax.barh(positions + shift, values, height=.20, color=color, label=name, zorder=2)
         ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=5, fontsize=9)
 
     ax.set_xlim(0, maximum * 1.17)
     ax.xaxis.set_major_locator(MaxNLocator(7))
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     metric_axis(ax, unit)
-    fig.legend(loc="upper left", bbox_to_anchor=(.046, .851), frameon=False, ncols=2, fontsize=10.5)
+    fig.legend(loc="upper left", bbox_to_anchor=(.046, .851), frameon=False, ncols=3, fontsize=10.5)
     title(
         fig, f"{metric.upper()} на тестовых батареях",
-        "ReCharge и минимумы статьи Liu и соавторов. Меньше — лучше.",
+        "Итоговая сводка и предыдущие результаты. Меньше — лучше.",
         "Метрики рассчитаны на сопоставленных тестовых циклах по методике авторов.",
     )
     return fig
