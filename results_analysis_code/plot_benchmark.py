@@ -230,6 +230,33 @@ def readme_ncm_regime_figure():
     return fig
 
 
+def readme_ncm_cell_figure():
+    scores = pd.read_csv(RESULTS / "pi_ekan" / "ncm_regime_per_cell.csv")
+    cells = scores.cell.drop_duplicates().tolist()
+    paper = scores.loc[scores.model.eq("PI-EKAN")].set_index("cell").loc[cells]
+    ours = scores.loc[scores.model.eq("ReCharge 3C specialist")].set_index("cell").loc[cells]
+    changes = 100 * (1 - ours[["rmse", "mape"]] / paper[["rmse", "mape"]])
+    left, right = changes.min().min(), changes.max().max()
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.7), sharex=True, sharey=True)
+    fig.subplots_adjust(left=.15, right=.96, top=.75, bottom=.20, wspace=.22)
+    for ax, (metric, xlabel) in zip(axes, (("rmse", "Снижение RMSE, %"), ("mape", "Снижение MAPE, %")),
+                                    strict=True):
+        values = changes[metric]
+        bars = ax.barh(cells, values, height=.55, color=[TEAL if value >= 0 else ORANGE for value in values])
+        ax.bar_label(bars, labels=[display(value, 1) + "%" for value in values], padding=5, fontsize=10)
+        ax.set_ylim(len(cells) - .5, -.5)
+        ax.set_xlim(min(0, left) - 11, max(0, right) + 11)
+        ax.axvline(0, color=MUTED, lw=1)
+        ax.xaxis.set_major_locator(MaxNLocator(6))
+        metric_axis(ax, xlabel)
+
+    title(fig, "XJTU/NCM · результаты по каждой батарее",
+          "Итоговый ReCharge относительно архивного ансамбля IAW-PI-EKAN",
+          "Положительное значение означает снижение ошибки. Отрицательное означает рост ошибки.", detail_y=.875)
+    return fig
+
+
 def article_figure(table):
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 7.2), sharey=True)
     fig.subplots_adjust(left=.135, right=.966, top=.807, bottom=.135, wspace=.20)
@@ -381,7 +408,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
-    mode.add_argument("--readme", action="store_true", help="Refresh the README tables and the Table 7.1 figures.")
+    mode.add_argument("--readme", action="store_true", help="Refresh the README tables and benchmark figures.")
     args = parser.parse_args()
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
@@ -391,7 +418,8 @@ def main():
         table = load_readme_comparison()
         write_readme_comparison()
         for name, figure in (("readme_liu", readme_liu_figure(table)), ("readme_ncm", readme_ncm_figure()),
-                             ("readme_ncm_regimes", readme_ncm_regime_figure())):
+                             ("readme_ncm_regimes", readme_ncm_regime_figure()),
+                             ("readme_ncm_cells", readme_ncm_cell_figure())):
             figure.savefig(FIGURES / f"{name}.png", dpi=150, facecolor="white")
             plt.close(figure)
         return
