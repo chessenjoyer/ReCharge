@@ -81,6 +81,14 @@ python results_analysis_code/check_release.py
 
 Команда `python results_analysis_code/plot_benchmark.py --readme` обновляет таблицы и графики по обоим тестам из опубликованных CSV. Нужны pandas и matplotlib.
 
+Чтобы обновить снимок таблицы Liu в автономном ноутбуке и заново выполнить все ячейки, установите дополнительные зависимости и запустите команду из корня репозитория.
+
+```bash
+python -m pip install -e ".[plots,notebook]"
+python results_analysis_code/refresh_notebook.py
+python results_analysis_code/check_release.py
+```
+
 ## Где что лежит
 
 | Каталог | Содержание |

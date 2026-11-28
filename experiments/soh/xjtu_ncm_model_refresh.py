@@ -91,10 +91,18 @@ def base_predictions(part, candidates, tables, features, profiles, neural, track
     return results
 
 
-def blend_weights(matrix, truth):
+def validation_residuals(matrix, truth):
+    if (matrix.ndim != 2 or matrix.shape[0] == 0 or matrix.shape[1] == 0 or truth.shape != (len(matrix),)
+            or not np.isfinite(matrix).all() or not np.isfinite(truth).all() or (truth <= 0).any()):
+        raise ValueError("Validation requires aligned finite forecasts and positive targets")
     residual = matrix - truth[:, None]
-    rmse_ref = np.sqrt((residual ** 2).mean(axis=0)).min()
-    mape_ref = (np.abs(residual) / truth[:, None]).mean(axis=0).min()
+    scales = np.array([np.sqrt((residual ** 2).mean(axis=0)).min(),
+                       (np.abs(residual) / truth[:, None]).mean(axis=0).min()])
+    return residual, np.maximum(scales, np.finfo(float).eps)
+
+
+def blend_weights(matrix, truth):
+    residual, (rmse_ref, mape_ref) = validation_residuals(matrix, truth)
 
     def objective(weights):
         error = residual @ weights

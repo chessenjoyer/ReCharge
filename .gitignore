@@ -8,5 +8,6 @@ Data/cache/
 __pycache__/
 *.egg-info/
 .pytest_cache/
+.notebook-build-*/
 build/
 dist/

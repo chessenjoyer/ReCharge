@@ -289,7 +289,7 @@ def score_targets(test, test_paths, nominal):
     return test.assign(target=result)
 
 
-def evaluate_forecasts(label, candidates, payload, test, base, test_paths, folder):
+def evaluate_forecasts(label, candidates, payload, test, base, test_paths, folder, *, postprocess=None):
     dataset, _, group, nominal = COHORTS[NAMES.index(label)]
     locked = json.loads(payload)
     if tuple(base) != tuple(candidates) or {"target", "capacity"} & set(test):
@@ -304,8 +304,15 @@ def evaluate_forecasts(label, candidates, payload, test, base, test_paths, folde
     if forecasts.shape != (len(test), len(candidates)) or not np.isfinite(forecasts).all():
         raise ValueError("Test forecasts must align with the rows and contain finite values")
     matrix = forecasts @ (weights / 100)
+    archive = {}
+    if postprocess is not None:
+        adjusted = np.asarray(postprocess(matrix), dtype=float)
+        if adjusted.shape != matrix.shape or not np.isfinite(adjusted).all():
+            raise ValueError("Postprocessed forecasts must align with the locked recipes")
+        matrix = adjusted
+        archive = dict(final_predictions=matrix, recipe_names=np.asarray([row["recipe"] for row in locked["subsets"]]))
     np.savez_compressed(folder / "base_predictions_without_labels.npz", base=forecasts,
-                        weights_pct=weights, candidate_names=np.asarray(candidates))
+                        weights_pct=weights, candidate_names=np.asarray(candidates), **archive)
     test.to_csv(folder / "test_rows_without_labels.csv", index=False)
 
     reference, paper, workbook = [pd.read_csv(TABLE / f"{name}.csv")

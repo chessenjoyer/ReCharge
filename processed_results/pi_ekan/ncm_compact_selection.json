@@ -103,5 +103,12 @@
         "worst_cell_rmse": 2.253370313661821
       }
     }
+  },
+  "checkpoint_sha256": {
+    "FullHistoryPITransformer seed 52": "40be506d1635d9658b1d8b1cfbc69b5b5a94aa7d4ecf75acf2890379903bf20b",
+    "FullHistoryTransformer seed 52": "6cf781d2837f7a9c1889dfb4f5e3e66523eea80646b372b38deea65f889ff2c4",
+    "Transformer seed 43": "b2d5b7d5c745ba677d556123235d0069e0d4962ef657370b3108c717c4bb21f5",
+    "Transformer seed 44": "cd90c9339fc4fe5be70a677215d204184dc080e2fdfd4170bf8650707b379472",
+    "Transformer seed 52": "46e78ca87209c43f48c57108643c1558fb9d44eb472189e84f7c53a5adaed537"
   }
 }

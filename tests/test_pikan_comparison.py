@@ -75,6 +75,52 @@ def test_compact_ncm_search_keeps_profile_inside_budget():
     assert sum(weights.values()) == pytest.approx(1)
 
 
+def test_ncm_compact_accepts_fewer_candidates_than_limit_and_a_perfect_forecast():
+    from xjtu_ncm_compact import sparse_weights
+    from xjtu_ncm_model_refresh import blend_weights
+
+    target = np.array([.81, .82, .83])
+    bad = target + .01
+    _, weights = sparse_weights({"offset": bad, "exact": target}, target, cap=5)
+    assert weights == {"exact": 1.}
+    np.testing.assert_array_equal(blend_weights(np.column_stack((bad, target)), target), [0, 1])
+
+
+def test_calibrated_ensemble_records_the_original_lock_and_final_forecast(tmp_path, monkeypatch):
+    import hashlib
+    import json
+
+    import pikan_all_blend_subsets as scoring
+
+    root = tmp_path / "Data"
+    root.mkdir()
+    battery = root / "a.csv"
+    pd.DataFrame({"capacity": [1.98, 1.96]}).to_csv(battery, index=False)
+    monkeypatch.setattr(scoring, "REPO", tmp_path)
+    monkeypatch.setattr(scoring, "TABLE", tmp_path)
+    monkeypatch.setattr(scoring, "paper_thresholds",
+                        lambda *args: dict(table_rmse=.4, table_mape=.3, workbook_rmse=.4, workbook_mape=.3))
+    test = pd.DataFrame({"cell": ["a.csv", "a.csv"], "cycle": [0, 1], "observable": [True, True]})
+    test.drop(columns="observable").assign(dataset="XJTU", group="2C", target=[.99, .98]).to_csv(
+        tmp_path / "test_predictions.csv", index=False)
+    for name in ("published_table71", "published_workbook_check"):
+        (tmp_path / f"{name}.csv").write_text("unused\n", encoding="utf-8")
+
+    leaves = {"ridge": np.array([.97, .96]), "tree": np.array([.99, .98])}
+    recipe = {"ridge": 50, "tree": 50}
+    payload = json.dumps({"subsets": [{"recipe": "calibration", "weights_pct": recipe}]}).encode()
+    scoring.evaluate_forecasts("XJTU_B1", tuple(leaves), payload, test, leaves, [battery], tmp_path,
+                               postprocess=lambda matrix: matrix + .01)
+    with np.load(tmp_path / "base_predictions_without_labels.npz", allow_pickle=False) as saved:
+        assert saved["candidate_names"].tolist() == ["ridge", "tree"]
+        assert saved["recipe_names"].tolist() == ["calibration"]
+        np.testing.assert_allclose(saved["final_predictions"][:, 0], [.99, .98])
+    result = pd.read_csv(tmp_path / "all_subset_metrics.csv").iloc[0]
+    assert json.loads(result.weights_pct) == recipe
+    assert result.locked_sha256 == hashlib.sha256(payload).hexdigest()
+    assert result.author_rmse == pytest.approx(0., abs=1e-5)
+
+
 def test_scoring_matches_capacity_by_battery_and_cycle(tmp_path, monkeypatch):
     import pikan_all_blend_subsets as scoring
 

@@ -156,26 +156,26 @@ def run(label, root, teacher_weights):
                 source_locks={p.relative_to(TABLE).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                               for p in sources},
                 subsets=[dict(recipe, recipe=name)])
-    path.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if teaching:
+        lock["teacher_recipe"] = teacher_weights[label]["recipe"]
+        lock["teacher_weights_pct"] = teacher
+    # The released Liu locks have byte-preserved CRLF files on every platform.
+    path.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\r\n")
+    postprocess = None
     if reserve:
         dev_frame, dev_views, _ = dataset(label)
         test_frame, test_views, _ = dataset(label, test=True)
         pd.testing.assert_frame_equal(dev_frame, frame)
         pd.testing.assert_frame_equal(test_frame, held)
         dev_pred = sum(weight / 100 * valid[model] for model, weight in weights.items())
-        test_pred = sum(weight / 100 * test[model] for model, weight in weights.items())
-        _, calibrated = residual_profile(SimpleNamespace(frame=frame, views=dev_views), held, test_views,
-                                         dev_pred, test_pred)
-        scored = dict(lock, subsets=[dict(recipe, recipe=name, weights_pct={"calibrated": 100})])
-        payload = (json.dumps(scored, ensure_ascii=False, indent=2) + "\n").encode()
-        evaluate_forecasts(label, ("calibrated",), payload, held, {"calibrated": calibrated}, paths, folder)
-        stats = pd.read_csv(folder / "all_subset_metrics.csv")
-        stats.loc[0, "weights_pct"] = json.dumps(weights, separators=(",", ":"))
-        stats.loc[0, "locked_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-        stats.to_csv(folder / "all_subset_metrics.csv", index=False)
-    else:
-        evaluate_forecasts(label, tuple(weights), path.read_bytes(), held, {key: test[key] for key in weights},
-                           paths, folder)
+
+        def postprocess(matrix):
+            _, calibrated = residual_profile(SimpleNamespace(frame=frame, views=dev_views), held,
+                                             test_views, dev_pred, matrix[:, 0])
+            return calibrated[:, None]
+
+    evaluate_forecasts(label, tuple(weights), path.read_bytes(), held,
+                       {key: test[key] for key in weights}, paths, folder, postprocess=postprocess)
     return pd.read_csv(folder / "all_subset_metrics.csv")
 
 

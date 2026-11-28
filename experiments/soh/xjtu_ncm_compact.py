@@ -1,6 +1,7 @@
 """Fix a five-checkpoint budget for ReCharge on the published NCM split."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -13,8 +14,8 @@ from pikan_full_history_profiles import nearest_curves
 from pikan_xjtu_shape_smoothing import physical_smooth
 from xjtu_matched_upgrade import past_only_filter
 from xjtu_ncm_full_history import full_history_tensors
-from xjtu_ncm_model_refresh import blend_weights, split_features
-from xjtu_physics_matched import CausalTransformer, infer, save_json
+from xjtu_ncm_model_refresh import blend_weights, split_features, validation_residuals
+from xjtu_physics_matched import FEATURES, CausalTransformer, infer
 from xjtu_piekan_matched_benchmark import ROOT, checked_archive, inputs, metric
 
 
@@ -25,11 +26,10 @@ OUTPUT = ROOT / "artifacts" / "xjtu_ncm_compact"
 def sparse_weights(predictions, target, cap, required=None):
     """Forward search over distinct models using validation RMSE and MAPE."""
     names = list(predictions)
-    residual = np.column_stack(list(predictions.values())) - target[:, None]
-    scales = np.array([np.sqrt((residual ** 2).mean(axis=0)).min(),
-                       (np.abs(residual) / target[:, None]).mean(axis=0).min()])
-    if not (0 < cap <= len(names) and (scales > 0).all()):
+    if not names or not 0 < cap <= MAX_MODELS or (required is not None and required not in predictions):
         raise ValueError("Invalid candidate pool")
+    cap = min(cap, len(names))
+    _, scales = validation_residuals(np.column_stack(list(predictions.values())), target)
     anchor = .1 if required is not None else 0.
     current = [required] if required is not None else []
     best_score, best = float("inf"), None
@@ -68,6 +68,13 @@ def checkpoint_predictors(short_root, full_root, data, prepared):
         expected = data[f"{key}_cells"]
         if source[f"{part}_cells"] != expected or full[f"{part}_cells"] != expected:
             raise ValueError(f"Checkpoint {part} split differs from NCM")
+    short_names = ("Transformer", "PI-Transformer")
+    if source["features"] != list(FEATURES) or any(
+            source["configs"][model]["window"] != prepared["valid"][0][0].shape[1] for model in short_names):
+        raise ValueError("Archived Transformer checkpoint schema differs from the input")
+    if full["input_history"] != "full_record":
+        raise ValueError("Full-profile weights require a full-record training protocol")
+    files = {}
 
     def loaders(root, names, seeds, tensors):
         for name in names:
@@ -75,20 +82,22 @@ def checkpoint_predictors(short_root, full_root, data, prepared):
             example = splits["valid"][0][0]
             for seed in seeds:
                 filename = root / "checkpoints" / f"{name}_{seed}.pth"
+                member = f"{name} seed {seed}"
+                files[member] = filename
                 model = CausalTransformer(example.shape[1], input_dim=example.shape[2])
                 model.load_state_dict(torch.load(filename, map_location="cpu", weights_only=True))
 
                 def predict(part, model=model, splits=splits):
                     return infer(model, splits[part][0]).numpy().ravel().astype(float)
 
-                yield f"{name} seed {seed}", predict
+                yield member, predict
 
-    short = dict(loaders(short_root, ("Transformer", "PI-Transformer"), source["seeds"], lambda _: prepared))
+    short = dict(loaders(short_root, short_names, source["seeds"], lambda _: prepared))
     segments = {item["segments"] for item in full["models"].values()}
     by_segments = {n: full_history_tensors(data, prepared, torch.device("cpu"), n) for n in segments}
     full_models = dict(loaders(full_root, full["models"], full["seeds"],
                                lambda name: by_segments[full["models"][name]["segments"]]))
-    return short, full_models
+    return short, full_models, files
 
 
 def run(short_root, full_root, output):
@@ -96,7 +105,7 @@ def run(short_root, full_root, output):
     torch.set_num_threads(2)
     data, _, _, _, meta = inputs()
     prepared, tables, _, profiles = split_features(data, meta)
-    short, full = checkpoint_predictors(short_root, full_root, data, prepared)
+    short, full, files = checkpoint_predictors(short_root, full_root, data, prepared)
     profile_name = "ProfileCurveNeighbor3 + past11"
     smoothing = (1, 0, 0)
 
@@ -124,9 +133,15 @@ def run(short_root, full_root, output):
         recipes[name] = dict(weights=weights, models=len(weights), objective=cost,
                              validation=metric(validation.assign(prediction=pred)))
         print(f"{name}: {weights}", flush=True)
-    save_json(output / "selection.json", dict(max_models=MAX_MODELS, smoothing=smoothing,
-              profile_min_weight=.1, train_cells=data["train_cells"], validation_cells=data["val_cells"],
-              test_cells=data["test_cells"], test_rows=len(meta["test"]), recipes=recipes))
+    selected_files = set().union(*(recipe["weights"] for recipe in recipes.values())) & files.keys()
+    hashes = {name: hashlib.sha256(files[name].read_bytes()).hexdigest() for name in sorted(selected_files)}
+    locked = dict(max_models=MAX_MODELS, smoothing=smoothing, profile_min_weight=.1,
+                  train_cells=data["train_cells"], validation_cells=data["val_cells"],
+                  test_cells=data["test_cells"], test_rows=len(meta["test"]), recipes=recipes,
+                  checkpoint_sha256=hashes)
+    payload = (json.dumps(locked, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    (output / "selection.json").write_bytes(payload)
+    digest = hashlib.sha256(payload).hexdigest()
 
     truth = meta["test"]
     checked_archive(data, truth)
@@ -146,7 +161,7 @@ def run(short_root, full_root, output):
             estimates[member] = pred
         combined = sum(weight * estimates[member] for member, weight in recipe["weights"].items())
         frame = truth.assign(prediction=combined)
-        records.append(dict(recipe=name, models=recipe["models"], **metric(frame)))
+        records.append(dict(recipe=name, models=recipe["models"], locked_sha256=digest, **metric(frame)))
         predictions.append(frame.assign(recipe=name))
     pd.concat(predictions, ignore_index=True).to_csv(output / "test_predictions.csv", index=False)
     table = pd.DataFrame(records)

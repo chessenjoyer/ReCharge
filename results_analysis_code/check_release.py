@@ -165,15 +165,20 @@ def check_ncm():
     verify(set(weights) == set(smooth["models"]) and equal(sum(weights.values()), 1)
            and all(0 <= weight <= 1 for weight in weights.values()), "Invalid smoothing blend weights")
 
-    compact = json.loads((root / "ncm_compact_selection.json").read_text(encoding="utf-8"))
+    payload = (root / "ncm_compact_selection.json").read_bytes()
+    compact = json.loads(payload)
+    digest = hashlib.sha256(payload).hexdigest()
     verify(compact["max_models"] == MODEL_LIMIT and compact["test_rows"] == protocol["test_rows"],
            "NCM compact budget or test count differs")
     for part in ("train", "validation", "test"):
         key = f"{part}_cells"
         verify(compact[key] == protocol[key], f"NCM compact {part} cells differ")
     results = read_rows(root / "ncm_compact_comparison.csv")
-    verify({row["recipe"] for row in results} == set(compact["recipes"]), "NCM compact recipes differ")
+    verify(len(results) == len(compact["recipes"]) and {row["recipe"] for row in results} == set(compact["recipes"]),
+           "NCM compact recipes differ")
+    checkpoints = set()
     for row in results:
+        verify(row["locked_sha256"] == digest, f"{row['recipe']}: NCM selection lock changed")
         recipe = compact["recipes"][row["recipe"]]
         weights = recipe["weights"]
         verify(1 <= len(weights) == recipe["models"] == int(row["models"]) <= MODEL_LIMIT,
@@ -182,6 +187,10 @@ def check_ncm():
                f"{row['recipe']}: invalid compact weights")
         verify(all(math.isfinite(float(row[m])) and float(row[m]) > 0 for m in SCOPES),
                f"{row['recipe']}: invalid compact metrics")
+        checkpoints.update(name for name in weights if " seed " in name)
+    hashes = compact["checkpoint_sha256"]
+    verify(set(hashes) == checkpoints and all(re.fullmatch(r"[0-9a-f]{64}", value) for value in hashes.values()),
+           "NCM compact checkpoint hashes differ")
     profile = compact["recipes"]["profile_blend"]["weights"]
     verify(profile["ProfileCurveNeighbor3 + past11"] >= compact["profile_min_weight"] - EPSILON,
            "NCM compact blend lost the full-profile branch")
@@ -190,6 +199,7 @@ def check_ncm():
 def check_liu_compact():
     root = ROOT / "full_history" / "compact_five"
     folds = json.loads((ROOT / "full_history" / "folds.json").read_text(encoding="utf-8"))
+    teachers = json.loads((ROOT / "full_history" / "displayed_recipe_components.json").read_text(encoding="utf-8"))
     for row in read_rows(root / "comparison.csv"):
         label = row["label"]
         payload = (root / f"{label}.json").read_bytes()
@@ -203,6 +213,10 @@ def check_liu_compact():
                and sum(weights.values()) == 100 and all(w > 0 for w in weights.values()),
                f"{label}: invalid compact weights or model count")
         verify(lock["subsets"][0]["weights_pct"] == weights, f"{label}: compact weights differ")
+        if lock["selection_target"] == "archived_teacher_oof":
+            verify(lock["teacher_recipe"] == teachers[label]["recipe"]
+                   and lock["teacher_weights_pct"] == teachers[label]["weights_pct"],
+                   f"{label}: teacher recipe differs")
 
 
 def check_presentations(final):

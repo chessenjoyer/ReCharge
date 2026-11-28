@@ -40,5 +40,19 @@
       "model_count": 5,
       "recipe": "compact_distilled"
     }
-  ]
+  ],
+  "teacher_recipe": "profile_0.2",
+  "teacher_weights_pct": {
+    "PhysicsKAN": 43.2,
+    "NeuralFilter": 11.2,
+    "PIKAN_Opt_soft_age": 11.2,
+    "PIKAN_Medium_retrained": 8.0,
+    "ProfileSplineRidge": 7.6,
+    "ProfileCurveNeighbor3": 6.2,
+    "ProfileCurveNeighbor1": 5.8,
+    "CatBoost_history": 3.2,
+    "CatBoost_raw": 3.2,
+    "ProfileCatBoost": 0.2,
+    "ProfileExtraTrees": 0.2
+  }
 }
