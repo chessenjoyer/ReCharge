@@ -81,6 +81,15 @@ def score_by_regime(truth, predictions):
     return pd.DataFrame(rows)
 
 
+def score_by_cell(truth, predictions):
+    rows = []
+    for model, values in predictions.items():
+        result = truth.assign(prediction=values)
+        for cell, sample in result.groupby("cell", sort=False):
+            rows.append(dict(model=model, cell=cell, test_rows=len(sample), **metric(sample)))
+    return pd.DataFrame(rows).drop(columns=["cell_macro_rmse", "worst_cell_rmse"])
+
+
 def fit_3c_specialist(short, tables, meta, x, smooth_weights, smoothing):
     """Train a shrunk residual correction against the full-record 3C baseline."""
     train = tables["train"]
@@ -215,6 +224,8 @@ def run(short_root, full_root, compact_path, output):
         predictions[name] = np.mean(runs, axis=0, dtype=float)
     scores = score_by_regime(truth, predictions).assign(locked_sha256=digest)
     scores.to_csv(output / "comparison.csv", index=False)
+    cells = score_by_cell(truth, predictions).assign(locked_sha256=digest)
+    cells.to_csv(output / "per_cell.csv", index=False)
     truth.assign(**predictions).to_csv(output / "test_predictions.csv", index=False)
     print(scores[["model", "regime", "test_rows", "rmse", "mape"]].to_string(index=False))
 

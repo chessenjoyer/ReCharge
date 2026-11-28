@@ -108,7 +108,18 @@ def check_ncm():
         verify(selection[key] == protocol[key] and len(set(protocol[key])) == count, f"NCM {part} mismatch")
     roles = [cell for part in ("train", "validation", "test") for cell in protocol[f"{part}_cells"]]
     verify(len(set(roles)) == len(roles), "NCM cells overlap between splits")
+    verify("R2.5_battery-3" not in roles, "NCM includes the PS-BO reference battery in a split")
     verify(protocol["test_rows"] == 2536 and protocol["author_label_parity_runs"] == 10, "NCM archive changed")
+    archive = read_rows(root / "article_runs.csv")
+    for model in ("PI-EKAN", "EKAN"):
+        runs = [row for row in archive if row["model"] == model]
+        verify(sorted(int(row["run"]) for row in runs) == list(range(1, 11)), f"NCM {model}: wrong archive runs")
+        verify(all(int(row["rows"]) == protocol["test_rows"] and row["exact_paired_labels"] == "True"
+                   and row["same_test_cells"] == "True" for row in runs), f"NCM {model}: test parity differs")
+        if model == "PI-EKAN":
+            article_means = {m: math.fsum(float(row[m]) for row in runs) / len(runs) for m in SCOPES}
+            verify(round(article_means["rmse"], 3) == 0.715 and round(article_means["mape"], 3) == 0.594,
+                   "NCM archive run means differ from the reported PI-EKAN scores")
     results = read_rows(root / "ncm_refresh_comparison.csv")
     for track, detail in selection["tracks"].items():
         scores = detail["validation"]
@@ -196,10 +207,10 @@ def check_ncm():
     verify(profile["ProfileCurveNeighbor3 + past11"] >= compact["profile_min_weight"] - EPSILON,
            "NCM compact blend lost the full-profile branch")
 
-    validate_regime_comparison(root, protocol, digest, baseline, {row["recipe"]: row for row in results})
+    validate_regime_comparison(root, protocol, compact, digest, baseline, {row["recipe"]: row for row in results})
 
 
-def validate_regime_comparison(root, protocol, compact_digest, baseline, compact_results):
+def validate_regime_comparison(root, protocol, compact, compact_digest, baseline, compact_results):
     payload = (root / "ncm_regime_selection.json").read_bytes()
     lock = json.loads(payload)
     digest = hashlib.sha256(payload).hexdigest()
@@ -210,6 +221,11 @@ def validate_regime_comparison(root, protocol, compact_digest, baseline, compact
         verify(lock[key] == protocol[key], f"NCM regime comparison {part} cells differ")
     specialist = lock["specialist_3c"]
     members = set(specialist["smooth_weights"]) | set(specialist["other_weights"])
+    for spec, source in (("smooth_weights", "smooth_record"), ("other_weights", "profile_blend")):
+        verify(specialist[spec] == compact["recipes"][source]["weights"],
+               f"NCM 3C specialist source weights differ for {spec}")
+    verify(lock["checkpoint_sha256"] == {name: compact["checkpoint_sha256"][name] for name in members
+                                         if " seed " in name}, "NCM 3C specialist checkpoint hashes differ")
     if specialist["selected"] != "none":
         members.add("3C residual Ridge")
     verify(members == set(specialist["portfolio"]) and len(members) <= lock["max_models"] == MODEL_LIMIT,
@@ -225,19 +241,39 @@ def validate_regime_comparison(root, protocol, compact_digest, baseline, compact
     indexed = {(row["model"], row["regime"]): row for row in results}
     sizes = {"2C": (2, 809), "3C": (2, 572), "R2.5": (2, 1155), "NCM": (6, 2536)}
     models = ("ReCharge 3C specialist", "ReCharge regime", "ReCharge compact", "PI-EKAN", "EKAN")
-    verify(len(results) == len(indexed) == len(models) * len(sizes), "Invalid NCM regime result count")
+    verify(len(results) == len(indexed) and set(indexed) == {(m, r) for m in models for r in sizes},
+           "Invalid NCM regime result grid")
+    cell_scores = read_rows(root / "ncm_regime_per_cell.csv")
+    by_cell = {(row["model"], row["cell"]): row for row in cell_scores}
+    test_cells = protocol["test_cells"]
+    verify(len(cell_scores) == len(by_cell) and set(by_cell) == {(m, c) for m in models for c in test_cells},
+           "Invalid NCM per-cell result grid")
+    for cell in test_cells:
+        counts = {int(by_cell[model, cell]["test_rows"]) for model in models}
+        verify(len(counts) == 1 and min(counts) > 0, f"{cell}: different test rows across models")
+    for row in cell_scores:
+        verify(row["locked_sha256"] == digest, f"{row['cell']}: wrong NCM per-cell selection lock")
+        verify(all(math.isfinite(float(row[m])) and float(row[m]) >= 0 for m in ("mae", *SCOPES)),
+               f"{row['cell']}: invalid per-cell errors")
+
     for model in models:
-        components = [indexed[model, regime] for regime in ("2C", "3C", "R2.5")]
-        combined = indexed[model, "NCM"]
-        for row in [*components, combined]:
+        for regime, (count, total) in sizes.items():
+            row = indexed[model, regime]
+            cells = [by_cell[model, c] for c in test_cells if regime == "NCM" or c.startswith(regime + "_")]
             verify(row["locked_sha256"] == digest and (
-                int(row["test_cells"]), int(row["test_rows"])) == sizes[row["regime"]],
+                int(row["test_cells"]), int(row["test_rows"])) == (count, total),
                 f"{model}: NCM regime lock or row count differs")
-        total = int(combined["test_rows"])
-        rmse = math.sqrt(sum(int(row["test_rows"]) * float(row["rmse"]) ** 2 for row in components) / total)
-        mape = sum(int(row["test_rows"]) * float(row["mape"]) for row in components) / total
-        verify(equal(rmse, combined["rmse"]) and equal(mape, combined["mape"]),
-               f"{model}: NCM pooled errors differ from per-regime errors")
+            verify(len(cells) == count and sum(int(c["test_rows"]) for c in cells) == total,
+                   f"{model}: NCM {regime} per-cell row count differs")
+            mean_square = sum(int(c["test_rows"]) * float(c["rmse"]) ** 2 for c in cells) / total
+            verify(equal(math.sqrt(mean_square), row["rmse"]), f"{model}: NCM {regime} RMSE differs by cell")
+            for metric in ("mae", "mape"):
+                pooled = sum(int(c["test_rows"]) * float(c[metric]) for c in cells) / total
+                verify(equal(pooled, row[metric]), f"{model}: NCM {regime} {metric} differs by cell")
+    for regime in sizes:
+        specialist_row = indexed["ReCharge 3C specialist", regime]
+        verify(all(float(specialist_row[m]) < float(indexed["PI-EKAN", regime][m]) for m in SCOPES),
+               f"NCM {regime} comparison no longer improves both PI-EKAN errors")
     for model, ref in (("PI-EKAN", baseline["PI-EKAN (author archive)"]),
                        ("EKAN", baseline["EKAN (author archive)"]),
                        ("ReCharge compact", compact_results["profile_blend"])):
@@ -282,7 +318,11 @@ def check_presentations(final):
         label = row["label"]
         verify(label == base["label"], "Unexpected best-observed cohort order")
         verify(1 <= row["model_count"] <= MODEL_LIMIT, f"{label}: README compact budget exceeded")
-        verify(all(math.isfinite(row[m]) and row[m] > 0 for m in SCOPES), f"{label}: invalid README score")
+        for metric in SCOPES:
+            value = row[metric]
+            limit = min(float(base[f"paper_{metric}"]), float(base[f"exact_paper_{metric}"]))
+            verify(math.isfinite(value) and 0 < value < limit,
+                   f"{label}: README {metric} no longer improves both published and workbook thresholds")
 
     notebook = json.loads((REPO / "Notebooks" / "PIKAN_table_7_1.ipynb").read_text(encoding="utf-8"))
     snapshots = []

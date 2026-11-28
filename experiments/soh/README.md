@@ -125,7 +125,7 @@ python experiments/soh/xjtu_ncm_regimes.py
 
 Для компактной сводки `xjtu_ncm_compact.py` использует сохранённые checkpoints `xjtu_physics_matched.py` и `xjtu_ncm_full_history.py`. Состав фиксируется до расчёта тестовых метрик. Для четырёх сокращённых конфигураций Liu запустите `python experiments/soh/pikan_compact_ensembles.py` после подготовки OOF и тестовых прогнозов этапов `full_history_profiles`, `xjtu_batch_improvement`, `xjtu_transfer_physics` и `validation_upgrade`. Выходы появятся в `artifacts/xjtu_ncm_compact/` и `artifacts/pikan_table71/compact_five/`.
 
-Скрипт `xjtu_ncm_regimes.py` обучает табличные кандидаты и поправку 3C, затем сохраняет тестовые прогнозы, таблицу по режимам и выбранные параметры в `artifacts/xjtu_ncm_regimes/`. По умолчанию используется опубликованный состав компактной смеси. После повторного обучения передайте `--compact artifacts/xjtu_ncm_compact/selection.json`, чтобы использовать новый состав.
+Скрипт `xjtu_ncm_regimes.py` обучает табличные кандидаты и поправку 3C, затем сохраняет тестовые прогнозы, таблицы по режимам и батареям и выбранные параметры в `artifacts/xjtu_ncm_regimes/`. Таблица по батареям сохраняется в `per_cell.csv`. По умолчанию используется опубликованный состав компактной смеси. После повторного обучения передайте `--compact artifacts/xjtu_ncm_compact/selection.json`, чтобы использовать новый состав.
 
 ## Дополнительный протокол Peng на XJTU
 
