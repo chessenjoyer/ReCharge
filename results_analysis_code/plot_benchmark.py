@@ -13,7 +13,10 @@ from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import pandas as pd
 
-from summarize import ncm_comparison, ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, table71_lines
+from summarize import (
+    ncm_comparison, ncm_liu_reference_lines, ncm_regime_lines, ncm_regime_results, pi_ekan_lines,
+    read_best_observed, table71_lines,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "processed_results"
@@ -127,7 +130,7 @@ def write_readme_comparison():
     readme = ROOT / "README.md"
     content = readme.read_text(encoding="utf-8")
     for name, rows in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),
-                       ("ncm-liu-reference", ncm_liu_reference_lines())):
+                       ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
         start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
         before, remainder = content.split(start)
         _, after = remainder.split(end)
@@ -191,6 +194,39 @@ def readme_ncm_figure():
     handles = [Line2D([], [], marker="s", linestyle="", color=color, markersize=10, label=name)
                for color, name in ((TEAL, "ReCharge · полная запись"), ("#a1b1c6", "Архив авторов"))]
     fig.legend(handles=handles, loc="upper left", ncols=2, bbox_to_anchor=(.052, .820), frameon=False)
+    return fig
+
+
+def readme_ncm_regime_figure():
+    scores = ncm_regime_results()
+    regimes = ("2C", "3C", "R2.5", "NCM")
+    positions = np.arange(len(regimes))
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.2), sharey=True)
+    fig.subplots_adjust(left=.11, right=.96, top=.735, bottom=.19, wspace=.23)
+    models = (
+        ("PI-EKAN", "IAW-PI-EKAN", "#a1b1c6", -.24),
+        ("ReCharge compact", "ReCharge, общая модель", "#5289bc", 0.),
+        ("ReCharge 3C specialist", "ReCharge с 3C-адаптацией", TEAL, .24),
+    )
+    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
+        maximum = 0
+        for key, name, color, offset in models:
+            values = [float(scores[key, regime][metric]) for regime in regimes]
+            maximum = max(maximum, *values)
+            bars = ax.barh(positions + offset, values, height=.21, color=color, label=name, zorder=2)
+            ax.bar_label(bars, labels=[display(value, 3) for value in values], padding=4, fontsize=9)
+        ax.set_yticks(positions, ("2C", "3C", "R2.5", "NCM"))
+        ax.set_ylim(len(regimes) - .5, -.5)
+        ax.set_xlim(0, maximum * 1.20)
+        ax.axhline(2.5, color=GRID, linewidth=1)
+        ax.xaxis.set_major_locator(MaxNLocator(6))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        metric_axis(ax, unit)
+    title(fig, "XJTU/NCM · сравнение по режимам",
+          "Одинаковые батареи и циклы для всех моделей внутри каждого режима.",
+          "NCM объединяет все 2 536 тестовых циклов. 3C-адаптация проверена ретроспективно.", detail_y=.882)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(.052, .821),
+               frameon=False, ncols=3)
     return fig
 
 
@@ -354,7 +390,8 @@ def main():
     if args.readme:
         table = load_readme_comparison()
         write_readme_comparison()
-        for name, figure in (("readme_liu", readme_liu_figure(table)), ("readme_ncm", readme_ncm_figure())):
+        for name, figure in (("readme_liu", readme_liu_figure(table)), ("readme_ncm", readme_ncm_figure()),
+                             ("readme_ncm_regimes", readme_ncm_regime_figure())):
             figure.savefig(FIGURES / f"{name}.png", dpi=150, facecolor="white")
             plt.close(figure)
         return

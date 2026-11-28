@@ -10,7 +10,8 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from summarize import (
-    MODEL_LIMIT, ROOT, ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, read_final, table71_lines,
+    MODEL_LIMIT, ROOT, ncm_liu_reference_lines, ncm_regime_lines, pi_ekan_lines, read_best_observed, read_final,
+    table71_lines,
 )
 
 
@@ -195,6 +196,54 @@ def check_ncm():
     verify(profile["ProfileCurveNeighbor3 + past11"] >= compact["profile_min_weight"] - EPSILON,
            "NCM compact blend lost the full-profile branch")
 
+    validate_regime_comparison(root, protocol, digest, baseline, {row["recipe"]: row for row in results})
+
+
+def validate_regime_comparison(root, protocol, compact_digest, baseline, compact_results):
+    payload = (root / "ncm_regime_selection.json").read_bytes()
+    lock = json.loads(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    verify(lock["source_compact_sha256"] == compact_digest and lock["test_rows"] == protocol["test_rows"],
+           "NCM regime comparison differs from the compact benchmark")
+    for part in ("train", "validation", "test"):
+        key = f"{part}_cells"
+        verify(lock[key] == protocol[key], f"NCM regime comparison {part} cells differ")
+    specialist = lock["specialist_3c"]
+    members = set(specialist["smooth_weights"]) | set(specialist["other_weights"])
+    if specialist["selected"] != "none":
+        members.add("3C residual Ridge")
+    verify(members == set(specialist["portfolio"]) and len(members) <= lock["max_models"] == MODEL_LIMIT,
+           "NCM 3C specialist exceeds the shared model budget")
+    verify(specialist["train_cells"] == sorted(cell for cell in lock["train_cells"] if cell.startswith("3C_")),
+           "NCM 3C specialist trained on unexpected batteries")
+    reference = specialist["validation"]["none"]
+    chosen = min(specialist["validation"], key=lambda name: sum(
+        specialist["validation"][name][m] / reference[m] for m in SCOPES))
+    verify(specialist["selected"] == chosen, "NCM 3C specialist does not match the validation choice")
+
+    results = read_rows(root / "ncm_regime_comparison.csv")
+    indexed = {(row["model"], row["regime"]): row for row in results}
+    sizes = {"2C": (2, 809), "3C": (2, 572), "R2.5": (2, 1155), "NCM": (6, 2536)}
+    models = ("ReCharge 3C specialist", "ReCharge regime", "ReCharge compact", "PI-EKAN", "EKAN")
+    verify(len(results) == len(indexed) == len(models) * len(sizes), "Invalid NCM regime result count")
+    for model in models:
+        components = [indexed[model, regime] for regime in ("2C", "3C", "R2.5")]
+        combined = indexed[model, "NCM"]
+        for row in [*components, combined]:
+            verify(row["locked_sha256"] == digest and (
+                int(row["test_cells"]), int(row["test_rows"])) == sizes[row["regime"]],
+                f"{model}: NCM regime lock or row count differs")
+        total = int(combined["test_rows"])
+        rmse = math.sqrt(sum(int(row["test_rows"]) * float(row["rmse"]) ** 2 for row in components) / total)
+        mape = sum(int(row["test_rows"]) * float(row["mape"]) for row in components) / total
+        verify(equal(rmse, combined["rmse"]) and equal(mape, combined["mape"]),
+               f"{model}: NCM pooled errors differ from per-regime errors")
+    for model, ref in (("PI-EKAN", baseline["PI-EKAN (author archive)"]),
+                       ("EKAN", baseline["EKAN (author archive)"]),
+                       ("ReCharge compact", compact_results["profile_blend"])):
+        verify(all(math.isclose(float(indexed[model, "NCM"][m]), float(ref[m]), abs_tol=1e-6, rel_tol=0)
+                   for m in SCOPES), f"{model}: regime report did not reproduce its baseline")
+
 
 def check_liu_compact():
     root = ROOT / "full_history" / "compact_five"
@@ -222,7 +271,7 @@ def check_liu_compact():
 def check_presentations(final):
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),
-                           ("ncm-liu-reference", ncm_liu_reference_lines())):
+                           ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
         block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]
         verify(block.strip().splitlines() == expected, f"README {name} table differs")
     verify(not re.search(r"прежн|предыдущ(?:ая|ей|ую|ие) (?:сводк|оценк)", readme, re.IGNORECASE),

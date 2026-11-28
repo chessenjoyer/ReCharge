@@ -229,6 +229,28 @@ def ncm_liu_reference_lines():
     return lines
 
 
+def ncm_regime_results():
+    rows = read_csv("pi_ekan/ncm_regime_comparison.csv")
+    return {(row["model"], row["regime"]): row for row in rows}
+
+
+def ncm_regime_lines():
+    scores = ncm_regime_results()
+    lines = [
+        "| Режим | Батарей / циклов | IAW-PI-EKAN | E-KAN | ReCharge, общая модель | ReCharge с 3C-адаптацией | Снижение к PI-EKAN |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    models = ("PI-EKAN", "EKAN", "ReCharge compact", "ReCharge 3C specialist")
+    for regime in ("2C", "3C", "R2.5", "NCM"):
+        paper, _, _, specialist = [scores[model, regime] for model in models]
+        values = [" / ".join(ru(float(scores[model, regime][metric]), 4) for metric in METRICS) for model in models]
+        gains = " / ".join(f"{ru(100 * (1 - float(specialist[m]) / float(paper[m])), 1)}%" for m in METRICS)
+        scope = "NCM, весь тест" if regime == "NCM" else regime
+        lines.append(f"| {scope} | {paper['test_cells']} / {paper['test_rows']} | "
+                     + " | ".join(values) + f" | {gains} |")
+    return lines
+
+
 def print_final():
     rows = read_best_observed()
     print("Matched article cycles | RMSE (SoH pp) / MAPE (%)")
