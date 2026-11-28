@@ -21,7 +21,12 @@ DATA = ART / "pikan_reference/author_loader_tensors.npz"
 
 def score(y, p):
     y = np.asarray(y, dtype=float)
-    error = np.asarray(p, dtype=float) - y
+    p = np.asarray(p, dtype=float)
+    if y.ndim != 1 or y.size == 0 or p.shape != y.shape:
+        raise ValueError("Expected nonempty, aligned vectors of targets and predictions")
+    if not np.isfinite(y).all() or not np.isfinite(p).all():
+        raise ValueError("Targets and predictions must be finite")
+    error = p - y
     return dict(rmse=float(100 * np.sqrt(np.mean(error ** 2))), mae=float(100 * np.mean(np.abs(error))),
                 mape=float(100 * np.mean(np.abs(error) / np.abs(y))))
 

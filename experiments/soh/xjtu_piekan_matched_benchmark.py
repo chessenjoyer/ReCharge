@@ -61,6 +61,8 @@ def grid():
 
 
 def inputs():
+    if not (AUTHOR / "dataloader/dataloader.py").is_file() or not CSV.is_dir():
+        raise FileNotFoundError(f"Missing PI-EKAN source or NCM feature CSVs in {AUTHOR}. See experiments/soh/README.md.")
     spec = importlib.util.spec_from_file_location("yohannes_loader", AUTHOR / "dataloader/dataloader.py")
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)

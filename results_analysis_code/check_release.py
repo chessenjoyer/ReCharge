@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from zipfile import ZipFile
 
-from summarize import ROOT, pi_ekan_lines, read_best_observed, read_final, table71_lines
+from summarize import ROOT, ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, read_final, table71_lines
 
 
 REPO = ROOT.parent
@@ -96,9 +96,40 @@ def check_comparison(final):
     return len(seen_dev), len(seen_test)
 
 
+def check_ncm():
+    root = ROOT / "pi_ekan"
+    selection = json.loads((root / "ncm_refresh_selection.json").read_text(encoding="utf-8"))
+    protocol = json.loads((root / "protocol.json").read_text(encoding="utf-8"))
+    for part, count in (("train", 19), ("validation", 5), ("test", 6)):
+        key = f"{part}_cells"
+        verify(selection[key] == protocol[key] and len(set(protocol[key])) == count, f"NCM {part} mismatch")
+    roles = [cell for part in ("train", "validation", "test") for cell in protocol[f"{part}_cells"]]
+    verify(len(set(roles)) == len(roles), "NCM cells overlap between splits")
+    verify(protocol["test_rows"] == 2536 and protocol["author_label_parity_runs"] == 10, "NCM archive changed")
+    results = read_rows(root / "ncm_refresh_comparison.csv")
+    for track, detail in selection["tracks"].items():
+        scores = detail["validation"]
+        weights = detail["weights"]
+        verify(set(weights) <= set(scores) and all(0 <= w <= 1 for w in weights.values())
+               and equal(sum(weights.values()), 1), f"NCM {track} blend weights invalid")
+        floors = {m: min(score[m] for score in scores.values()) for m in SCOPES}
+        best = min(scores, key=lambda name: max(scores[name][m] / floors[m] for m in SCOPES))
+        published = [row["model"] for row in results if row["track"] == track and row["selection"] == "validation_best"]
+        verify(detail["best"] == best and published == [best], f"NCM {track} validation selection differs")
+    baseline = {row["model"]: row for row in read_rows(root / "metrics_ensembles.csv")}
+    for row in results:
+        for metric in SCOPES:
+            value = float(row[metric])
+            verify(math.isfinite(value) and value > 0, f"Invalid NCM {metric} for {row['model']}")
+            if row["track"] == "author_archive":
+                verify(math.isclose(value, float(baseline[row["model"]][metric]), abs_tol=1e-6, rel_tol=0),
+                       f"NCM archive recomputation changed {metric} for {row['model']}")
+
+
 def check_presentations(final):
     readme = (REPO / "README.md").read_text(encoding="utf-8")
-    for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines())):
+    for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),
+                           ("ncm-liu-reference", ncm_liu_reference_lines())):
         block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]
         verify(block.strip().splitlines() == expected, f"README {name} table differs")
     verify(not re.search(r"прежн|предыдущ(?:ая|ей|ую|ие) (?:сводк|оценк)", readme, re.IGNORECASE),
@@ -145,9 +176,10 @@ def check_presentations(final):
 def main():
     final = read_final()
     dev, test = check_comparison(final)
+    check_ncm()
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
-    print("Current scores, both README tables and the notebook snapshot match their published sources.")
+    print("Liu and NCM scores, README tables and the notebook snapshot match their published sources.")
 
 
 if __name__ == "__main__":

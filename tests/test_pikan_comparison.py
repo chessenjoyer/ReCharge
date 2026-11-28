@@ -30,6 +30,13 @@ def test_catboost_weights_match_pair_endpoint_objective():
     assert np.average(errors**2,weights=weights) == pytest.approx(pair_mse)
 
 
+def test_soh_scoring_rejects_broadcasted_predictions():
+    from xjtu_pikan_matched_upgrade import score
+
+    with pytest.raises(ValueError, match="aligned vectors"):
+        score(np.array([0.9, 0.8]), np.array([[0.9], [0.8]]))
+
+
 def test_scoring_matches_capacity_by_battery_and_cycle(tmp_path, monkeypatch):
     import pikan_all_blend_subsets as scoring
 

@@ -100,3 +100,32 @@ python experiments/soh/pikan_full_history_hybrid.py --groups HUST
 ```bash
 python experiments/soh/pikan_history_guard.py
 ```
+
+## IAW-PI-EKAN на XJTU/NCM
+
+Для проверки архивных прогнозов и переобучения нужны зафиксированные исходники Yohannes. Полный набор архитектур дополнительно использует Wang PINN4SOH, KAN из подготовленного снимка Liu и зависимость `psutil`.
+
+```bash
+python -m pip install -e ".[ncm]"
+python dataloader/prepare_sources.py
+git clone https://github.com/zackjohan/IAW-PI-EKAN-for-SOH.git artifacts/article_sources/yohannes_pi_ekan
+git -C artifacts/article_sources/yohannes_pi_ekan checkout --detach 40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa
+git clone https://github.com/wang-fujin/PINN4SOH.git artifacts/article_sources/wang_pinn4soh_full
+git -C artifacts/article_sources/wang_pinn4soh_full checkout --detach cc3cc5053caf38f04e0665f7f88cb109144d035e
+python experiments/soh/xjtu_piekan_article_audit.py
+python experiments/soh/xjtu_physics_matched.py --device cuda --runs 10
+python experiments/soh/xjtu_ncm_model_refresh.py --with-transformers
+```
+
+Для проверки пайплайна обучения вместо полного прогона используйте `xjtu_physics_matched.py --smoke --device cpu --runs 1`. Обновление моделей NCM работает на CPU. Без `--with-transformers` оно запускает табличные и профильные модели без нейросетевых весов. [Разбиение и результаты](../../processed_results/pi_ekan/README.md)
+
+## Дополнительный протокол Peng на XJTU
+
+Скрипт использует опубликованные реализации Peng и обработанные признаки XJTU из Wang PINN4SOH. Сначала подготовьте копию Wang по инструкции выше.
+
+```bash
+git clone https://github.com/13927/srl-battery-soh.git artifacts/article_sources/peng_srl_soh
+git -C artifacts/article_sources/peng_srl_soh checkout --detach 27306249f439c68c06bdd0f6a8f9fb23cda8aa7b
+python experiments/soh/xjtu_peng2026_benchmark.py
+python experiments/soh/xjtu_matched_upgrade.py
+```

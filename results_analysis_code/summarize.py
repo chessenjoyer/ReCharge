@@ -97,26 +97,46 @@ def table71_lines():
 
 def pi_ekan_lines():
     saved = {row["model"]: row for row in read_csv("pi_ekan/metrics_ensembles.csv")}
+    refresh = {(row["track"], row["selection"]): row for row in read_csv("pi_ekan/ncm_refresh_comparison.csv")
+               if row["selection"] in ("validation_best", "validation_blend")}
+    selection = json.loads((ROOT / "pi_ekan/ncm_refresh_selection.json").read_text(encoding="utf-8"))
     archived = [row for row in read_csv("pi_ekan/article_runs.csv") if row["model"] == "PI-EKAN"]
     reference = saved["PI-EKAN (author archive)"]
     lines = [
-        "| Модель | Агрегация | RMSE, п.п. SoH | MAPE, % | Снижение к ансамблю PI-EKAN, RMSE / MAPE |",
+        "| Модель | Условия | RMSE, п.п. SoH | MAPE, % | Снижение к ансамблю PI-EKAN, RMSE / MAPE |",
         "|---|---|---:|---:|---:|",
     ]
-    for model, name in (
-        ("Transformer", "**ReCharge Transformer**"),
-        ("PI-Transformer", "ReCharge PI-Transformer"),
-        ("PI-EKAN (author archive)", "IAW-PI-EKAN, архив"),
-        ("EKAN (author archive)", "E-KAN, архив"),
-    ):
-        row = saved[model]
+    best = refresh["past", "validation_best"]
+    rows = [("**ReCharge " + best["model"] + "**", "До текущего цикла", best, True)]
+    for track, scope in (("past", "До текущего цикла"), ("full_profile", "Полная история")):
+        members = (model for model, weight in selection["tracks"][track]["weights"].items() if weight > 0)
+        name = " + ".join(members)
+        rows.append((f"ReCharge · {name}", scope, refresh[track, "validation_blend"], True))
+    rows.extend((
+        ("ReCharge PI-Transformer ×10", "До текущего цикла", saved["PI-Transformer"], True),
+        ("IAW-PI-EKAN, архив", "Ансамбль ×10", reference, False),
+        ("E-KAN, архив", "Ансамбль ×10", saved["EKAN (author archive)"], False),
+    ))
+    for name, scope, row, ours in rows:
         rmse, mape = (float(row[m]) for m in METRICS)
         gains = "—"
-        if model in ("Transformer", "PI-Transformer"):
+        if ours:
             gains = " / ".join(f"{ru(100 * (1 - float(row[m]) / float(reference[m])), 1)}%" for m in METRICS)
-        lines.append(f"| {name} | Ансамбль ×{row['runs']} | {ru(rmse)} | {ru(mape)} | {gains} |")
+        lines.append(f"| {name} | {scope} | {ru(rmse, 4)} | {ru(mape, 4)} | {gains} |")
     rmse, mape = (mean(float(row[m]) for row in archived) for m in METRICS)
     lines.append(f"| IAW-PI-EKAN, ориентир статьи | Среднее метрик {len(archived)} запусков | {ru(rmse)} | {ru(mape)} | — |")
+    return lines
+
+
+def ncm_liu_reference_lines():
+    lines = [
+        "| Режим в таблице Liu | Модель ReCharge | RMSE, п.п. SoH | MAPE Liu, % |",
+        "|---|---|---:|---:|",
+    ]
+    names = {"XJTU_B1": "XJTU B1 · 2C", "XJTU_B2": "XJTU B2 · 3C", "XJTU_B3": "XJTU B3 · R2.5"}
+    for row in read_best_observed():
+        if row["label"] in names:
+            lines.append(f"| {names[row['label']]} | {row['model']} | {ru(row['rmse'], 4)} | {ru(row['mape'], 4)} |")
     return lines
 
 

@@ -82,7 +82,8 @@ def predict(matrices, model, seed):
     import xjtu_peng2026_benchmark as peng
 
     (x, y, _), (u, z, ids) = matrices
-    x, y = peng.subsample_context(x, y, peng.CONTEXT_CAP, seed)
+    author = peng.author_api()
+    x, y = author.subsample(x, y, author.context_cap, seed)
     model.fit(x, y)
     return pd.DataFrame(dict(cell=ids, target=z, prediction=np.clip(model.predict(u).reshape(-1), 0, 1.2)))
 
@@ -94,13 +95,13 @@ def report_published():
     tab = json.loads((peng.ARCHIVES / "bexp60_strict_tabpfn_cpu_summary.json").read_text(encoding="utf-8"))["per_unit"]
     return {batch: min((value["median"] * 100, name) for name, value in {
         **strict[f"XJTU-{batch}"], **{f"tabpfn|{view}": value for view, value in tab[f"XJTU-{batch}"].items()},
-    }.items()) for batch in peng.data_adapters.XJTU_BATCHES}
+    }.items()) for batch in peng.XJTU_BATCHES}
 
 
 def run(batch, references, old_predictions):
     import xjtu_peng2026_benchmark as peng
 
-    unit = peng.data_adapters.load_fit_unit("XJTU", batch, reader="strict_online")
+    unit = peng.author_api().data.load_fit_unit("XJTU", batch, reader="strict_online")
     source, test = unit.train_cells, unit.test_cells
     original = json.loads((PRIOR / f"selection_{batch}.json").read_text(encoding="utf-8"))
     old_model = original["validation_winner"]
@@ -163,10 +164,9 @@ def main():
     import xjtu_peng2026_benchmark as peng
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--batches", nargs="+", choices=peng.data_adapters.XJTU_BATCHES,
-                        default=peng.data_adapters.XJTU_BATCHES)
+    parser.add_argument("--batches", nargs="+", choices=peng.XJTU_BATCHES, default=peng.XJTU_BATCHES)
     args = parser.parse_args()
-    peng.data_adapters.DATA_ROOT = peng.CSV_ROOT
+    peng.author_api().data.DATA_ROOT = peng.CSV_ROOT
     OUT.mkdir(parents=True, exist_ok=True)
     references = report_published()
     old_predictions = pd.read_csv(PRIOR / "predictions.csv")

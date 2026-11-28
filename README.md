@@ -40,21 +40,37 @@ ReCharge оценивает SoH батареи в текущем цикле по
 
 ## Сравнение с IAW-PI-EKAN на XJTU/NCM
 
-Для работы Yohannes и соавторов сверили **6 тестовых батарей и 2 536 целевых значений SoH** с архивом авторов. У каждого ансамбля равные веса десяти прогонов, ошибки считаются после усреднения прогнозов. Ориентир статьи рассчитан средним по ошибкам десяти запусков и приведён отдельно. [Статья](https://doi.org/10.1016/j.egyai.2026.100928) · [IAW-PI-EKAN-for-SOH](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH) · [Ревью и разбиение](processed_results/pi_ekan/README.md)
+Эти три строки повторяют цифры ReCharge из таблицы Liu для тех же режимов зарядки. Ошибки относятся к тесту Liu и его формуле MAPE.
+
+<!-- ncm-liu-reference:start -->
+
+| Режим в таблице Liu | Модель ReCharge | RMSE, п.п. SoH | MAPE Liu, % |
+|---|---|---:|---:|
+| XJTU B1 · 2C | PIKAN · SmoothedMAPE | 0,3333 | 0,2967 |
+| XJTU B2 · 3C | Ансамбль с профильной поправкой 20% | 0,6393 | 0,5614 |
+| XJTU B3 · R2.5 | Offline_TrendKernel | 0,7284 | 0,6012 |
+
+<!-- ncm-liu-reference:end -->
+
+### Результаты на авторском тесте Yohannes
+
+Для прямого сравнения модели обучены на разбиении Yohannes. Сверены **6 тестовых батарей и 2 536 меток SoH** с архивом авторов. Кандидатов и веса выбирали по пяти валидационным батареям. MAPE делится на фактический SoH. [Статья](https://doi.org/10.1016/j.egyai.2026.100928) · [IAW-PI-EKAN-for-SOH](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH) · [Ревью и разбиение](processed_results/pi_ekan/README.md)
 
 <!-- pi-ekan-table:start -->
 
-| Модель | Агрегация | RMSE, п.п. SoH | MAPE, % | Снижение к ансамблю PI-EKAN, RMSE / MAPE |
+| Модель | Условия | RMSE, п.п. SoH | MAPE, % | Снижение к ансамблю PI-EKAN, RMSE / MAPE |
 |---|---|---:|---:|---:|
-| **ReCharge Transformer** | Ансамбль ×10 | 0,515 | 0,431 | 24,0% / 23,9% |
-| ReCharge PI-Transformer | Ансамбль ×10 | 0,567 | 0,495 | 16,5% / 12,6% |
-| IAW-PI-EKAN, архив | Ансамбль ×10 | 0,678 | 0,567 | — |
-| E-KAN, архив | Ансамбль ×10 | 0,807 | 0,659 | — |
+| **ReCharge Transformer ×10** | До текущего цикла | 0,5153 | 0,4310 | 24,0% / 23,9% |
+| ReCharge · Transformer ×10 + PI-Transformer ×10 | До текущего цикла | 0,5145 | 0,4315 | 24,2% / 23,9% |
+| ReCharge · Transformer ×10 + ProfileCurveNeighbor3 + past11 | Полная история | 0,5238 | 0,4477 | 22,8% / 21,0% |
+| ReCharge PI-Transformer ×10 | До текущего цикла | 0,5667 | 0,4953 | 16,5% / 12,6% |
+| IAW-PI-EKAN, архив | Ансамбль ×10 | 0,6784 | 0,5668 | — |
+| E-KAN, архив | Ансамбль ×10 | 0,8074 | 0,6591 | — |
 | IAW-PI-EKAN, ориентир статьи | Среднее метрик 10 запусков | 0,715 | 0,594 | — |
 
 <!-- pi-ekan-table:end -->
 
-ReCharge получает до 10 записей батареи к моменту оценки. PI-EKAN использует признаки текущего цикла. Сравнение на общих строках показывает совместный эффект архитектуры и объёма входа. [Метрики ансамблей](processed_results/pi_ekan/metrics_ensembles.csv) · [Метрики по запускам](processed_results/pi_ekan/metrics_per_seed.csv)
+Смешивание Transformer и PI-Transformer немного снизило RMSE. Самый низкий MAPE остался у Transformer ×10. Эта модель получает до 10 записей батареи к моменту оценки. PI-EKAN использует признаки текущего цикла. Для совпадения тестовых строк в обоих режимах сохранён авторский офлайн-фильтр 3σ. [Все кандидаты на NCM](processed_results/pi_ekan/ncm_refresh_comparison.csv) · [Выбранные веса](processed_results/pi_ekan/ncm_refresh_selection.json)
 
 ## Быстрый просмотр
 
@@ -67,7 +83,7 @@ python results_analysis_code/summarize.py --table final
 python results_analysis_code/check_release.py
 ```
 
-Команда `python results_analysis_code/plot_benchmark.py --readme` обновляет обе таблицы и графики Liu из опубликованных CSV. Нужны pandas и matplotlib.
+Команда `python results_analysis_code/plot_benchmark.py --readme` обновляет таблицы README и графики Liu из опубликованных CSV. Нужны pandas и matplotlib.
 
 ## Где что лежит
 

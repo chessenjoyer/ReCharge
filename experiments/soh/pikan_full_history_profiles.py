@@ -24,10 +24,10 @@ ROOT = OUT.parent / "full_history_profiles"
 CV_FIELDS = [0, 1, 4, 5, 8, 9, 12, 13]
 
 
-def profile_features(frame, values):
-    features = np.zeros((len(frame), 3 + 4 * len(CV_FIELDS)), dtype=np.float32)
+def profile_features(frame, values, fields=CV_FIELDS):
+    features = np.zeros((len(frame), 3 + 4 * len(fields)), dtype=np.float32)
     for rows in frame.groupby("cell", sort=False).indices.values():
-        x = pd.DataFrame(values[rows][:, CV_FIELDS]).replace([np.inf, -np.inf], np.nan)
+        x = pd.DataFrame(values[rows][:, fields]).replace([np.inf, -np.inf], np.nan)
         early = max(2, len(rows) // 10)
         summary = pd.concat([x.iloc[:early].median(), x.iloc[-early:].median(), x.quantile(.1), x.quantile(.9)])
         age = frame.cycle.to_numpy()[rows]

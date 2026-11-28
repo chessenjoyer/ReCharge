@@ -41,17 +41,23 @@ def load_source(name, path):
 
 
 def make_point_models():
-    sys.path.insert(0, str(AUTHOR))
-    from main_pi_ekan import Config as AuthorConfig
-    from model.pi_ekan import PIEKAN
-
     wang = ROOT / "artifacts/article_sources/wang_pinn4soh_full"
+    liu = ROOT / "artifacts/article_sources/pikan/Model/efficient_kan.py"
+    for path in (AUTHOR / "main_pi_ekan.py", wang / "Model/Model.py", liu):
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {path}. See experiments/soh/README.md for pinned source setup.")
+    sys.path.insert(0, str(AUTHOR))
+    try:
+        from main_pi_ekan import Config as AuthorConfig
+        from model.pi_ekan import PIEKAN
+    finally:
+        sys.path.remove(str(AUTHOR))
+
     sys.path.insert(0, str(wang))
     try:
         pinn4soh = load_source("wang_pinn", wang / "Model/Model.py")
     finally:
         sys.path.pop(0)
-    liu = ROOT / "artifacts/article_sources/pikan/Model/efficient_kan.py"
     kan = load_source("liu_kan", liu).KAN
 
     def build_pinn():
@@ -331,8 +337,13 @@ def main():
     seeds = list(SEEDS)[:args.runs]
     if args.resume:
         protocol = json.loads((OUT / "protocol.json").read_text(encoding="utf-8"))
-        if protocol["seeds"] != seeds or protocol["test_cells"] != data["test_cells"]:
-            raise ValueError("Resume requires the original seed count and test split")
+        for part, key in (("train", "train"), ("validation", "val"), ("test", "test")):
+            if protocol[f"{part}_cells"] != data[f"{key}_cells"]:
+                raise ValueError(f"Resume requires the original {part} batteries")
+        if (protocol["seeds"] != seeds or protocol["features"] != list(FEATURES)
+                or protocol["train_pairs"] != len(data["train"].dataset)
+                or protocol["validation_rows"] != len(meta["valid"])):
+            raise ValueError("Resume requires the original seeds, training rows and feature schema")
         configs = {name: Config(**values) for name, values in protocol["configs"].items()}
         records = json.loads((OUT / "training.json").read_text(encoding="utf-8"))
         prior = pd.read_csv(OUT / "test_predictions.csv", dtype={"target": np.float32, "prediction": np.float32})

@@ -13,7 +13,7 @@ from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import pandas as pd
 
-from summarize import pi_ekan_lines, read_best_observed, table71_lines
+from summarize import ncm_liu_reference_lines, pi_ekan_lines, read_best_observed, table71_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "processed_results"
@@ -126,7 +126,8 @@ def load_readme_comparison():
 def write_readme_comparison():
     readme = ROOT / "README.md"
     content = readme.read_text(encoding="utf-8")
-    for name, rows in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines())):
+    for name, rows in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),
+                       ("ncm-liu-reference", ncm_liu_reference_lines())):
         start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
         before, remainder = content.split(start)
         _, after = remainder.split(end)
@@ -316,7 +317,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
-    mode.add_argument("--readme", action="store_true", help="Refresh both README tables and the Table 7.1 figures.")
+    mode.add_argument("--readme", action="store_true", help="Refresh the README tables and the Table 7.1 figures.")
     args = parser.parse_args()
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
