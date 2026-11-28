@@ -36,16 +36,17 @@ def result_folder(label):
     return RW if label == "XJTU_B5" else OUT / label
 
 
-def predict_filters(dev, x, held, z, kan, device, *, held_anchor=None, train_options=None, configurations=None):
+def predict_filters(dev, x, held, z, kan, device, *, held_anchor=None, train_options=None, configurations=None,
+                    anchor_learner=learner):
     assert set(dev.cell).isdisjoint(held.cell)
     valid = scoreable(dev)
     anchor = np.full(len(dev), np.nan)
     folds = GroupKFold(n_splits=min(3, dev.cell.nunique())).split(dev, groups=dev.cell)
     for fit, val in folds:
         assert set(dev.cell.iloc[fit]).isdisjoint(dev.cell.iloc[val])
-        anchor[val] = learner("CatBoost_raw", dev, x, fit[valid[fit]], x[val], kan, device)
+        anchor[val] = anchor_learner("CatBoost_raw", dev, x, fit[valid[fit]], x[val], kan, device)
     assert np.isfinite(anchor).all()
-    anchor_held = (learner("CatBoost_raw", dev, x, np.flatnonzero(valid), z, kan, device)
+    anchor_held = (anchor_learner("CatBoost_raw", dev, x, np.flatnonzero(valid), z, kan, device)
                    if held_anchor is None else held_anchor)
     result = {"CatBoost_raw": anchor_held}
     train_rows = dev.loc[valid].reset_index(drop=True)

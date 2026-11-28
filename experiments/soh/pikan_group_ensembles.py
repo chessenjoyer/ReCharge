@@ -54,7 +54,8 @@ def context(label):
     return data, inputs["CatBoost_raw"][:, :17], fold, base, test, nominal
 
 
-def fit_opt(model_class, dev, x, z, *, snapshots=OPT_SNAPSHOTS, transform=causal_scale, pair_indices=None):
+def fit_opt(model_class, dev, x, z, *, snapshots=OPT_SNAPSHOTS, transform=causal_scale, pair_indices=None,
+            physics=PHYSICS, device="cuda"):
     usable = scoreable(dev)
     left, right = adjacent_pairs(dev, usable) if pair_indices is None else pair_indices
     assert len(left)
@@ -65,15 +66,15 @@ def fit_opt(model_class, dev, x, z, *, snapshots=OPT_SNAPSHOTS, transform=causal
     matrix = np.zeros_like(x)
     matrix[usable] = train
     y = dev.target.to_numpy(dtype=np.float32)[:, None]
-    pairs = TensorDataset(*(torch.as_tensor(v, device="cuda") for v in
+    pairs = TensorDataset(*(torch.as_tensor(v, device=device) for v in
                             (matrix[left], matrix[right], y[left], y[right])))
     torch.manual_seed(42)
-    rng = torch.Generator(device="cuda").manual_seed(420)
-    model = model_class(SimpleNamespace(save_folder=None, log_dir=None, alpha=PHYSICS[0], beta=PHYSICS[1],
+    rng = torch.Generator(device=device).manual_seed(420)
+    model = model_class(SimpleNamespace(save_folder=None, log_dir=None, alpha=physics[0], beta=physics[1],
                                        warmup_epochs=8, warmup_lr=.0015, epochs=snapshots[-1],
                                        lr=.009, final_lr=.00025, lr_F=.001))
     forecasts = {}
-    held = torch.from_numpy(validation).to("cuda")
+    held = torch.from_numpy(validation).to(device)
     try:
         for epoch in range(1, snapshots[-1] + 1):
             fused_epoch(model, pairs, 1024 if len(left) > 1024 else 512, rng)

@@ -75,7 +75,7 @@ def scoreable(frame):
     return (frame.observable & np.isfinite(frame.target) & frame.target.gt(0)).to_numpy()
 
 
-def learner(name, frame, x, ids, z, kan, device):
+def learner(name, frame, x, ids, z, kan, device, *, tree_iterations=None):
     if name == "PhysicsKAN":
         take = training_rows(ids, 12000)
         median = pd.DataFrame(x[take]).median().fillna(0).to_numpy(dtype=np.float32)
@@ -85,11 +85,11 @@ def learner(name, frame, x, ids, z, kan, device):
         model, scale = train(cfg, 42, kan, fit, frame, take, device, epochs=EPOCHS, batch_size=1024)
         return predict(model, scale, test, device).astype(float)
     if name.startswith("CatBoost"):
-        model = CatBoostRegressor(iterations=400, depth=5 if name.endswith("raw") else 6, learning_rate=.055,
+        model = CatBoostRegressor(iterations=tree_iterations or 400, depth=5 if name.endswith("raw") else 6, learning_rate=.055,
                                   random_seed=42, thread_count=3, verbose=False, allow_writing_files=False)
         limit = 40000
     elif name == "HistGB_physical":
-        model, limit = estimator("HistGB").set_params(max_iter=240), 40000
+        model, limit = estimator("HistGB").set_params(max_iter=tree_iterations or 240), 40000
     else:
         model = make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True), poly_ridge(24))
         limit = 25000

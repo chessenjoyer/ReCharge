@@ -46,13 +46,13 @@ TUNED = {
 MAX_PAIRS = 4500
 
 
-def author_class():
+def author_class(device="cuda"):
     author_module()  # Load and verify the pinned KAN implementation.
     path = REPO / "Model/PIKAN_medium.py"
     spec = importlib.util.spec_from_file_location("author_pikan_medium", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.device = "cuda"
+    module.device = str(device)
     return module.PIKAN_medium
 
 

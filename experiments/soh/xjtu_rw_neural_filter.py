@@ -101,7 +101,7 @@ def filter_loss(model, config, data, y, cycle, batch, a, b):
     return loss
 
 
-def train(config, dev, x, base, seed, device, *, batch_size=256, max_batches=None):
+def train(config, dev, x, base, seed, device, *, batch_size=256, max_batches=None, epochs=EPOCHS):
     torch.manual_seed(seed)
     gathered = make_inputs(dev, x, base)
     scale = normalization(gathered["signals"])
@@ -111,10 +111,10 @@ def train(config, dev, x, base, seed, device, *, batch_size=256, max_batches=Non
     cycle = torch.as_tensor(dev.cycle.to_numpy(), device=device)
     earlier, later = (torch.as_tensor(a, device=device) for a in physics_pairs(dev))
     opt = torch.optim.AdamW(model.parameters(), lr=.006, weight_decay=.03)
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, EPOCHS, eta_min=.0005)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs, eta_min=.0005)
     row_generator = torch.Generator(device=device).manual_seed(seed + 600)
     pair_generator = torch.Generator(device=device).manual_seed(seed + 800)
-    for _ in range(EPOCHS):
+    for _ in range(epochs):
         order = torch.randperm(len(y), generator=row_generator, device=device)
         if max_batches is not None:
             order = order[:max_batches * batch_size]

@@ -29,23 +29,26 @@ POLICIES = ("none", "center15", "center31", "shape")
 CONTROL = "tuned_pikan"
 
 
-def train(model_class, frame, training, evaluation, loss_name):
-    device = torch.device("cuda")
+def train(model_class, frame, training, evaluation, loss_name, *, snapshots=SNAPSHOTS, batch_size=256,
+          device="cuda", pair_indices=None):
+    device = torch.device(device)
     left, right = adjacent_pairs(frame, scoreable(frame))
+    if pair_indices is not None:
+        left, right = pair_indices
     targets = frame.target.to_numpy(dtype=np.float32)[:, None]
     x1, x2, y1, y2 = [torch.as_tensor(a, device=device) for a in
                       (training[left], training[right], targets[left], targets[right])]
-    settings = SimpleNamespace(save_folder=None, log_dir=None, alpha=.03, beta=.3, warmup_epochs=20,
-                               warmup_lr=.0015, epochs=SNAPSHOTS[-1], lr=.01, final_lr=.0002, lr_F=.001)
+    settings = SimpleNamespace(save_folder=None, log_dir=None, alpha=.03, beta=.3, warmup_epochs=min(20, snapshots[-1] // 3),
+                               warmup_lr=.0015, epochs=snapshots[-1], lr=.01, final_lr=.0002, lr_F=.001)
     torch.manual_seed(42)
     random = torch.Generator(device=device).manual_seed(420)
     model = model_class(settings)
     z = torch.as_tensor(evaluation, device=device, dtype=torch.float32)
     forecasts = {}
     try:
-        for ep in range(1, SNAPSHOTS[-1] + 1):
+        for ep in range(1, snapshots[-1] + 1):
             model.train()
-            for ids in torch.randperm(len(left), generator=random, device=device).split(256):
+            for ids in torch.randperm(len(left), generator=random, device=device).split(batch_size):
                 u, residual = model.forward(torch.cat((x1[ids], x2[ids])))
                 a, b = u.chunk(2)
                 ratios = torch.cat(((a-y1[ids])/y1[ids], (b-y2[ids])/y2[ids]))
@@ -62,7 +65,7 @@ def train(model_class, frame, training, evaluation, loss_name):
                 model.optimizer1.step()
                 model.optimizer2.step()
             model.scheduler.step()
-            if ep in SNAPSHOTS:
+            if ep in snapshots:
                 model.eval()
                 with torch.inference_mode():
                     forecasts[str(ep)] = torch.cat([model.predict(chunk).ravel() for chunk in z.split(4096)]).cpu().numpy()

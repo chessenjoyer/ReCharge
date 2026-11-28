@@ -71,3 +71,26 @@ python experiments/soh/pikan_final_benchmark_report.py
 ```
 
 Для просмотра готовых результатов из текущего коммита достаточно `python results_analysis_code/summarize.py --table article`. [`plot_benchmark.py`](../../results_analysis_code/plot_benchmark.py) строит графики базового прогона по опубликованным таблицам. Итоговый график по четырём наборам входит в выходы `pikan_final_benchmark_report.py`.
+
+## Эксперименты с полной историей
+
+После подготовки исходников и запуска `pikan_table71.py` можно обучить модели по полному записанному профилю каждой батареи. Веса выбираются по трём фолдам разработки, собранным по батареям. Тестовые батареи совпадают с таблицей 7.1.
+
+```bash
+python experiments/soh/pikan_full_history_profiles.py
+python experiments/soh/pikan_full_history.py --stage all
+```
+
+Профильные модели обучаются на CPU. Полный набор по умолчанию использует CUDA. Компактный прогон на CPU имеет фиксированный бюджет.
+
+Для моделей используется seed 42, для перестановки пар PIKAN — 420. Фильтры используют seed 642 для строк и 842 для пар. В файлах selection.json сохраняются батареи каждого фолда и настройки прогона. При воспроизведении используйте те же версии пакетов и тот же тип вычислительного устройства.
+
+```bash
+python experiments/soh/pikan_full_history.py --stage all --device cpu --pikan-epochs 12 --neural-epochs 12 --filter-epochs 12 --filter-batches 2 --pair-limit 384 --tree-iterations 140 --output artifacts/pikan_table71/full_history_compact
+```
+
+Если готов компактный прогон и профильный эксперимент по одной группе, можно сравнить их ансамбль с отдельным PIKAN.
+
+```bash
+python experiments/soh/pikan_full_history_hybrid.py --groups HUST
+```
