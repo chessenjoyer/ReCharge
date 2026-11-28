@@ -134,15 +134,18 @@ def load_readme_comparison():
 
 def write_readme_comparison(table):
     rows = [
-        "| Группа | ReCharge | PIKAN из статьи | Минимумы статьи | Обе ошибки ниже минимумов |",
-        "|---|---:|---:|---:|:---:|",
+        "| Группа | ReCharge | PIKAN из статьи | Минимумы статьи | Снижение ошибок, % | Обе ошибки ниже минимумов |",
+        "|---|---:|---:|---:|---:|:---:|",
     ]
     for row in table.itertuples():
         ours = f"{display(row.author_rmse, 4)} / {display(row.author_mape, 4)}"
         pikan = f"{display(row.pikan_rmse, 2)} / {display(row.pikan_mape, 2)}"
         minima = f"{display(row.paper_rmse, 2)} / {display(row.paper_mape, 2)}"
+        gain_rmse = 100 * (1 - row.author_rmse / row.paper_rmse)
+        gain_mape = 100 * (1 - row.author_mape / row.paper_mape)
+        gain = f"{gain_rmse:+.1f}% / {gain_mape:+.1f}%".replace(".", ",")
         status = "Да" if row.both_below_table else "Нет"
-        rows.append(f"| {row.group_name} | {ours} | {pikan} | {minima} | {status} |")
+        rows.append(f"| {row.group_name} | {ours} | {pikan} | {minima} | {gain} | {status} |")
     readme = ROOT / "README.md"
     start, end = "<!-- benchmark-table:start -->", "<!-- benchmark-table:end -->"
     before, remainder = readme.read_text(encoding="utf-8").split(start)
