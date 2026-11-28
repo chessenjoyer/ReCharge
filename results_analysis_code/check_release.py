@@ -104,7 +104,7 @@ def check_presentations(final):
     for line, row in zip(lines, final, strict=True):
         cells = [field.strip().strip("*") for field in line.strip("|").split("|")]
         expected = [row["label"].replace("_", " ")]
-        for prefix, digits in (("paper", 2), ("previous", 4), ("new", 4)):
+        for prefix, digits in (("paper", 2), ("new", 4)):
             expected.append(" / ".join(f"{float(row[f'{prefix}_{m}']):.{digits}f}" for m in SCOPES).replace(".", ","))
         for prefix in ("paper", "previous"):
             expected.append(" / ".join(

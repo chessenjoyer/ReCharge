@@ -124,16 +124,15 @@ def load_readme_comparison():
 
 def write_readme_comparison(table):
     rows = [
-        "| Группа | Минимумы статьи | Прежний ReCharge | Итоговый ReCharge | Снижение к статье | Снижение к прежней сводке |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Группа | Минимумы статьи | Итоговый ReCharge | Снижение к статье | Снижение к прежней сводке |",
+        "|---|---:|---:|---:|---:|",
     ]
     for row in table.itertuples():
         ours = f"{display(row.new_rmse, 4)} / {display(row.new_mape, 4)}"
-        previous = f"{display(row.previous_rmse, 4)} / {display(row.previous_mape, 4)}"
         minima = f"{display(row.paper_rmse, 2)} / {display(row.paper_mape, 2)}"
         paper = f"{row.improvement_against_paper_rmse_pct:+.1f}% / {row.improvement_against_paper_mape_pct:+.1f}%"
         change = f"{row.improvement_against_previous_rmse_pct:+.1f}% / {row.improvement_against_previous_mape_pct:+.1f}%"
-        rows.append(f"| {row.group_name} | {minima} | {previous} | **{ours}** | "
+        rows.append(f"| {row.group_name} | {minima} | **{ours}** | "
                     f"{paper.replace('.', ',')} | {change.replace('.', ',')} |")
     readme = ROOT / "README.md"
     start, end = "<!-- benchmark-table:start -->", "<!-- benchmark-table:end -->"

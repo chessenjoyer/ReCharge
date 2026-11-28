@@ -14,12 +14,12 @@ def read_final():
 def print_final():
     rows = read_final()
     print("Matched article cycles | RMSE (SoH pp) / MAPE (%)")
-    print(f"{'Group':<10} {'Article minima':>17} {'Previous ReCharge':>19} {'Final ReCharge':>17}  Both thresholds")
+    print(f"{'Group':<10} {'Article minima':>17} {'Final ReCharge':>17}  Both thresholds")
     for row in rows:
         values = [f"{float(row[f'{prefix}_rmse']):.4f} / {float(row[f'{prefix}_mape']):.4f}"
-                  for prefix in ("paper", "previous", "new")]
+                  for prefix in ("paper", "new")]
         status = "yes" if row["meets_proposed_criterion"] == "True" else "no"
-        print(f"{row['label']:<10} {values[0]:>17} {values[1]:>19} {values[2]:>17}  {status}")
+        print(f"{row['label']:<10} {values[0]:>17} {values[1]:>17}  {status}")
     passed = sum(row["meets_proposed_criterion"] == "True" for row in rows)
     improved = sum(row["both_better_previous"] == "True" for row in rows)
     print(f"{passed}/{len(rows)} meet both thresholds; {improved}/{len(rows)} improved both previous errors.")
