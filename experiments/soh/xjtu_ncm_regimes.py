@@ -131,11 +131,11 @@ def run(short_root, full_root, compact_path, output):
     for part, attr in (("train", "train"), ("validation", "val"), ("test", "test")):
         if compact[f"{part}_cells"] != data[f"{attr}_cells"]:
             raise ValueError(f"Different NCM {part} batteries in the compact source")
-    short, _, files = checkpoint_predictors(short_root, full_root, data, prepared)
     prior = {name: compact["recipes"][name]["weights"] for name in ("profile_blend", "smooth_record")}
     checkpoint_names = sorted(set().union(*prior.values()) - {PROFILE})
     if len(checkpoint_names) + 2 > MAX_MODELS:
         raise ValueError("The shared portfolio cannot hold the source checkpoints, KNN and one trained model")
+    short, _, files = checkpoint_predictors(short_root, full_root, data, prepared, required=set(checkpoint_names))
     hashes = {name: hashlib.sha256(files[name].read_bytes()).hexdigest() for name in checkpoint_names}
     if any(hashes[name] != compact["checkpoint_sha256"][name] for name in checkpoint_names):
         raise ValueError("A source checkpoint has changed")

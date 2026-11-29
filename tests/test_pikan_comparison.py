@@ -86,6 +86,27 @@ def test_ncm_compact_accepts_fewer_candidates_than_limit_and_a_perfect_forecast(
     np.testing.assert_array_equal(blend_weights(np.column_stack((bad, target)), target), [0, 1])
 
 
+def test_ncm_replay_loads_only_requested_checkpoints(tmp_path):
+    import json
+
+    from xjtu_ncm_compact import checkpoint_predictors
+    from xjtu_physics_matched import CausalTransformer, FEATURES
+
+    (tmp_path / "checkpoints").mkdir()
+    protocol = dict(train_cells=["a"], validation_cells=["b"], test_cells=["c"], features=FEATURES,
+                    configs={name: {"window": 2} for name in ("Transformer", "PI-Transformer")}, seeds=[43, 44])
+    (tmp_path / "protocol.json").write_text(json.dumps(protocol), encoding="utf-8")
+    checkpoint = tmp_path / "checkpoints/Transformer_43.pth"
+    torch.save(CausalTransformer(2).state_dict(), checkpoint)
+    part = ((torch.zeros((1, 2, len(FEATURES))), torch.ones((1, 2), dtype=torch.bool)),)
+    short, full, paths = checkpoint_predictors(
+        tmp_path, tmp_path / "unavailable", dict(train_cells=["a"], val_cells=["b"], test_cells=["c"]),
+        {"valid": part, "test": part}, required={"Transformer seed 43"},
+    )
+    assert not full and paths == {"Transformer seed 43": checkpoint}
+    assert np.isfinite(short["Transformer seed 43"]("test")).all()
+
+
 def test_calibrated_ensemble_records_the_original_lock_and_final_forecast(tmp_path, monkeypatch):
     import hashlib
     import json

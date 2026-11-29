@@ -61,18 +61,21 @@ def sparse_weights(predictions, target, cap, required=None):
     return best_score, best
 
 
-def checkpoint_predictors(short_root, full_root, data, prepared):
+def checkpoint_predictors(short_root, full_root, data, prepared, *, required=None):
     source = json.loads((short_root / "protocol.json").read_text(encoding="utf-8"))
-    full = json.loads((full_root / "selection.json").read_text(encoding="utf-8"))
+    short_names = ("Transformer", "PI-Transformer")
+    short_members = {f"{name} seed {seed}" for name in short_names for seed in source["seeds"]}
+    full = None
+    if required is None or not set(required).issubset(short_members):
+        full = json.loads((full_root / "selection.json").read_text(encoding="utf-8"))
     for part, key in (("train", "train"), ("validation", "val"), ("test", "test")):
         expected = data[f"{key}_cells"]
-        if source[f"{part}_cells"] != expected or full[f"{part}_cells"] != expected:
+        if source[f"{part}_cells"] != expected or (full is not None and full[f"{part}_cells"] != expected):
             raise ValueError(f"Checkpoint {part} split differs from NCM")
-    short_names = ("Transformer", "PI-Transformer")
     if source["features"] != list(FEATURES) or any(
             source["configs"][model]["window"] != prepared["valid"][0][0].shape[1] for model in short_names):
         raise ValueError("Archived Transformer checkpoint schema differs from the input")
-    if full["input_history"] != "full_record":
+    if full is not None and full["input_history"] != "full_record":
         raise ValueError("Full-profile weights require a full-record training protocol")
     files = {}
 
@@ -81,8 +84,10 @@ def checkpoint_predictors(short_root, full_root, data, prepared):
             splits = tensors(name)
             example = splits["valid"][0][0]
             for seed in seeds:
-                filename = root / "checkpoints" / f"{name}_{seed}.pth"
                 member = f"{name} seed {seed}"
+                if required is not None and member not in required:
+                    continue
+                filename = root / "checkpoints" / f"{name}_{seed}.pth"
                 files[member] = filename
                 model = CausalTransformer(example.shape[1], input_dim=example.shape[2])
                 model.load_state_dict(torch.load(filename, map_location="cpu", weights_only=True))
@@ -93,10 +98,14 @@ def checkpoint_predictors(short_root, full_root, data, prepared):
                 yield member, predict
 
     short = dict(loaders(short_root, short_names, source["seeds"], lambda _: prepared))
-    segments = {item["segments"] for item in full["models"].values()}
-    by_segments = {n: full_history_tensors(data, prepared, torch.device("cpu"), n) for n in segments}
-    full_models = dict(loaders(full_root, full["models"], full["seeds"],
-                               lambda name: by_segments[full["models"][name]["segments"]]))
+    full_models = {}
+    if full is not None:
+        segments = {item["segments"] for item in full["models"].values()}
+        by_segments = {n: full_history_tensors(data, prepared, torch.device("cpu"), n) for n in segments}
+        full_models = dict(loaders(full_root, full["models"], full["seeds"],
+                                   lambda name: by_segments[full["models"][name]["segments"]]))
+    if required is not None and set(files) != set(required):
+        raise ValueError(f"Unknown NCM checkpoint names: {set(required) - set(files)}")
     return short, full_models, files
 
 

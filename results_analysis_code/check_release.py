@@ -304,6 +304,59 @@ def check_liu_compact():
                    f"{label}: teacher recipe differs")
 
 
+def check_final_replay(final):
+    replay = ROOT / "final_replay"
+    liu = read_rows(replay / "liu.csv")
+    observed = read_best_observed()
+    refit = {"XJTU_B3", "TJU_B2", "TJU_B3", "MIT", "HUST"}
+    for run, published, reference in zip(liu, observed, final, strict=True):
+        label = run["label"]
+        verify(label == published["label"] == reference["label"], "Liu final replay order differs")
+        verify(int(run["test_batteries"]) == published["test_cells"]
+               and int(run["matched_cycles"]) == published["matched_rows"]
+               and int(run["scored_cycles"]) == published["matched_rows"] - published["test_cells"] + 1,
+               f"{label}: Liu final replay test coverage differs")
+        verify(run["recipe"] == published["recipe"] and int(run["model_count"]) == published["model_count"],
+               f"{label}: Liu final replay model differs")
+        expected_mode = "fixed_recipe_refit" if label in refit else "frozen_predictions"
+        verify(run["replay_mode"] == expected_mode and re.fullmatch(r"[0-9a-f]{64}", run["selection_sha256"]),
+               f"{label}: missing replay provenance")
+        for metric in SCOPES:
+            measured = float(run[f"recharge_{metric}"])
+            paper = float(run[f"paper_{metric}"])
+            workbook = float(run[f"workbook_{metric}"])
+            checkpoint = float(run[f"checkpoint_{metric}"])
+            verify(math.isclose(measured, published[metric], abs_tol=1e-6, rel_tol=0)
+                   and equal(paper, published[f"paper_{metric}"])
+                   and equal(workbook, reference[f"exact_paper_{metric}"])
+                   and math.isfinite(checkpoint) and checkpoint > 0
+                   and equal(100 * (1 - measured / paper), run[f"improvement_{metric}_pct"]),
+                   f"{label}: invalid {metric} in final replay")
+
+    lock = (replay / "yohannes_selection.json").read_bytes()
+    selection = json.loads(lock)
+    prior = json.loads((ROOT / "pi_ekan/ncm_regime_selection.json").read_bytes())
+    for field in ("train_cells", "validation_cells", "test_cells", "test_rows", "checkpoint_sha256",
+                  "specialist_3c"):
+        verify(selection[field] == prior[field], f"NCM replay differs on {field}")
+    digest = hashlib.sha256(lock).hexdigest()
+    observed_ncm = read_rows(replay / "yohannes.csv")
+    expected_ncm = read_rows(ROOT / "pi_ekan/ncm_regime_comparison.csv")
+    for run, published in zip(observed_ncm, expected_ncm, strict=True):
+        verify(all(run[field] == published[field] for field in ("model", "regime", "test_cells", "test_rows"))
+               and run["locked_sha256"] == digest
+               and all(math.isclose(float(run[m]), float(published[m]), abs_tol=1e-6, rel_tol=0)
+                       for m in SCOPES), "NCM final replay differs")
+    fresh = read_rows(replay / "yohannes_refit.csv")
+    verify({r["seed"] for r in fresh} == {"43", "44", "52"} and len(fresh) == 3,
+           "NCM replay must retrain all three selected Transformer seeds")
+    for run in fresh:
+        verify(0 <= float(run["max_prediction_delta"]) <= 1e-6
+               and all(math.isclose(float(run[f"archive_{m}"]), float(run[f"refit_{m}"]),
+                                    abs_tol=1e-6, rel_tol=0) for m in SCOPES),
+               f"NCM Transformer seed {run['seed']} differs")
+
+
 def check_presentations(final):
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),
@@ -358,9 +411,10 @@ def main():
     dev, test = check_comparison(final)
     check_liu_compact()
     check_ncm()
+    check_final_replay(final)
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
-    print("Liu and NCM scores, README tables and the notebook snapshot match their published sources.")
+    print("Final replays, Liu and NCM scores, README tables and the notebook snapshot match their sources.")
 
 
 if __name__ == "__main__":
