@@ -30,16 +30,17 @@ from .soh_prototype import load_split, assert_splits
 from .soh_metrics import metrics
 
 
-def author_module():
-    manifest = json.loads((ROOT / 'manifest.json').read_text())
+def author_module(root=None):
+    root = (ROOT if root is None else Path(root)).resolve()
+    manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
     if manifest['commit'] != COMMIT:
         raise ValueError('Unexpected author version')
     for record in manifest['files']:
-        if hashlib.sha256((ROOT / record['path']).read_bytes()).hexdigest() != record['sha256']:
+        if hashlib.sha256((root / record['path']).read_bytes()).hexdigest() != record['sha256']:
             raise ValueError('Author snapshot changed')
-    sys.path.insert(0, str(ROOT.resolve()))
+    sys.path.insert(0, str(root))
     module = importlib.import_module('Model.PIKAN_opt')
-    if Path(module.__file__).resolve() != (ROOT / 'Model/PIKAN_opt.py').resolve():
+    if Path(module.__file__).resolve() != root / 'Model/PIKAN_opt.py':
         raise ValueError('Wrong author module resolved')
     module.device = 'cpu'  # Same hardware as CatBoost; do not change installed Torch.
     return module

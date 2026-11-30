@@ -152,13 +152,13 @@ def predict(model, x):
                                for part in torch.from_numpy(x).split(8192)])
 
 
-def run():
+def run(*, author_source=None):
     actual = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
     if actual != COMMIT:
         raise ValueError(f"Expected PIKAN commit {COMMIT}, found {actual}")
     OUT.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(3)
-    source = author_module()
+    source = author_module(author_source)
     spec = importlib.util.spec_from_file_location("pikan_published_data", REPO / "dataloader/dataloader.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

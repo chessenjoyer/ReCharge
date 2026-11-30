@@ -2,7 +2,17 @@
 
 ReCharge оценивает **остаточную ёмкость батареи (SoH)** в каждом цикле по зарядным данным. Здесь собраны исследования с полной записанной историей батареи. Один прогноз использует до пяти моделей, включая отдельно обученные модели с разными seed и обучаемые корректоры.
 
-[Результаты](#результаты) · [Обработка данных](#обработка-данных) · [Сравнение подходов](#сравнение-подходов) · [Воспроизведение](#воспроизведение)
+[Итоговые команды](benchmarks/README.md) · [Результаты](#результаты) · [Обработка данных](#обработка-данных) · [Сравнение подходов](#сравнение-подходов) · [Каталог экспериментов](experiments/soh/README.md)
+
+## Структура репозитория
+
+| Раздел | Что там находится |
+|---|---|
+| [benchmarks](benchmarks/README.md) | Три итоговые команды. `summary` выводит метрики, `check_release` сверяет релиз, `replay` повторяет оценку Liu и Yohannes. |
+| [experiments/soh](experiments/soh/README.md) | Подготовка входов, обучение моделей, подбор ансамблей и отдельные исследовательские прогоны. Каталог показывает, какие скрипты используются итоговой оценкой. |
+| [processed_results](processed_results/README.md) | Итоговые CSV, составы ансамблей и результаты отдельных экспериментов. |
+| [Data и загрузка](Data/README.md) | Наборы, источники и подготовка входных файлов. |
+| [Ноутбук Liu](Notebooks/PIKAN_table_7_1.ipynb) | Готовый разбор таблицы 7.1. Графики и ноутбук обновляются командами из [раздела воспроизведения](#воспроизведение). |
 
 ## Результаты
 
@@ -149,11 +159,11 @@ flowchart LR
 Проверка опубликованных таблиц использует сохранённые результаты и стандартную библиотеку Python. Исходные наборы и веса для неё скачивать не нужно.
 
 ```bash
-python results_analysis_code/summarize.py --table final
-python results_analysis_code/check_release.py
+python -m benchmarks.summary --table final
+python -m benchmarks.check_release
 ```
 
-Финальный прогон пересчитывает прогнозы PIKAN из авторских весов, восстанавливает конфигурации ReCharge по зафиксированным весам ансамблей и проверяет архив IAW-PI-EKAN. Дополнительные флаги переобучают пять классических конфигураций Liu и три Transformer для NCM. [Команда и входные артефакты](experiments/soh/README.md#финальный-прогон) · [Результаты Liu](processed_results/final_replay/liu.csv) · [Результаты Yohannes](processed_results/final_replay/yohannes.csv)
+Финальный прогон пересчитывает прогнозы PIKAN из авторских весов, восстанавливает конфигурации ReCharge по зафиксированным весам ансамблей и проверяет архив IAW-PI-EKAN. Дополнительные флаги переобучают пять классических конфигураций Liu и три Transformer для NCM. [Команда и входные артефакты](benchmarks/README.md#как-повторить-итоговый-прогон) · [Результаты Liu](processed_results/final_replay/liu.csv) · [Результаты Yohannes](processed_results/final_replay/yohannes.csv)
 
 Для обновления графиков и выполнения всех ячеек ноутбука используйте команды из корня репозитория.
 
@@ -161,7 +171,7 @@ python results_analysis_code/check_release.py
 python -m pip install -e ".[plots,notebook]"
 python results_analysis_code/plot_benchmark.py --readme
 python results_analysis_code/refresh_notebook.py
-python results_analysis_code/check_release.py
+python -m benchmarks.check_release
 ```
 
 [Ноутбук Liu с сохранёнными результатами](Notebooks/PIKAN_table_7_1.ipynb) · [Полное обучение и источники данных](experiments/soh/README.md) · [Каталог метрик и настроек](processed_results/README.md)

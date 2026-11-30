@@ -1,18 +1,33 @@
-# Воспроизведение экспериментов SoH
+# Каталог экспериментов SoH
 
-[Основной README](../../README.md) · [Готовые метрики и отчёты](../../processed_results/README.md) · [Источники данных](../../Data/README.md)
+[Итоговые команды](../../benchmarks/README.md) · [Готовые метрики и отчёты](../../processed_results/README.md) · [Источники данных](../../Data/README.md)
 
-## Финальный прогон
+## Скрипты итоговых конфигураций
 
-```bash
-python experiments/soh/replay_final.py --output artifacts/final_replay --refit-liu --refit-yohannes
-```
+В этой папке собраны этапы обучения и поиска конфигураций. Чтобы посмотреть готовые результаты, запустите `python -m benchmarks.summary --table final` из корня. Чтобы повторить оценку итоговых моделей, используйте `python -m benchmarks.replay`. [Артефакты и параметры итогового прогона](../../benchmarks/README.md#как-повторить-итоговый-прогон)
 
-Укажите новый каталог вывода. Можно запустить один протокол через `--benchmark liu` или `--benchmark yohannes`. `--workspace` задаёт корень рабочей папки с `artifacts/`, если результаты обучения и авторские данные лежат вне копии репозитория. Без флагов переобучения выполняется повторная оценка авторских весов Liu, расчёт метрик по сохранённым прогнозам ReCharge и прогон NCM с проверкой архива авторов и переобучением табличной части.
+| Протокол | Этап | Основные файлы |
+|---|---|---|
+| Liu | Авторские веса и сопоставление тестовых циклов | [pikan_table71.py](pikan_table71.py) |
+| Liu | Модели с полной записью и профильные признаки | [pikan_full_history.py](pikan_full_history.py), [pikan_full_history_profiles.py](pikan_full_history_profiles.py) |
+| Liu | Зафиксированные веса и компактные ансамбли | [pikan_all_blend_subsets.py](pikan_all_blend_subsets.py), [pikan_compact_ensembles.py](pikan_compact_ensembles.py) |
+| Liu | PIKAN с функцией потерь SmoothedMAPE на XJTU B1 | [pikan_xjtu_b1_robust_loss.py](pikan_xjtu_b1_robust_loss.py) |
+| Yohannes | Авторское разбиение, чтение архива и сверка его результатов | [xjtu_piekan_matched_benchmark.py](xjtu_piekan_matched_benchmark.py), [xjtu_piekan_article_audit.py](xjtu_piekan_article_audit.py) |
+| Yohannes | Окна, обучение Transformer и компактная смесь | [xjtu_physics_matched.py](xjtu_physics_matched.py), [xjtu_ncm_compact.py](xjtu_ncm_compact.py) |
+| Yohannes | Итоговый ансамбль по режимам и поправка Ridge для 3C | [xjtu_ncm_regimes.py](xjtu_ncm_regimes.py) |
 
-Для Liu нужны авторский checkout `artifacts/article_sources/upstream_pikan` и банки прогнозов предыдущих стадий в `artifacts/pikan_table71`. Компактные конфигурации читаются из `artifacts/pikan_table71/compact_five`. Путь к этому банку можно передать через `--liu-compact-dir`. Флаг `--refit-liu` повторяет обучение зафиксированных классических конфигураций XJTU B3, TJU B2, TJU B3, MIT и HUST. Для остальных шести групп прогон восстанавливает итоговую траекторию из сохранённых прогнозов и фиксированных весов.
+## Исследовательские прогоны
 
-Для Yohannes нужны авторский checkout и `artifacts/xjtu_physics_matched/protocol.json` с тремя чекпойнтами `Transformer_43.pth`, `Transformer_44.pth` и `Transformer_52.pth` в подпапке `checkpoints/`. Их SHA-256 сверяются с опубликованной конфигурацией. Флаг `--refit-yohannes` повторяет обучение этих трёх Transformer на устройстве из их протокола. Метрики статьи пересчитываются из всех доступных архивных прогнозов. [Таблицы финального прогона](../../REPOSITORY_REVIEW.md#финальный-прогон-30-ноября-2026)
+| Что исследовалось | Где смотреть |
+|---|---|
+| Сопоставление PIKAN с базовыми моделями и воспроизводимость Liu | [pikan_reproduction_audit.py](pikan_reproduction_audit.py), [pikan_table71_challengers.py](pikan_table71_challengers.py), [pikan_table71_blends.py](pikan_table71_blends.py), [pikan_table71_filters.py](pikan_table71_filters.py), [pikan_mit_confirm.py](pikan_mit_confirm.py), [pikan_xjtu_confirm.py](pikan_xjtu_confirm.py) |
+| Подбор архитектур и ансамблей, проверка валидации | [pikan_causal_blend_search.py](pikan_causal_blend_search.py), [pikan_author_honest_blends.py](pikan_author_honest_blends.py), [pikan_wide_blends.py](pikan_wide_blends.py), [pikan_group_ensembles.py](pikan_group_ensembles.py), [pikan_full_history_hybrid.py](pikan_full_history_hybrid.py), [pikan_validation_upgrade.py](pikan_validation_upgrade.py) |
+| XJTU, разбиения по батареям, полные кривые и перенос между режимами | [xjtu_baselines.py](xjtu_baselines.py), [xjtu_b1_cellwise_upgrade.py](xjtu_b1_cellwise_upgrade.py), [xjtu_b1_gpu_upgrade.py](xjtu_b1_gpu_upgrade.py), [xjtu_matched_upgrade.py](xjtu_matched_upgrade.py), [xjtu_pikan_matched_upgrade.py](xjtu_pikan_matched_upgrade.py), [pikan_xjtu_b1_charge_curves.py](pikan_xjtu_b1_charge_curves.py), [pikan_xjtu_batch_improvement.py](pikan_xjtu_batch_improvement.py), [pikan_xjtu_transfer_physics.py](pikan_xjtu_transfer_physics.py), [pikan_xjtu_shared_current.py](pikan_xjtu_shared_current.py), [xjtu_transformer_pikan_2c.py](xjtu_transformer_pikan_2c.py) |
+| Фильтры и поправки к траекториям | [xjtu_rw_neural_filter.py](xjtu_rw_neural_filter.py), [xjtu_rw_physics_hybrid.py](xjtu_rw_physics_hybrid.py), [xjtu_rw_filter_blend_audit.py](xjtu_rw_filter_blend_audit.py), [pikan_xjtu_shape_smoothing.py](pikan_xjtu_shape_smoothing.py), [pikan_cross_dataset_calibration.py](pikan_cross_dataset_calibration.py), [pikan_history_guard.py](pikan_history_guard.py) |
+| Альтернативные модели NCM и отдельный протокол Peng | [xjtu_ncm_full_history.py](xjtu_ncm_full_history.py), [xjtu_ncm_model_refresh.py](xjtu_ncm_model_refresh.py), [xjtu_peng2026_benchmark.py](xjtu_peng2026_benchmark.py) |
+| Отчёт предыдущего этапа Liu | [pikan_final_benchmark_report.py](pikan_final_benchmark_report.py) формирует исследовательскую сводку. Актуальные результаты находятся в [финальном прогоне](../../processed_results/final_replay/liu.csv). |
+
+Некоторые исследовательские файлы содержат функции, которые вызываются в итоговом прогоне. Используйте таблицы выше, чтобы выбирать точку входа по задаче.
 
 ## Подготовка среды
 
@@ -82,7 +97,7 @@ python experiments/soh/pikan_cross_dataset_calibration.py
 python experiments/soh/pikan_final_benchmark_report.py
 ```
 
-Для просмотра готовых результатов из текущего коммита достаточно `python results_analysis_code/summarize.py --table article`. [`plot_benchmark.py`](../../results_analysis_code/plot_benchmark.py) строит графики базового прогона по опубликованным таблицам. Итоговый график по четырём наборам входит в выходы `pikan_final_benchmark_report.py`.
+Чтобы посмотреть опубликованные метрики авторов, запустите `python -m benchmarks.summary --table article`. [`plot_benchmark.py`](../../results_analysis_code/plot_benchmark.py) строит графики по опубликованным таблицам. График отдельного исследования по четырём наборам входит в выходы `pikan_final_benchmark_report.py`.
 
 ## Эксперименты с полной историей
 

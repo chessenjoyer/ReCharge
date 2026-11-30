@@ -1,0 +1,421 @@
+"""Check committed benchmark artifacts without model weights or raw data."""
+
+import ast
+import csv
+import hashlib
+import json
+import math
+import re
+from pathlib import Path
+from zipfile import ZipFile
+
+from .summary import (
+    MODEL_LIMIT, ROOT, ncm_liu_reference_lines, ncm_regime_lines, pi_ekan_lines, read_best_observed, read_final,
+    table71_lines,
+)
+
+
+REPO = ROOT.parent
+SCOPES = ("rmse", "mape")
+EPSILON = 1e-12
+
+
+def read_rows(path):
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def verify(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def equal(left, right):
+    return math.isclose(float(left), float(right), rel_tol=0, abs_tol=EPSILON)
+
+
+def check_comparison(final):
+    prior_rows = read_rows(ROOT / "neural_benchmark" / "same_features.csv")
+    prior = {row["label"]: row for row in prior_rows}
+    verify(len(final) == len(prior_rows) == len(prior) == 11, "Wrong cohort count")
+    verify([row["label"] for row in final] == list(prior), "Wrong cohort labels or order")
+    minima = {}
+    for row in read_rows(ROOT / "published_table71.csv"):
+        key = (row["dataset"], row["group"], row["metric"].lower())
+        minima[key] = min(minima.get(key, math.inf), float(row["converted_value"]))
+    fresh = {(r["run"], r["label"]): r for r in read_rows(ROOT / "full_history" / "selected_results.csv")}
+    guard_dir = ROOT / "history_guard"
+    guard = {r["label"]: r for r in read_rows(guard_dir / "smoothing_candidates.csv") if r["recipe"] == "selected_smoothing"}
+    seen_dev, seen_test = set(), set()
+    splits = json.loads((ROOT / "full_history" / "folds.json").read_text(encoding="utf-8"))
+    verify(set(splits) == set(prior), "Unexpected cohorts in the split inventory")
+    for row in final:
+        label = row["label"]
+        old = prior[label]
+        source = row["source"]
+        if source == "previous_full_history":
+            original = old
+            verify(old["track"] == "Полная история", f"{label}: expected full history")
+        elif source == "history_guard":
+            original = guard[label]
+            payload = (guard_dir / f"{label}_selection.json").read_bytes()
+            lock = json.loads(payload)
+            verify(hashlib.sha256(payload).hexdigest() == row["locked_sha256"], f"{label}: smoothing lock changed")
+            verify(lock["folds"] == splits[label]["validation_folds"], f"{label}: smoothing folds changed")
+            verify(lock["guard_policy_chosen_after_exploration"], f"{label}: missing selection provenance")
+        else:
+            original = fresh[source, label]
+        verify(row["locked_sha256"] == original["locked_sha256"], f"{label}: result provenance mismatch")
+        for count in ("test_cells", "matched_rows"):
+            verify(row[count] == old[count] == original[count], f"{label}: inconsistent {count}")
+        below, improved, preserved = True, True, True
+        for metric in SCOPES:
+            new = float(row[f"new_{metric}"])
+            previous = float(row[f"previous_{metric}"])
+            paper = float(row[f"paper_{metric}"])
+            exact = float(row[f"exact_paper_{metric}"])
+            verify(math.isfinite(new) and new >= 0, f"{label}: invalid {metric}")
+            verify(equal(new, original[f"author_{metric}"]), f"{label}: {metric} differs from source experiment")
+            verify(equal(previous, old[f"author_{metric}"]), f"{label}: previous {metric} differs")
+            verify(equal(paper, minima[old["dataset"], old["group"], metric]), f"{label}: article minimum differs")
+            verify(equal(exact, old[f"workbook_{metric}"]), f"{label}: exact article minimum differs")
+            for reference, threshold in (("paper", paper), ("previous", previous)):
+                gain = row[f"improvement_against_{reference}_{metric}_pct"]
+                verify(equal(gain, 100 * (1 - new / threshold)), f"{label}: wrong {metric} change")
+            below &= new < min(paper, exact)
+            preserved &= new <= previous + EPSILON
+            improved &= new < previous - EPSILON
+        for column, correct in (("both_below_paper", below), ("both_at_least_previous", preserved),
+                                ("both_better_previous", improved), ("meets_proposed_criterion", below and preserved)):
+            verify(row[column] == str(correct), f"{label}: incorrect {column}")
+        dev = splits[label]["validation_folds"]
+        test = splits[label]["test_cells"]
+        verify(set(dev.values()) == {1, 2, 3} and len(set(test)) == len(test) == int(row["test_cells"]),
+               f"{label}: invalid folds or test count")
+        verify(set(dev).isdisjoint(test), f"{label}: test battery appears in development folds")
+        verify((set(dev) | set(test)).isdisjoint(seen_dev | seen_test), f"{label}: duplicate battery across cohorts")
+        seen_dev.update(dev)
+        seen_test.update(test)
+    return len(seen_dev), len(seen_test)
+
+
+def check_ncm():
+    root = ROOT / "pi_ekan"
+    selection = json.loads((root / "ncm_refresh_selection.json").read_text(encoding="utf-8"))
+    protocol = json.loads((root / "protocol.json").read_text(encoding="utf-8"))
+    for part, count in (("train", 19), ("validation", 5), ("test", 6)):
+        key = f"{part}_cells"
+        verify(selection[key] == protocol[key] and len(set(protocol[key])) == count, f"NCM {part} mismatch")
+    roles = [cell for part in ("train", "validation", "test") for cell in protocol[f"{part}_cells"]]
+    verify(len(set(roles)) == len(roles), "NCM cells overlap between splits")
+    verify("R2.5_battery-3" not in roles, "NCM includes the PS-BO reference battery in a split")
+    verify(protocol["test_rows"] == 2536 and protocol["author_label_parity_runs"] == 10, "NCM archive changed")
+    archive = read_rows(root / "article_runs.csv")
+    for model in ("PI-EKAN", "EKAN"):
+        runs = [row for row in archive if row["model"] == model]
+        verify(sorted(int(row["run"]) for row in runs) == list(range(1, 11)), f"NCM {model}: wrong archive runs")
+        verify(all(int(row["rows"]) == protocol["test_rows"] and row["exact_paired_labels"] == "True"
+                   and row["same_test_cells"] == "True" for row in runs), f"NCM {model}: test parity differs")
+        if model == "PI-EKAN":
+            article_means = {m: math.fsum(float(row[m]) for row in runs) / len(runs) for m in SCOPES}
+            verify(round(article_means["rmse"], 3) == 0.715 and round(article_means["mape"], 3) == 0.594,
+                   "NCM archive run means differ from the reported PI-EKAN scores")
+    results = read_rows(root / "ncm_refresh_comparison.csv")
+    for track, detail in selection["tracks"].items():
+        scores = detail["validation"]
+        weights = detail["weights"]
+        verify(set(weights) <= set(scores) and all(0 <= w <= 1 for w in weights.values())
+               and equal(sum(weights.values()), 1), f"NCM {track} blend weights invalid")
+        floors = {m: min(score[m] for score in scores.values()) for m in SCOPES}
+        best = min(scores, key=lambda name: max(scores[name][m] / floors[m] for m in SCOPES))
+        published = [row["model"] for row in results if row["track"] == track and row["selection"] == "validation_best"]
+        verify(detail["best"] == best and published == [best], f"NCM {track} validation selection differs")
+    baseline = {row["model"]: row for row in read_rows(root / "metrics_ensembles.csv")}
+    for row in results:
+        for metric in SCOPES:
+            value = float(row[metric])
+            verify(math.isfinite(value) and value > 0, f"Invalid NCM {metric} for {row['model']}")
+            if row["track"] == "author_archive":
+                verify(math.isclose(value, float(baseline[row["model"]][metric]), abs_tol=1e-6, rel_tol=0),
+                       f"NCM archive recomputation changed {metric} for {row['model']}")
+
+
+    full = json.loads((root / "ncm_full_history_selection.json").read_text(encoding="utf-8"))
+    verify(full["input_history"] == "full_record" and full["test_rows"] == protocol["test_rows"],
+           "NCM full-history protocol or test size differs")
+    for part in ("train", "validation", "test"):
+        key = f"{part}_cells"
+        verify(full[key] == protocol[key], f"NCM full-history {part} cells differ")
+    verify(full["seeds"] == protocol["seeds"], "NCM full-history seed set differs")
+    for name, model in full["models"].items():
+        verify([item["seed"] for item in model["training"]] == full["seeds"],
+               f"Incomplete NCM training records for {name}")
+    scores = full["validation"]
+    weights = full["weights"]
+    verify(set(weights) <= set(scores) and all(0 <= w <= 1 for w in weights.values())
+           and equal(sum(weights.values()), 1), "NCM full-history blend weights invalid")
+    floors = {m: min(score[m] for score in scores.values()) for m in SCOPES}
+    best = min(scores, key=lambda name: max(scores[name][m] / floors[m] for m in SCOPES))
+    results = read_rows(root / "ncm_full_history_comparison.csv")
+    verify(full["best"] == best and [r["model"] for r in results if r["selection"] == "validation_best"] == [best],
+           "NCM full-history selection differs")
+    for row in results:
+        for metric in SCOPES:
+            value = float(row[metric])
+            verify(math.isfinite(value) and value > 0, f"Invalid NCM full-history {metric} for {row['model']}")
+            if row["selection"] == "author_archive":
+                verify(math.isclose(value, float(baseline[row["model"]][metric]), abs_tol=1e-6, rel_tol=0),
+                       f"NCM full-history recomputation changed {metric} for {row['model']}")
+
+    smooth = json.loads((root / "ncm_record_smoothing_selection.json").read_text(encoding="utf-8"))
+    verify(smooth["input_history"] == "full_record" and smooth["test_rows"] == protocol["test_rows"],
+           "NCM whole-record smoothing protocol differs")
+    for part in ("validation", "test"):
+        key = f"{part}_cells"
+        verify(smooth[key] == protocol[key], f"NCM whole-record smoothing {part} cells differ")
+    weights = smooth["weights"]
+    verify(set(weights) == set(smooth["models"]) and equal(sum(weights.values()), 1)
+           and all(0 <= weight <= 1 for weight in weights.values()), "Invalid smoothing blend weights")
+
+    payload = (root / "ncm_compact_selection.json").read_bytes()
+    compact = json.loads(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    verify(compact["max_models"] == MODEL_LIMIT and compact["test_rows"] == protocol["test_rows"],
+           "NCM compact budget or test count differs")
+    for part in ("train", "validation", "test"):
+        key = f"{part}_cells"
+        verify(compact[key] == protocol[key], f"NCM compact {part} cells differ")
+    results = read_rows(root / "ncm_compact_comparison.csv")
+    verify(len(results) == len(compact["recipes"]) and {row["recipe"] for row in results} == set(compact["recipes"]),
+           "NCM compact recipes differ")
+    checkpoints = set()
+    for row in results:
+        verify(row["locked_sha256"] == digest, f"{row['recipe']}: NCM selection lock changed")
+        recipe = compact["recipes"][row["recipe"]]
+        weights = recipe["weights"]
+        verify(1 <= len(weights) == recipe["models"] == int(row["models"]) <= MODEL_LIMIT,
+               f"{row['recipe']}: NCM compact budget exceeded")
+        verify(all(0 < w <= 1 for w in weights.values()) and equal(sum(weights.values()), 1),
+               f"{row['recipe']}: invalid compact weights")
+        verify(all(math.isfinite(float(row[m])) and float(row[m]) > 0 for m in SCOPES),
+               f"{row['recipe']}: invalid compact metrics")
+        checkpoints.update(name for name in weights if " seed " in name)
+    hashes = compact["checkpoint_sha256"]
+    verify(set(hashes) == checkpoints and all(re.fullmatch(r"[0-9a-f]{64}", value) for value in hashes.values()),
+           "NCM compact checkpoint hashes differ")
+    profile = compact["recipes"]["profile_blend"]["weights"]
+    verify(profile["ProfileCurveNeighbor3 + past11"] >= compact["profile_min_weight"] - EPSILON,
+           "NCM compact blend lost the full-profile branch")
+
+    validate_regime_comparison(root, protocol, compact, digest, baseline, {row["recipe"]: row for row in results})
+
+
+def validate_regime_comparison(root, protocol, compact, compact_digest, baseline, compact_results):
+    payload = (root / "ncm_regime_selection.json").read_bytes()
+    lock = json.loads(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    verify(lock["source_compact_sha256"] == compact_digest and lock["test_rows"] == protocol["test_rows"],
+           "NCM regime comparison differs from the compact benchmark")
+    for part in ("train", "validation", "test"):
+        key = f"{part}_cells"
+        verify(lock[key] == protocol[key], f"NCM regime comparison {part} cells differ")
+    specialist = lock["specialist_3c"]
+    members = set(specialist["smooth_weights"]) | set(specialist["other_weights"])
+    for spec, source in (("smooth_weights", "smooth_record"), ("other_weights", "profile_blend")):
+        verify(specialist[spec] == compact["recipes"][source]["weights"],
+               f"NCM 3C specialist source weights differ for {spec}")
+    verify(lock["checkpoint_sha256"] == {name: compact["checkpoint_sha256"][name] for name in members
+                                         if " seed " in name}, "NCM 3C specialist checkpoint hashes differ")
+    if specialist["selected"] != "none":
+        members.add("3C residual Ridge")
+    verify(members == set(specialist["portfolio"]) and len(members) <= lock["max_models"] == MODEL_LIMIT,
+           "NCM 3C specialist exceeds the shared model budget")
+    verify(specialist["train_cells"] == sorted(cell for cell in lock["train_cells"] if cell.startswith("3C_")),
+           "NCM 3C specialist trained on unexpected batteries")
+    reference = specialist["validation"]["none"]
+    chosen = min(specialist["validation"], key=lambda name: sum(
+        specialist["validation"][name][m] / reference[m] for m in SCOPES))
+    verify(specialist["selected"] == chosen, "NCM 3C specialist does not match the validation choice")
+
+    results = read_rows(root / "ncm_regime_comparison.csv")
+    indexed = {(row["model"], row["regime"]): row for row in results}
+    sizes = {"2C": (2, 809), "3C": (2, 572), "R2.5": (2, 1155), "NCM": (6, 2536)}
+    models = ("ReCharge 3C specialist", "ReCharge regime", "ReCharge compact", "PI-EKAN", "EKAN")
+    verify(len(results) == len(indexed) and set(indexed) == {(m, r) for m in models for r in sizes},
+           "Invalid NCM regime result grid")
+    cell_scores = read_rows(root / "ncm_regime_per_cell.csv")
+    by_cell = {(row["model"], row["cell"]): row for row in cell_scores}
+    test_cells = protocol["test_cells"]
+    verify(len(cell_scores) == len(by_cell) and set(by_cell) == {(m, c) for m in models for c in test_cells},
+           "Invalid NCM per-cell result grid")
+    for cell in test_cells:
+        counts = {int(by_cell[model, cell]["test_rows"]) for model in models}
+        verify(len(counts) == 1 and min(counts) > 0, f"{cell}: different test rows across models")
+    for row in cell_scores:
+        verify(row["locked_sha256"] == digest, f"{row['cell']}: wrong NCM per-cell selection lock")
+        verify(all(math.isfinite(float(row[m])) and float(row[m]) >= 0 for m in ("mae", *SCOPES)),
+               f"{row['cell']}: invalid per-cell errors")
+
+    for model in models:
+        for regime, (count, total) in sizes.items():
+            row = indexed[model, regime]
+            cells = [by_cell[model, c] for c in test_cells if regime == "NCM" or c.startswith(regime + "_")]
+            verify(row["locked_sha256"] == digest and (
+                int(row["test_cells"]), int(row["test_rows"])) == (count, total),
+                f"{model}: NCM regime lock or row count differs")
+            verify(len(cells) == count and sum(int(c["test_rows"]) for c in cells) == total,
+                   f"{model}: NCM {regime} per-cell row count differs")
+            mean_square = sum(int(c["test_rows"]) * float(c["rmse"]) ** 2 for c in cells) / total
+            verify(equal(math.sqrt(mean_square), row["rmse"]), f"{model}: NCM {regime} RMSE differs by cell")
+            for metric in ("mae", "mape"):
+                pooled = sum(int(c["test_rows"]) * float(c[metric]) for c in cells) / total
+                verify(equal(pooled, row[metric]), f"{model}: NCM {regime} {metric} differs by cell")
+    for regime in sizes:
+        specialist_row = indexed["ReCharge 3C specialist", regime]
+        verify(all(float(specialist_row[m]) < float(indexed["PI-EKAN", regime][m]) for m in SCOPES),
+               f"NCM {regime} comparison no longer improves both PI-EKAN errors")
+    for model, ref in (("PI-EKAN", baseline["PI-EKAN (author archive)"]),
+                       ("EKAN", baseline["EKAN (author archive)"]),
+                       ("ReCharge compact", compact_results["profile_blend"])):
+        verify(all(math.isclose(float(indexed[model, "NCM"][m]), float(ref[m]), abs_tol=1e-6, rel_tol=0)
+                   for m in SCOPES), f"{model}: regime report did not reproduce its baseline")
+
+
+def check_liu_compact():
+    root = ROOT / "full_history" / "compact_five"
+    folds = json.loads((ROOT / "full_history" / "folds.json").read_text(encoding="utf-8"))
+    teachers = json.loads((ROOT / "full_history" / "displayed_recipe_components.json").read_text(encoding="utf-8"))
+    for row in read_rows(root / "comparison.csv"):
+        label = row["label"]
+        payload = (root / f"{label}.json").read_bytes()
+        lock = json.loads(payload)
+        weights = json.loads(row["weights_pct"])
+        verify(hashlib.sha256(payload).hexdigest() == row["locked_sha256"], f"{label}: compact lock changed")
+        verify(lock["folds"] == folds[label]["validation_folds"] and lock["input_history"] == "full_record",
+               f"{label}: compact split or history differs")
+        count = len(weights) + int(lock["calibration"] is not None)
+        verify(1 <= count == int(row["model_count"]) <= lock["max_models"] == MODEL_LIMIT
+               and sum(weights.values()) == 100 and all(w > 0 for w in weights.values()),
+               f"{label}: invalid compact weights or model count")
+        verify(lock["subsets"][0]["weights_pct"] == weights, f"{label}: compact weights differ")
+        if lock["selection_target"] == "archived_teacher_oof":
+            verify(lock["teacher_recipe"] == teachers[label]["recipe"]
+                   and lock["teacher_weights_pct"] == teachers[label]["weights_pct"],
+                   f"{label}: teacher recipe differs")
+
+
+def check_final_replay(final):
+    replay = ROOT / "final_replay"
+    liu = read_rows(replay / "liu.csv")
+    observed = read_best_observed()
+    refit = {"XJTU_B3", "TJU_B2", "TJU_B3", "MIT", "HUST"}
+    for run, published, reference in zip(liu, observed, final, strict=True):
+        label = run["label"]
+        verify(label == published["label"] == reference["label"], "Liu final replay order differs")
+        verify(int(run["test_batteries"]) == published["test_cells"]
+               and int(run["matched_cycles"]) == published["matched_rows"]
+               and int(run["scored_cycles"]) == published["matched_rows"] - published["test_cells"] + 1,
+               f"{label}: Liu final replay test coverage differs")
+        verify(run["recipe"] == published["recipe"] and int(run["model_count"]) == published["model_count"],
+               f"{label}: Liu final replay model differs")
+        expected_mode = "fixed_recipe_refit" if label in refit else "frozen_predictions"
+        verify(run["replay_mode"] == expected_mode and re.fullmatch(r"[0-9a-f]{64}", run["selection_sha256"]),
+               f"{label}: missing replay provenance")
+        for metric in SCOPES:
+            measured = float(run[f"recharge_{metric}"])
+            paper = float(run[f"paper_{metric}"])
+            workbook = float(run[f"workbook_{metric}"])
+            checkpoint = float(run[f"checkpoint_{metric}"])
+            verify(math.isclose(measured, published[metric], abs_tol=1e-6, rel_tol=0)
+                   and equal(paper, published[f"paper_{metric}"])
+                   and equal(workbook, reference[f"exact_paper_{metric}"])
+                   and math.isfinite(checkpoint) and checkpoint > 0
+                   and equal(100 * (1 - measured / paper), run[f"improvement_{metric}_pct"]),
+                   f"{label}: invalid {metric} in final replay")
+
+    lock = (replay / "yohannes_selection.json").read_bytes()
+    selection = json.loads(lock)
+    prior = json.loads((ROOT / "pi_ekan/ncm_regime_selection.json").read_bytes())
+    for field in ("train_cells", "validation_cells", "test_cells", "test_rows", "checkpoint_sha256",
+                  "specialist_3c"):
+        verify(selection[field] == prior[field], f"NCM replay differs on {field}")
+    digest = hashlib.sha256(lock).hexdigest()
+    observed_ncm = read_rows(replay / "yohannes.csv")
+    expected_ncm = read_rows(ROOT / "pi_ekan/ncm_regime_comparison.csv")
+    for run, published in zip(observed_ncm, expected_ncm, strict=True):
+        verify(all(run[field] == published[field] for field in ("model", "regime", "test_cells", "test_rows"))
+               and run["locked_sha256"] == digest
+               and all(math.isclose(float(run[m]), float(published[m]), abs_tol=1e-6, rel_tol=0)
+                       for m in SCOPES), "NCM final replay differs")
+    fresh = read_rows(replay / "yohannes_refit.csv")
+    verify({r["seed"] for r in fresh} == {"43", "44", "52"} and len(fresh) == 3,
+           "NCM replay must retrain all three selected Transformer seeds")
+    for run in fresh:
+        verify(0 <= float(run["max_prediction_delta"]) <= 1e-6
+               and all(math.isclose(float(run[f"archive_{m}"]), float(run[f"refit_{m}"]),
+                                    abs_tol=1e-6, rel_tol=0) for m in SCOPES),
+               f"NCM Transformer seed {run['seed']} differs")
+
+
+def check_presentations(final):
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    for name, expected in (("benchmark-table", table71_lines()), ("pi-ekan-table", pi_ekan_lines()),
+                           ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
+        block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]
+        verify(block.strip().splitlines() == expected, f"README {name} table differs")
+    verify(not re.search(r"прежн|предыдущ(?:ая|ей|ую|ие) (?:сводк|оценк)", readme, re.IGNORECASE),
+           "README references a superseded ReCharge result")
+
+    best = read_best_observed()
+    for row, base in zip(best, final, strict=True):
+        label = row["label"]
+        verify(label == base["label"], "Unexpected best-observed cohort order")
+        verify(1 <= row["model_count"] <= MODEL_LIMIT, f"{label}: README compact budget exceeded")
+        for metric in SCOPES:
+            value = row[metric]
+            limit = min(float(base[f"paper_{metric}"]), float(base[f"exact_paper_{metric}"]))
+            verify(math.isfinite(value) and 0 < value < limit,
+                   f"{label}: README {metric} no longer improves both published and workbook thresholds")
+
+    notebook = json.loads((REPO / "Notebooks" / "PIKAN_table_7_1.ipynb").read_text(encoding="utf-8"))
+    snapshots = []
+    for cell in notebook["cells"]:
+        if cell["cell_type"] != "code":
+            continue
+        for stmt in ast.parse("".join(cell["source"])).body:
+            if isinstance(stmt, ast.Assign) and any(isinstance(var, ast.Name) and var.id == "best_snapshot"
+                                                    for var in stmt.targets):
+                snapshots.append(list(csv.DictReader(ast.literal_eval(stmt.value).strip().splitlines())))
+    verify(snapshots == [[{key: str(value) for key, value in row.items()} for row in best]],
+           "Notebook snapshot differs from the public comparison")
+
+    references = 0
+    for markdown in REPO.rglob("*.md"):
+        if any(part.startswith(".") or part in ("artifacts", "build", "dist")
+               for part in markdown.relative_to(REPO).parts):
+            continue
+        for target in re.findall(r"\]\(([^)\s]+)\)", markdown.read_text(encoding="utf-8")):
+            if target.startswith(("https://", "http://", "mailto:", "#")):
+                continue
+            path = target.split("#", 1)[0]
+            verify((markdown.parent / path).exists(), f"{markdown.relative_to(REPO)}: missing {path}")
+            references += 1
+    for word in (ROOT / "neural_benchmark").glob("*.docx"):
+        with ZipFile(word) as document:
+            verify(document.testzip() is None and "word/document.xml" in document.namelist(), f"Broken DOCX: {word.name}")
+    return references
+
+
+def main():
+    final = read_final()
+    dev, test = check_comparison(final)
+    check_liu_compact()
+    check_ncm()
+    check_final_replay(final)
+    links = check_presentations(final)
+    print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
+    print("Final replays, Liu and NCM scores, README tables and the notebook snapshot match their sources.")
+
+
+if __name__ == "__main__":
+    main()
