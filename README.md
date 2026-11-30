@@ -29,13 +29,44 @@ ReCharge оценивает **остаточную ёмкость батареи
 | **Полный пайплайн с блендингом** | 11 групп, 82 батареи, одинаковые циклы для online и двух вариантов offline | `offline_scaling` дал меньшие ошибки в 5 из 11 групп. Полный `offline` — в 6 из 11. [Модели, веса и метрики](benchmarks/COMPARISONS.md#пайплайн-с-блендингом) |
 | **Ансамбль online и чекпойнт Liu** | 66 751 общий цикл, единый расчёт ошибок | Ансамбль online улучшил обе ошибки в 5 из 11 групп. [Сравнение по всем группам](benchmarks/COMPARISONS.md#те-же-ансамбли-и-liu-pikan-на-общих-циклах) |
 | **Online / offline, один HistGB** | 11 групп, 82 батареи, 68 158 циклов | Offline снижает обе ошибки в 5 из 11 групп. [Таблица и абляция признаков](benchmarks/COMPARISONS.md#online-и-offline-при-фиксированной-модели) |
-| **Peng · TabPFN v3** | Шесть батчей XJTU, одинаковые строки и входы | На B3 HistGB ReCharge снизил RMSE на **39,2%**, MAPE — на **32,1%**. [Все батчи](benchmarks/ARCHITECTURE_SEARCH.md#сравнение-в-протоколе-peng) |
+| **Peng · TabPFN v3** | Шесть батчей XJTU, одинаковые строки и входы | На B3 HistGB ReCharge снизил RMSE на **39,2%**, MAPE — на **32,1%** относительно повторного прогона TabPFN на тех же признаках. [Таблицы online и offline](#сравнение-с-peng) |
 | **Liu · PIKAN и Peng · TabPFN** | 5 355 общих циклов XJTU, одна формула ошибок | PIKAN offline точнее TabPFN online на четырёх батчах по обеим метрикам. В отдельном офлайн-разрезе все модели используют полную запись. [Числа и различия входов](benchmarks/COMPARISONS.md#liu-pikan-и-peng-tabpfn-на-общих-циклах-xjtu) |
 | **Liu · таблица 7.1** | 11 групп XJTU, TJU, MIT и HUST, 82 батареи | В ретроспективном сравнении обе ошибки ReCharge ниже опубликованных минимумов по всем 11 группам. |
 | **Yohannes · IAW-PI-EKAN** | XJTU/NCM, 6 батарей и 2 536 циклов | В ретроспективном сравнении итоговая модель с 3C-адаптацией снизила RMSE на **27,1%**, MAPE — на **26,6%** относительно пересчитанного архива. |
 | **PGKAN · один повтор** | MIT и HUST, 43 батареи, seed 42 | Офлайн-конфигурации ReCharge дали меньшие ошибки в обеих группах. [Условия и числа](benchmarks/COMPARISONS.md#yohannes-wang-и-pgkan) |
 
 В таблицах пары чисел читаются как **RMSE в п.п. SoH / MAPE в %**. Меньше — лучше. Каждый результат сравнивается внутри своего протокола. У Liu и Yohannes различаются разбиения, наборы признаков и формулы расчёта ошибок. [Метрики полного переобучения](processed_results/full_refit/README.md)
+
+### Сравнение с Peng
+
+В **online (Pipeline B, таблица 10)** авторы нормируют признаки по обучающим батареям и сохраняют тестовые строки по доступности сигналов текущего цикла. Повтор TabPFN v3 и HistGB ReCharge использует одни и те же 5 587 тестовых циклов, 17 базовых признаков `Raw` и одинаковые обучающие строки для каждого из пяти seed. Сначала ошибки усредняются по батареям, затем берётся медиана по seed. В таблице 10 приведена RMSE. MAPE для повтора TabPFN и нашей модели рассчитана по их прогнозам. [Статья, §3.7 и таблица 10](https://www.mdpi.com/1996-1073/19/20/4805) · [Метрики прогона](processed_results/architecture_search/peng_matched_xjtu.csv)
+
+| XJTU | Тестовых циклов | Peng TabPFN Raw, RMSE | Минимум таблицы 10, RMSE | Повтор TabPFN Raw, RMSE / MAPE | ReCharge HistGB Raw, RMSE / MAPE |
+|---|---:|---:|---:|---:|---:|
+| B1 · 2C | 750 | 0,930 | 0,830 (GBDT History) | 0,927 / 0,654 | 0,898 / 0,682 |
+| B2 · 3C | 699 | 0,780 | 0,780 (TabPFN Raw) | 0,761 / 0,650 | 0,853 / 0,780 |
+| B3 · R2.5 | 1 123 | 1,251 | 0,841 (GBDT Raw) | 1,251 / 0,962 | **0,761 / 0,654** |
+| B4 · R3 | 1 208 | 1,552 | 1,177 (GBDT SRL) | 1,559 / 1,126 | 1,309 / 1,148 |
+| B5 · RW | 344 | 0,607 | 0,607 (TabPFN Raw) | 0,605 / 0,531 | 0,681 / 0,572 |
+| B6 · satellite | 1 463 | 1,021 | 0,926 (TabPFN History) | 1,032 / 0,769 | 1,207 / 0,837 |
+
+На B3 HistGB ReCharge снизил RMSE на **39,2%** и MAPE на **32,1%** относительно повторного TabPFN Raw. На том же батче RMSE ниже минимума всей таблицы 10 (0,761 против 0,841 п.п. у GBDT Raw). На B1 и B4 улучшилась только RMSE относительно повтора TabPFN. На B2, B5 и B6 обе ошибки ниже у TabPFN. SRL добавляет отклонения от первого сохранённого цикла батареи. При добавлении компактного SRL в строгом online медианное изменение RMSE по 11 группам составило +4,3% у GBDT и +10,4% у TabPFN. [Статья, §3.7](https://www.mdpi.com/1996-1073/19/20/4805) · [Числа по пяти seed](processed_results/architecture_search/peng_matched_per_seed.csv)
+
+<details>
+<summary>Offline · опубликованные метрики Peng и сравнение ReCharge</summary>
+
+В **offline (Pipeline A, таблица 5)** Peng применяет min–max по полной записи и отбирает строки с учётом измеренной ёмкости. В парном офлайн-прогоне ReCharge обе модели используют полную запись для нормировки и возраста, а состав тестовых циклов сохранён из строгого online. Сопоставимые показатели здесь — две пары RMSE/MAPE из одного прогона. [Статья, §2.3 и таблица 5](https://www.mdpi.com/1996-1073/19/20/4805) · [Метрики парного офлайн-прогона](processed_results/architecture_search/peng_matched_offline_xjtu.csv)
+
+| XJTU | Peng, TabPFN Raw, RMSE | Peng, TabPFN History, RMSE | Парный прогон, TabPFN Raw | Парный прогон, ReCharge HistGB Raw |
+|---|---:|---:|---:|---:|
+| B1 · 2C | 0,452 | 0,425 | 0,443 / 0,387 | 0,472 / 0,406 |
+| B2 · 3C | 1,317 | 1,034 | 1,213 / 1,197 | 1,188 / 1,146 |
+| B3 · R2.5 | 0,930 | 0,832 | 0,979 / 0,828 | 0,996 / 0,850 |
+| B4 · R3 | 0,935 | 0,703 | 0,933 / 0,678 | 0,651 / 0,520 |
+| B5 · RW | 1,442 | 1,196 | 1,384 / 1,068 | 1,307 / 1,018 |
+| B6 · satellite | 0,900 | 0,569 | 0,827 / 0,701 | 0,892 / 0,787 |
+
+</details>
 
 ### PIKAN · таблица 7.1 Liu и соавторов · offline
 
@@ -176,6 +207,6 @@ python -m benchmarks.check_release
 
 - **Lei Liu et al.**, *Physics-informed and interpretable state of health estimation framework for lithium-ion batteries*, Journal of Energy Storage, 2026. [Статья](https://doi.org/10.1016/j.est.2026.120860) · [Зафиксированный код](https://github.com/USTC-AI4EEE/PIKAN/tree/c8087c41e2a31831f9f6518fb03858c38e711bee)
 - **Zekariyas Yohannes et al.**, *Cross-chemistry battery state-of-health estimation from adaptive partial charging using interpretable physics-informed Efficient Kolmogorov–Arnold networks*, Energy and AI, 2026. [Статья](https://doi.org/10.1016/j.egyai.2026.100928) · [Зафиксированный код и прогнозы](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/tree/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa)
-- **Peng et al.**, *Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation*, Energies, 2026. [Статья](https://doi.org/10.3390/en19204805) · [Код и архив](https://github.com/13927/srl-battery-soh/tree/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b)
+- **Peng, Wang и Zhang**, *Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation: Randomized Pairing Controls and Benchmarking*, Energies, 2026. [Статья](https://doi.org/10.3390/en19204805) · [Код и архив](https://github.com/13927/srl-battery-soh/tree/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b)
 - **Wang et al.**, *Physics-informed neural network for lithium-ion battery degradation stable modeling and prognosis*, Nature Communications, 2024. [Статья](https://doi.org/10.1038/s41467-024-48779-z) · [Код PINN4SOH](https://github.com/wang-fujin/PINN4SOH/tree/cc3cc5053caf38f04e0665f7f88cb109144d035e)
 - **PGKAN**, *Interpretable physics-guided neural networks for state of health estimation of lithium-ion battery*, Journal of Energy Storage, 2026. [Статья](https://www.sciencedirect.com/science/article/pii/S2352152X26044324) · [Код](https://github.com/USTC-AI4EEE/PGKAN)
