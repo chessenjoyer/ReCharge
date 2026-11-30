@@ -4,9 +4,9 @@
 
 | Материал | Что внутри |
 |---|---|
-| [Liu по 11 группам](final_replay/liu.csv) | Ошибки ReCharge, ориентиры статьи и результаты инференса отдельных авторских чекпойнтов. |
-| [Yohannes по режимам](final_replay/yohannes.csv) | Сравнение по 2C, 3C, R2.5 и всему тесту XJTU/NCM. |
-| [Повторное обучение Transformer](final_replay/yohannes_refit.csv) | Метрики трёх использованных seed и расхождение с архивными прогнозами. |
+| [Liu по 11 группам](full_refit/liu.csv) | RMSE и MAPE после полного переобучения и сравнение с минимумами статьи. |
+| [Yohannes по режимам](full_refit/yohannes.csv) | Сравнение по 2C, 3C, R2.5 и всему тесту XJTU/NCM. |
+| [Переобучение Transformer](full_refit/yohannes_training.csv) | Seed, лучшая эпоха и метрики трёх моделей. |
 
 [Команды итогового прогона](../benchmarks/README.md)
 

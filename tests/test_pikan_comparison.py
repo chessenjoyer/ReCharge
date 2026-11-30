@@ -31,7 +31,7 @@ def test_catboost_weights_match_pair_endpoint_objective():
 
 
 def test_soh_scoring_rejects_broadcasted_predictions():
-    from xjtu_pikan_matched_upgrade import score
+    from soh.xjtu.xjtu_pikan_matched_upgrade import score
 
     with pytest.raises(ValueError, match="aligned vectors"):
         score(np.array([0.9, 0.8]), np.array([[0.9], [0.8]]))
@@ -39,8 +39,8 @@ def test_soh_scoring_rejects_broadcasted_predictions():
 
 def test_full_profile_includes_last_reading_without_label_features():
     from torch.utils.data import DataLoader, TensorDataset
-    from xjtu_ncm_full_history import full_history_tensors
-    from xjtu_physics_matched import windows
+    from soh.yohannes.xjtu_ncm_full_history import full_history_tensors
+    from soh.yohannes.xjtu_physics_matched import windows
 
     def encode(last_voltage, label):
         rows = np.zeros((3, 8), dtype=np.float32)
@@ -63,7 +63,7 @@ def test_full_profile_includes_last_reading_without_label_features():
 
 
 def test_compact_ncm_search_keeps_profile_inside_budget():
-    from xjtu_ncm_compact import sparse_weights
+    from soh.yohannes.xjtu_ncm_compact import sparse_weights
 
     target = np.array([.81, .82, .83, .84, .85, .86])
     bank = {f"seed {i}": target + np.roll(np.array([-.04, .05, .01, -.02, .03, .01]), i)
@@ -76,8 +76,8 @@ def test_compact_ncm_search_keeps_profile_inside_budget():
 
 
 def test_ncm_compact_accepts_fewer_candidates_than_limit_and_a_perfect_forecast():
-    from xjtu_ncm_compact import sparse_weights
-    from xjtu_ncm_model_refresh import blend_weights
+    from soh.yohannes.xjtu_ncm_compact import sparse_weights
+    from soh.yohannes.xjtu_ncm_model_refresh import blend_weights
 
     target = np.array([.81, .82, .83])
     bad = target + .01
@@ -89,8 +89,8 @@ def test_ncm_compact_accepts_fewer_candidates_than_limit_and_a_perfect_forecast(
 def test_ncm_replay_loads_only_requested_checkpoints(tmp_path):
     import json
 
-    from xjtu_ncm_compact import checkpoint_predictors
-    from xjtu_physics_matched import CausalTransformer, FEATURES
+    from soh.yohannes.xjtu_ncm_compact import checkpoint_predictors
+    from soh.yohannes.xjtu_physics_matched import CausalTransformer, FEATURES
 
     (tmp_path / "checkpoints").mkdir()
     protocol = dict(train_cells=["a"], validation_cells=["b"], test_cells=["c"], features=FEATURES,
@@ -111,7 +111,7 @@ def test_calibrated_ensemble_records_the_original_lock_and_final_forecast(tmp_pa
     import hashlib
     import json
 
-    import pikan_all_blend_subsets as scoring
+    from soh.liu import pikan_all_blend_subsets as scoring
 
     root = tmp_path / "Data"
     root.mkdir()
@@ -143,7 +143,7 @@ def test_calibrated_ensemble_records_the_original_lock_and_final_forecast(tmp_pa
 
 
 def test_scoring_matches_capacity_by_battery_and_cycle(tmp_path, monkeypatch):
-    import pikan_all_blend_subsets as scoring
+    from soh.liu import pikan_all_blend_subsets as scoring
 
     root = tmp_path / "Data"
     root.mkdir()

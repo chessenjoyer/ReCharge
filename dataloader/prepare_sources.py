@@ -2,11 +2,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from recharge_baseline.pikan_sources import COMMIT, save_sources
-
-
-UPSTREAM_URL = "https://github.com/USTC-AI4EEE/PIKAN.git"
-SOURCE_PATHS = ("Data", "Model", "dataloader", "utils", "pretrained_models", "processed_results", "results_analysis_code")
+from recharge_baseline.pikan_sources import save_sources
+from soh.constants import (
+    LIU_COMMIT as COMMIT,
+    PREPARE_SOURCES_SOURCE_PATHS as SOURCE_PATHS,
+    PREPARE_SOURCES_UPSTREAM_URL as UPSTREAM_URL,
+)
 
 
 def main():

@@ -4,11 +4,30 @@
 
 | Задача | Команда | Что читает и выдаёт |
 |---|---|---|
+| Переобучить итоговые модели | `python benchmarks/refit.py --output artifacts/full_refit --verify-refit` | Обучает модели ReCharge по обоим протоколам и сохраняет прогнозы, RMSE и MAPE. |
 | Посмотреть таблицу сравнения | `python -m benchmarks.summary --table final` | Читает опубликованные CSV и выводит сравнение Liu и Yohannes в терминал. |
 | Проверить результаты в репозитории | `python -m benchmarks.check_release` | Сверяет таблицы, разбиения, составы ансамблей и данные ноутбука. |
 | Повторить итоговую оценку | `python -m benchmarks.replay --output artifacts/final_replay` | Проверяет зафиксированные авторские источники, повторно считает ошибки и пишет прогнозы и таблицы в новый каталог. |
 
-Первые две команды используют стандартную библиотеку Python и данные из Git. Для итоговой оценки нужны зависимости и локальные артефакты. [Таблица Liu](../processed_results/final_replay/liu.csv) · [Таблица Yohannes](../processed_results/final_replay/yohannes.csv)
+Команды `summary` и `check_release` используют стандартную библиотеку Python и данные из Git. [Метрики Liu](../processed_results/full_refit/liu.csv) · [Метрики Yohannes](../processed_results/full_refit/yohannes.csv)
+
+## Полное переобучение
+
+```bash
+python -m pip install -e .
+python dataloader/prepare_sources.py
+git clone https://github.com/zackjohan/IAW-PI-EKAN-for-SOH.git artifacts/article_sources/yohannes_pi_ekan
+git -C artifacts/article_sources/yohannes_pi_ekan checkout --detach 40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa
+python benchmarks/refit.py --output artifacts/full_refit --verify-refit
+```
+
+Скрипт переобучает конфигурации ReCharge для всех 11 групп Liu, в том числе PIKAN, физические модели и стеки с обучаемой поправкой. Для Yohannes он заново обучает три Transformer, табличные модели и Ridge для 3C. Код использует зафиксированные рецепты Liu, включая веса ансамблей. Подбор для NCM выполняется по валидационным батареям. Для сравнения с авторами скрипт использует веса Liu и архив прогнозов Yohannes.
+
+Результаты пишутся в новый каталог. `liu.csv` содержит метрики ансамблей и сравнение с Liu. `liu_members.csv` содержит метрики их базовых моделей. В `yohannes_recharge/` лежит оценка моделей, ансамблей и каждой батареи, а в `yohannes_members.csv` — параметры прогонов трёх Transformer.
+
+CUDA используется по умолчанию. `--verify-refit` сравнивает RMSE и MAPE с контрольным GPU-прогоном с допуском `1e-6`. Для запуска на CPU используйте `--device cpu`. Для одного протокола передайте `--benchmark liu` или `--benchmark yohannes`, для отдельных групп Liu — `--liu-groups XJTU_B1 TJU_B2`. `--workspace` задаёт папку, в которой находится `artifacts/`.
+
+[Скрипт запуска](refit.py) · [Код переобучения](../soh/release/refit.py) · [Рецепты Liu](../processed_results/final_replay/refit_protocol.json) · [Метрики полного прогона](../processed_results/full_refit/README.md)
 
 ## Как повторить итоговый прогон
 
@@ -30,10 +49,10 @@ python -m benchmarks.replay --output artifacts/final_replay --refit-liu --refit-
 
 | Файл | Роль |
 |---|---|
-| [replay.py](replay.py) | Запускает протоколы Liu и Yohannes, сверяет тестовые строки и записывает результаты. |
-| [summary.py](summary.py) | Собирает сравнение из опубликованных CSV. Из него же формируются таблицы README и ноутбука. |
-| [check_release.py](check_release.py) | Проверяет согласованность артефактов релиза. |
-| [pikan_full_history_profiles.py](../experiments/soh/pikan_full_history_profiles.py) | Профильные признаки, Ridge со сплайнами, KNN и другие модели итоговых конфигураций Liu. |
-| [xjtu_ncm_regimes.py](../experiments/soh/xjtu_ncm_regimes.py) | Состав ансамбля Yohannes по режимам и поправка Ridge для 3C. |
+| [replay.py](../soh/release/replay.py) | Запускает протоколы Liu и Yohannes, сверяет тестовые строки и записывает результаты. |
+| [summary.py](../soh/release/summary.py) | Собирает сравнение из опубликованных CSV. Из него же формируются таблицы README и ноутбука. |
+| [check_release.py](../soh/release/check_release.py) | Проверяет согласованность артефактов релиза. |
+| [pikan_full_history_profiles.py](../soh/liu/pikan_full_history_profiles.py) | Профильные признаки, Ridge со сплайнами, KNN и другие модели итоговых конфигураций Liu. |
+| [xjtu_ncm_regimes.py](../soh/yohannes/xjtu_ncm_regimes.py) | Состав ансамбля Yohannes по режимам и поправка Ridge для 3C. |
 
 Старые команды `experiments/soh/replay_final.py`, `results_analysis_code/summarize.py` и `results_analysis_code/check_release.py` перенаправляют вызовы сюда.

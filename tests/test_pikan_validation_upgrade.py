@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from pikan_validation_upgrade import shrink_weights, soft_age_scale, stable_gain, within_cell_split
+from soh.liu.pikan_validation_upgrade import shrink_weights, soft_age_scale, stable_gain, within_cell_split
 
 
 def test_soft_age_stays_ordered_beyond_training_and_is_prefix_invariant():

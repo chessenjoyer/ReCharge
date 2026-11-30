@@ -3,12 +3,10 @@ import hashlib
 import json
 from pathlib import Path
 from urllib.request import urlopen
-
-COMMIT = 'c8087c41e2a31831f9f6518fb03858c38e711bee'
-ROOT = Path('artifacts/article_sources/pikan')
-SOURCE_FILES = (
-    'Model/efficient_kan.py', 'Model/PIKAN_opt.py', 'utils/util.py',
-    'main_our_models_optimize_XJTU.py', 'README.md',
+from soh.constants import (
+    LIU_COMMIT as COMMIT,
+    SOURCES_ROOT as ROOT,
+    SOURCES_SOURCE_FILES as SOURCE_FILES,
 )
 
 
