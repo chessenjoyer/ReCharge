@@ -4,6 +4,7 @@
 
 | Материал | Что внутри |
 |---|---|
+| [Ансамбль ReCharge по Peng](architecture_search/peng_pipeline_online.csv) | 11 групп строгого online, лучшая одиночная модель, ансамбль и минимум таблицы 10. [Веса](architecture_search/peng_pipeline_online_weights.csv) |
 | [Liu по 11 группам](full_refit/liu.csv) | RMSE и MAPE после полного переобучения и сравнение с минимумами статьи. |
 | [Yohannes по режимам](full_refit/yohannes.csv) | Сравнение по 2C, 3C, R2.5 и всему тесту XJTU/NCM. |
 | [Переобучение Transformer](full_refit/yohannes_training.csv) | Seed, лучшая эпоха и метрики трёх моделей. |

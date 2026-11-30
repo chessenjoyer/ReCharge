@@ -44,11 +44,11 @@ def author_api(source=AUTHOR):
     try:
         from battery_lab import data_adapters
         from battery_lab.protocols import CONTEXT_CAP, subsample_context
-        from experiments.bexp50_linear_baseline import MODELS, assemble, evaluate
+        from experiments.bexp50_linear_baseline import MODELS, assemble, build_xy, evaluate
     finally:
         sys.path.remove(str(source))
     return SimpleNamespace(data=data_adapters, context_cap=CONTEXT_CAP, subsample=subsample_context,
-                           models=MODELS, assemble=assemble, evaluate=evaluate)
+                           models=MODELS, assemble=assemble, build_xy=build_xy, evaluate=evaluate)
 
 
 def configs():

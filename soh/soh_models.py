@@ -104,7 +104,7 @@ def fit_tabpfn(x, y, seed, checkpoint):
     return FrozenTabPFN(x, y, seed, estimator)
 
 
-def fit_model(architecture, x, y, cells, *, epochs, seed, device, kan, tabpfn_checkpoint=None):
+def fit_model(architecture, x, y, cells, *, epochs, seed, device, kan, tabpfn_checkpoint=None, cycles=None):
     valid = np.isfinite(y) & (y > 0)
     if not valid.any():
         raise ValueError("No valid SoH labels in the training fold")
@@ -116,6 +116,9 @@ def fit_model(architecture, x, y, cells, *, epochs, seed, device, kan, tabpfn_ch
         model = HistGradientBoostingRegressor(max_iter=160, max_leaf_nodes=15, min_samples_leaf=12,
                                               l2_regularization=0.5, early_stopping=False, random_state=seed)
         return model.fit(x[valid], y[valid], sample_weight=battery_weights(cells[valid]))
+
+    if cycles is not None:
+        return fit_context_network(architecture, x[valid], y[valid], cells[valid], cycles[valid], epochs, seed, device, kan)
 
     # Raw row indices are retained throughout preprocessing. Missing targets break adjacent pairs.
     left = np.flatnonzero((cells[:-1] == cells[1:]) & valid[:-1] & valid[1:])
@@ -152,11 +155,54 @@ def fit_model(architecture, x, y, cells, *, epochs, seed, device, kan, tabpfn_ch
     return model.eval()
 
 
+def fit_context_network(architecture, x, y, cells, cycles, epochs, seed, device, kan):
+    """Use every labelled context row and apply the direction loss to true adjacent cycles."""
+    order = np.lexsort((cycles, cells))
+    x, y, cells, cycles = x[order], y[order], cells[order], cycles[order]
+    starts = np.flatnonzero((cells[:-1] == cells[1:]) & (cycles[1:] == cycles[:-1] + 1))
+    torch.manual_seed(seed)
+    model = NeuralSoH(x.shape[1], architecture, kan).to(device)
+    rng = torch.Generator(device=device).manual_seed(seed)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=SOH_SEARCH_LR)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, epochs)
+    values = torch.as_tensor(x, dtype=torch.float32, device=device)
+    labels = torch.as_tensor(y[:, None], dtype=torch.float32, device=device)
+    weights = torch.as_tensor(battery_weights(cells)[:, None], device=device)
+    pair_indices = torch.as_tensor(starts, device=device)
+    pair_weights = torch.as_tensor(battery_weights(cells[starts])[:, None], device=device) if len(starts) else None
+    for _ in range(epochs):
+        batches = torch.randperm(len(x), generator=rng, device=device).split(SOH_SEARCH_BATCH_SIZE)
+        if architecture.direction and len(starts):
+            order = torch.randperm(len(starts), generator=rng, device=device)
+            pair_batches = torch.tensor_split(order, len(batches))
+        else:
+            pair_batches = (None,) * len(batches)
+        for ids, pair_ids in zip(batches, pair_batches, strict=True):
+            batch = values[ids].requires_grad_(bool(architecture.pde))
+            estimate = model(batch)
+            loss = (weights[ids] * (estimate - labels[ids]).square()).mean()
+            if architecture.pde:
+                residual = model.residual(batch, estimate)
+                loss = loss + architecture.pde * (weights[ids] * residual.square()).mean()
+            if pair_ids is not None and len(pair_ids):
+                left = pair_indices[pair_ids]
+                delta = model(values[left + 1]) - model(values[left])
+                direction = (pair_weights[pair_ids] * torch.relu(delta * (labels[left] - labels[left + 1]))).mean()
+                loss = loss + architecture.direction * direction
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+        schedule.step()
+    return model.eval()
+
+
 @torch.inference_mode()
 def predict_model(model, x):
     if not isinstance(model, nn.Module):
         return model.predict(x)
-    values = torch.as_tensor(x, device=next(model.parameters()).device)
+    parameter = next(model.parameters())
+    values = torch.as_tensor(x, dtype=parameter.dtype, device=parameter.device)
     return torch.cat([model(part).ravel() for part in values.split(4096)]).cpu().numpy()
 
 

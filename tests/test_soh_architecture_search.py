@@ -6,10 +6,12 @@ import pandas as pd
 import pytest
 import torch
 
+from benchmarks.peng_pipeline import build_features
 from soh import architecture_search as search
 from soh.blend_selection import select_blend
 from soh.constants import SOH_ARCHITECTURES
 from soh.cycle_data import SIGNALS, InputScaler, feature_matrix
+from soh.soh_models import fit_model, predict_model
 
 
 def sensor_rows():
@@ -92,3 +94,27 @@ def test_blend_improves_on_complementary_out_of_fold_errors():
     weights, objective = select_blend(predictions, y, np.repeat(["a", "b"], 4), "ridge")
     assert weights == {"ridge": 0.5, "candidate": 0.5}
     assert objective < 1e-10
+
+
+def test_peng_feature_layout_moves_only_the_age_column():
+    # Peng places age after the raw signals, before the derived history features.
+    source = SimpleNamespace(data=SimpleNamespace(FEATURE_COLS=["voltage"]), build_xy=lambda x, view, _: (
+        np.column_stack((x, np.arange(len(x)) / 200, x - x[0]))
+    ))
+    cell = SimpleNamespace(X=np.array([[1.0], [2.0], [3.0]]))
+    x = build_features([cell], np.array([1.0]), np.array([2.0]), ("srl",), source)["srl"]
+    np.testing.assert_allclose(x, [[-1, 0, 0], [0, 1, .005], [1, 2, .01]])
+
+
+def test_context_training_does_not_pair_cycles_across_gaps():
+    from dataclasses import replace
+
+    context = np.array([[0.0, 0.0], [0.1, 0.02], [0.2, 0.03]], dtype=float)
+    targets = np.array([0.97, 0.96, 0.95], dtype=float)
+    cells = np.array(["first", "first", "second"])
+    cycles = np.array([0, 4, 5])
+    pinn = next(config for config in SOH_ARCHITECTURES if config.family == "wang" and config.direction)
+    args = dict(epochs=1, seed=42, device=torch.device("cpu"), kan=None, cycles=cycles)
+    a = fit_model(pinn, context, targets, cells, **args)
+    b = fit_model(replace(pinn, direction=0), context, targets, cells, **args)
+    np.testing.assert_allclose(predict_model(a, context), predict_model(b, context), atol=0, rtol=0)
