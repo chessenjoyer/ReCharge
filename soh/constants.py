@@ -10,6 +10,52 @@ ARTIFACTS = PROJECT_ROOT / "artifacts"
 LIU_COMMIT = "c8087c41e2a31831f9f6518fb03858c38e711bee"
 DEFAULT_SEED = 42
 MAX_ENSEMBLE_MODELS = 5
+SOH_MODES = ("online", "offline")
+SOH_SEARCH_MODES = ("online", "offline_scaling", "offline")
+SOH_FEATURE_SETS = ("raw", "srl", "history")
+SOH_HISTORY_WINDOW = 5
+SOH_CYCLE_SCALE = 200.0
+SOH_SEARCH_FOLDS = 3
+SOH_SEARCH_SEEDS = (42, 43, 44)
+SOH_SEARCH_EPOCHS = 35
+SOH_SEARCH_BATCH_SIZE = 512
+SOH_SEARCH_MAX_PAIRS_PER_EPOCH = 6144
+SOH_SEARCH_LR = 0.003
+SOH_AUDIT_PREFIXES = (0.25, 0.5, 0.75)
+TABPFN_CONTEXT_ROWS = 2048
+TABPFN_ESTIMATORS = 2
+TABPFN_V3_CHECKPOINT = "tabpfn-v3-regressor-v3_default.ckpt"
+
+
+@dataclass(frozen=True)
+class SoHArchitecture:
+    family: str
+    width: int = 0
+    depth: int = 0
+    pde: float = 0.0
+    direction: float = 0.0
+
+    @property
+    def name(self):
+        if self.family in {"ridge", "histgb", "tabpfn"}:
+            return self.family
+        controls = "_data" if not self.pde else ""
+        return f"{self.family}_{self.width}x{self.depth}{controls}"
+
+
+SOH_ARCHITECTURES = (
+    SoHArchitecture("ridge"),
+    SoHArchitecture("histgb"),
+    SoHArchitecture("wang", 32, 2),
+    SoHArchitecture("wang", 32, 2, pde=0.03, direction=0.3),
+    SoHArchitecture("wang", 60, 3),
+    SoHArchitecture("wang", 60, 3, pde=0.03, direction=0.3),
+    SoHArchitecture("kan", 16, 1),
+    SoHArchitecture("kan", 16, 1, pde=0.03, direction=0.3),
+    SoHArchitecture("kan", 24, 2),
+    SoHArchitecture("kan", 24, 2, pde=0.03, direction=0.3),
+)
+SOH_TABPFN = SoHArchitecture("tabpfn")
 
 
 @dataclass(frozen=True)
@@ -400,6 +446,7 @@ XJTU_NCM_REGIMES_PROFILE = 'ProfileCurveNeighbor3 + past11'
 XJTU_NCM_REGIMES_RELEASE = PROJECT_ROOT / 'processed_results' / 'pi_ekan'
 XJTU_NCM_REGIMES_OUT = PROJECT_ROOT / 'artifacts' / 'xjtu_ncm_regimes'
 XJTU_PENG2026_BENCHMARK_AUTHOR = PROJECT_ROOT / 'artifacts/article_sources/peng_srl_soh'
+XJTU_PENG2026_COMMIT = '27306249f439c68c06bdd0f6a8f9fb23cda8aa7b'
 XJTU_PENG2026_BENCHMARK_CSV_ROOT = PROJECT_ROOT / 'artifacts/article_sources/wang_pinn4soh_full/data'
 XJTU_PENG2026_BENCHMARK_OUT = PROJECT_ROOT / 'artifacts/xjtu_peng2026_benchmark'
 XJTU_PENG2026_BENCHMARK_SEEDS = range(5)

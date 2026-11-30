@@ -4,6 +4,10 @@
 
 | Задача | Команда | Что читает и выдаёт |
 |---|---|---|
+| Подобрать архитектуру | `python -m benchmarks.search --mode both --output artifacts/architecture_search` | Сравнивает модели на батареях разработки, переобучает победителей и оценивает отдельно онлайн и офлайн. [Протокол и аудит](ARCHITECTURE_SEARCH.md) |
+| Сравнить ансамбли | `python -m benchmarks.search --mode all --blend --features history --output artifacts/blend_modes` | Подбирает модели и веса на валидационных батареях. Оценивает три режима на одинаковых тестовых циклах. [Настройки прогона](ARCHITECTURE_SEARCH.md#запуск) |
+| Сравнить online и offline | `python -m benchmarks.compare_modes --output artifacts/mode_ablation` | Фиксирует HistGB, сравнивает четыре комбинации признаков на одних тестовых циклах. [Итоги](COMPARISONS.md) |
+| Сопоставить Liu и Peng | `python -m benchmarks.compare_articles --liu artifacts/final_replay/liu_test_predictions.csv --peng artifacts/peng_matched_xjtu --output artifacts/liu_peng_common_rows` | Пересчитывает ошибки по совпавшим батареям и циклам. [Условия](COMPARISONS.md#liu-pikan-и-peng-tabpfn-на-общих-циклах-xjtu) |
 | Переобучить итоговые модели | `python benchmarks/refit.py --output artifacts/full_refit --verify-refit` | Обучает модели ReCharge по обоим протоколам и сохраняет прогнозы, RMSE и MAPE. |
 | Посмотреть таблицу сравнения | `python -m benchmarks.summary --table final` | Читает опубликованные CSV и выводит сравнение Liu и Yohannes в терминал. |
 | Проверить результаты в репозитории | `python -m benchmarks.check_release` | Сверяет таблицы, разбиения, составы ансамблей и данные ноутбука. |

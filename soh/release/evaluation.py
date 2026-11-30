@@ -1,26 +1,17 @@
 """Shared source checks and metric alignment for the release commands."""
 
 import hashlib
-import subprocess
 
 import numpy as np
 import pandas as pd
 
 from soh.constants import REPLAY_METRICS, REPLAY_TARGET_KEY
+from soh.cycle_data import verify_commit
 from soh.liu.pikan_table71 import author_metric_audit
 
 
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def verify_commit(repository, expected):
-    command = ["git", "-C", str(repository)]
-    actual = subprocess.check_output([*command, "rev-parse", "HEAD"], text=True).strip()
-    if actual != expected:
-        raise ValueError(f"Expected {expected} at {repository}, got {actual}")
-    if subprocess.run([*command, "diff", "--quiet", "HEAD", "--"]).returncode:
-        raise ValueError(f"Tracked files differ from {expected} at {repository}")
 
 
 def metrics_on_liu(part, forecast):

@@ -14,6 +14,8 @@
 
 | Материал | Что внутри |
 |---|---|
+| [Сравнение режимов и статей](../benchmarks/COMPARISONS.md) | 11 групп для фиксированного HistGB, Liu и Peng на общих циклах, сопоставление с Yohannes, Wang и PGKAN. |
+| [Поиск архитектуры на XJTU B1–B6](../benchmarks/ARCHITECTURE_SEARCH.md#результаты-xjtu-b1b6) | Сравнение online и offline, аудит доступности признаков, PINN и TabPFN. |
 | [Технический отчёт Word](neural_benchmark/ReCharge_SoH_Full_Report.docx) и [версия для GitHub](neural_benchmark/neural_benchmark_report.md) | Четыре датасета, формулы, таблицы, графики и эксперименты B1. |
 | [Ревью методологии Word](neural_benchmark/ReCharge_PIKAN_Methodology_Review.docx) и [краткое ревью](neural_benchmark/methodology_review.md) | Тестовые батареи, схема валидации, доступная история, модели и веса ансамблей. |
 | [Сводка исследования по 11 группам](neural_benchmark/same_features.csv) | Одна строка на группу для набора признаков статьи. Столбец `track` указывает доступную историю. |

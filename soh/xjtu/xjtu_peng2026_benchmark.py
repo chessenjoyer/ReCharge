@@ -16,7 +16,15 @@ from sklearn.linear_model import Ridge
 from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from threadpoolctl import threadpool_limits
+import torch
+
 from soh.constants import (
+    BENCHMARK_THREADS,
+    SOH_ARCHITECTURES,
+    SOH_MODES,
+    TABPFN_V3_CHECKPOINT,
+    XJTU_PENG2026_COMMIT,
     XJTU_PENG2026_BENCHMARK_ARCHIVES as ARCHIVES,
     XJTU_PENG2026_BENCHMARK_AUTHOR as AUTHOR,
     XJTU_PENG2026_BENCHMARK_CSV_ROOT as CSV_ROOT,
@@ -24,19 +32,21 @@ from soh.constants import (
     XJTU_PENG2026_BENCHMARK_SEEDS as SEEDS,
     XJTU_PENG2026_BENCHMARK_XJTU_BATCHES as XJTU_BATCHES,
 )
+from soh.cycle_data import verify_commit
+from soh.soh_models import fit_model, fit_tabpfn
 
 
 @cache
-def author_api():
-    if not (AUTHOR / "battery_lab" / "data_adapters.py").is_file():
-        raise FileNotFoundError(f"Missing Peng source in {AUTHOR}. See experiments/soh/README.md.")
-    sys.path.insert(0, str(AUTHOR))
+def author_api(source=AUTHOR):
+    if not (source / "battery_lab" / "data_adapters.py").is_file():
+        raise FileNotFoundError(f"Missing Peng source in {source}. See experiments/soh/README.md.")
+    sys.path.insert(0, str(source))
     try:
         from battery_lab import data_adapters
         from battery_lab.protocols import CONTEXT_CAP, subsample_context
         from experiments.bexp50_linear_baseline import MODELS, assemble, evaluate
     finally:
-        sys.path.remove(str(AUTHOR))
+        sys.path.remove(str(source))
     return SimpleNamespace(data=data_adapters, context_cap=CONTEXT_CAP, subsample=subsample_context,
                            models=MODELS, assemble=assemble, evaluate=evaluate)
 
@@ -57,10 +67,11 @@ def configs():
             StandardScaler(), Ridge(alpha=alpha))
 
 
-def matrices(train, evaluate_cells, view):
-    author = author_api()
-    normal = author.data.normalize_cells([*train, *evaluate_cells], "source", source_cells=train)
-    return author.assemble(train, normal, view, "scaled200"), author.assemble(evaluate_cells, normal, view, "scaled200")
+def matrices(train, evaluate_cells, view, author=None, mode="online"):
+    author = author or author_api()
+    normalization, cycle = ("source", "scaled200") if mode == "online" else ("author_minmax", "author_minmax")
+    normal = author.data.normalize_cells([*train, *evaluate_cells], normalization, source_cells=train)
+    return author.assemble(train, normal, view, cycle), author.assemble(evaluate_cells, normal, view, cycle)
 
 
 def candidate_predict(train, evaluate_cells, view, build, seed):
@@ -143,11 +154,97 @@ def run(batch, published):
     return pd.DataFrame(table), pd.concat(predictions, ignore_index=True)
 
 
+def matched_tabpfn(author, batch, view, checkpoint, mode):
+    unit = author.data.load_fit_unit("XJTU", batch, reader="strict_online")
+    (x, y, train_ids), (u, z, test_ids) = matrices(unit.train_cells, unit.test_cells, view, author, mode)
+    if not (np.isfinite(y).all() and np.isfinite(z).all() and (y > 0).all() and (z > 0).all()):
+        raise ValueError(f"Invalid published target in {batch}")
+    raw_rows = np.concatenate([cell.record_index for cell in unit.test_cells])
+    definition = next(config for config in SOH_ARCHITECTURES if config.family == "histgb")
+    table, predictions = [], []
+    for seed in SEEDS:
+        # Subsample the row keys with the authors' function, then give every model that context.
+        ids, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
+        model = fit_model(definition, x[ids], y[ids], train_ids[ids], epochs=1, seed=seed, device=None, kan=None)
+        estimates = {
+            "TabPFN v3": fit_tabpfn(x[ids], y[ids], seed, checkpoint).predict(u),
+            "Peng HistGB": author.models["gbdt"](x[ids], y[ids], u, seed),
+            "ReCharge HistGB": model.predict(u),
+        }
+        for name, prediction in estimates.items():
+            frame = pd.DataFrame(dict(cell=test_ids, original_row=raw_rows, target=z, prediction=prediction))
+            table.append(dict(batch=batch, view=view, seed=seed, model=name, train_rows=len(ids),
+                              test_cells=len(unit.test_cells), test_rows=len(z), **score(frame)))
+            predictions.append(frame.assign(batch=batch, view=view, seed=seed, model=name))
+        print(f"{batch} / {view} / seed {seed}: {len(ids)} shared training rows, {len(z)} test rows", flush=True)
+    return pd.DataFrame(table), pd.concat(predictions, ignore_index=True)
+
+
+def data_hashes(root):
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root / "XJTU data").glob("*.csv"))}
+
+
+def run_matched(args):
+    checkpoint = args.tabpfn_checkpoint.resolve()
+    if not checkpoint.is_file() or checkpoint.name != TABPFN_V3_CHECKPOINT:
+        raise ValueError(f"Expected the local {TABPFN_V3_CHECKPOINT}")
+    source = args.author.resolve()
+    verify_commit(source, XJTU_PENG2026_COMMIT)
+    author = author_api(source)
+    author.data.DATA_ROOT = args.data.resolve()
+    records = json.loads((source / "results/battery/bexp60_strict_tabpfn_cpu_summary.json").read_bytes())["per_unit"]
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    with checkpoint.open("rb") as stream:
+        checkpoint_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+    (output / "protocol.json").write_text(json.dumps({
+        "peng_commit": XJTU_PENG2026_COMMIT,
+        "checkpoint_sha256": checkpoint_sha256,
+        "csv_sha256": data_hashes(author.data.DATA_ROOT),
+        "batches": args.batches,
+        "views": args.views,
+        "mode": args.mode,
+        "seeds": list(SEEDS),
+        "context_cap": author.context_cap,
+        "reader": "strict_online",
+        "metric": "Median over seeds of the mean per-battery errors; MAPE divides by measured SoH",
+    }, indent=2) + "\n", encoding="utf-8")
+    torch.set_num_threads(BENCHMARK_THREADS)
+    tables = []
+    with threadpool_limits(limits=BENCHMARK_THREADS):
+        for batch in args.batches:
+            for view in args.views:
+                table, trace = matched_tabpfn(author, batch, view, checkpoint, args.mode)
+                table.to_csv(output / f"{batch}_{view}_per_seed.csv", index=False)
+                trace.to_csv(output / f"{batch}_{view}_predictions.csv", index=False)
+                tables.append(table)
+    keys = ["batch", "view", "model", "train_rows", "test_cells", "test_rows"]
+    columns = ["rmse", "mape"]
+    summary = pd.concat(tables, ignore_index=True).groupby(keys, as_index=False, sort=False)[columns].median()
+    summary.insert(1, "mode", args.mode)
+    if args.mode == "online":
+        summary["peng_archive_tabpfn_rmse_pp"] = [100 * records[f"XJTU-{b}"][v]["median"] for b, v in
+                                                zip(summary.batch, summary.view, strict=True)]
+    summary.rename(columns={"rmse": "median_macro_rmse_pp", "mape": "median_macro_mape_pct"}, inplace=True)
+    summary.to_csv(output / "matched_summary.csv", index=False)
+    print(summary.round(5).to_string(index=False))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=CSV_ROOT)
     parser.add_argument("--batches", nargs="+", choices=XJTU_BATCHES, default=XJTU_BATCHES)
+    parser.add_argument("--author", type=Path, default=AUTHOR, help="Pinned Peng checkout for the matched TabPFN run")
+    parser.add_argument("--views", nargs="+", choices=("raw", "srl", "history"), default=("raw",))
+    parser.add_argument("--mode", choices=SOH_MODES, default="online", help="Feature availability for the matched run")
+    parser.add_argument("--tabpfn-checkpoint", type=Path, help="Evaluate three models on the exact Peng protocol")
+    parser.add_argument("--output", type=Path, help="New output directory for the matched TabPFN run")
     args = parser.parse_args()
+    if args.tabpfn_checkpoint:
+        if args.output is None:
+            parser.error("--tabpfn-checkpoint requires --output.")
+        run_matched(args)
+        return
     author = author_api()
     author.data.DATA_ROOT = args.data.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -160,8 +257,7 @@ def main():
     summary = per_seed.groupby(["batch", "model"], as_index=False)[["rmse", "mae", "mape", "worst_rmse"]].median()
     summary = summary.sort_values(["batch", "rmse"])
     summary.to_csv(OUT / "metrics.csv", index=False)
-    input_hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                    for p in sorted((author.data.DATA_ROOT / "XJTU data").glob("*.csv"))}
+    input_hashes = data_hashes(author.data.DATA_ROOT)
     (OUT / "protocol.json").write_text(json.dumps({
         "author_code": "https://github.com/13927/srl-battery-soh/tree/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b",
         "target": "released capacity / 2.0 Ah",

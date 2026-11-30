@@ -8,6 +8,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
@@ -420,11 +421,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
     mode.add_argument("--readme", action="store_true", help="Refresh the README tables and benchmark figures.")
+    mode.add_argument("--modes", action="store_true", help="Plot the fixed HistGB online/offline comparison.")
+    mode.add_argument("--blend-modes", action="store_true", help="Plot the blend online/offline comparison.")
     args = parser.parse_args()
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
                          "axes.titlecolor": INK, "svg.hashsalt": "recharge-soh"})
     FIGURES.mkdir(exist_ok=True)
+    if args.modes or args.blend_modes:
+        figure = input_availability_figure(blended=args.blend_modes)
+        name = "blend_modes" if args.blend_modes else "mode_ablation"
+        figure.savefig(FIGURES / f"{name}.png", dpi=150, facecolor="white", bbox_inches="tight")
+        plt.close(figure)
+        return
     if args.readme:
         table = load_readme_comparison()
         write_readme_comparison()
@@ -454,3 +463,39 @@ def main():
         (FIGURES / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
         plt.close(figure)
     print(table[columns].round(4).to_string(index=False))
+
+
+def input_availability_figure(*, blended=False):
+    folder = RESULTS / "architecture_search"
+    if blended:
+        scores = pd.read_csv(folder / "blend_modes.csv").query("role == 'blend'")
+        scores["sensor_protocol"] = scores["mode"].replace("offline_scaling", "offline")
+        scores["age_protocol"] = scores["mode"].replace("offline_scaling", "online")
+        alternatives = [("offline", "online"), ("offline", "offline")]
+        labels = ["Сигналы\noffline", "Полный\noffline"]
+        model = "ансамбля"
+    else:
+        scores = pd.read_csv(folder / "mode_ablation.csv")
+        alternatives = [("online", "offline"), ("offline", "online"), ("offline", "offline")]
+        labels = ["Возраст\noffline", "Сигналы\noffline", "Полный\noffline"]
+        model = "HistGB"
+    groups = scores.group.drop_duplicates()
+    fig, axes = plt.subplots(1, 2, figsize=(10, 6.4), sharey=True, layout="constrained")
+    fig.suptitle(f"Изменение ошибки {model} относительно online, %", fontsize=15, fontweight="bold")
+    palette = LinearSegmentedColormap.from_list("mode_ablation", ["#b44234", "#f7f7f7", "#087d76"])
+    for ax, column, title in zip(axes, ("macro_rmse_pp", "macro_mape_pct"), ("RMSE", "MAPE"), strict=True):
+        values = scores.pivot(index="group", columns=["sensor_protocol", "age_protocol"], values=column).loc[groups]
+        delta = (100 * (1 - values[alternatives].div(values["online", "online"], axis=0))).to_numpy()
+        norm = TwoSlopeNorm(vcenter=0, vmin=min(-1, delta.min()), vmax=max(1, delta.max()))
+        ax.imshow(delta, cmap=palette, norm=norm, aspect="auto")
+        ax.set_title(title, fontweight="bold")
+        ax.set_xticks(range(len(labels)), labels)
+        ax.set_yticks(range(len(groups)), groups.str.replace("_", " "))
+        ax.tick_params(length=0, pad=5)
+        for (row, col), value in np.ndenumerate(delta):
+            foreground = "white" if abs(norm(value) - 0.5) > 0.31 else INK
+            ax.text(col, row, f"{value:+.0f}%", ha="center", va="center", color=foreground)
+        ax.set_xlabel("Плюс означает снижение ошибки", labelpad=10)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+    return fig

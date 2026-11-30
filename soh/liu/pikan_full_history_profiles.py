@@ -12,6 +12,7 @@ from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.linear_model import Ridge
 from threadpoolctl import threadpool_limits
 
+from soh.cycle_data import relative_age
 from soh.liu.pikan_all_blend_subsets import evaluate_forecasts
 from soh.liu.pikan_author_honest_blends import smooth
 from soh.liu.pikan_causal_blend_search import scoreable
@@ -32,7 +33,7 @@ def profile_features(frame, values, fields=CV_FIELDS):
         early = max(2, len(rows) // 10)
         summary = pd.concat([x.iloc[:early].median(), x.iloc[-early:].median(), x.quantile(.1), x.quantile(.9)])
         age = frame.cycle.to_numpy()[rows]
-        progress = age / max(age[-1], 1)
+        progress = relative_age(age)
         features[rows] = np.column_stack([
             np.log1p(age), progress, np.full(len(rows), np.log1p(age[-1])),
             np.repeat(summary.fillna(0).to_numpy()[None, :], len(rows), axis=0)

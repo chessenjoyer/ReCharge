@@ -17,7 +17,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from soh.liu.pikan_all_blend_subsets import Validation, evaluate_forecasts, search
 from soh.liu.pikan_causal_blend_search import profiles, scoreable
-from soh.liu.pikan_table71 import cell_files
+from soh.cycle_data import cell_files, offline_minmax
 from soh.liu.pikan_table71_blends import training_rows
 from soh.liu.pikan_table71_challengers import estimator
 from soh.liu.pikan_table71_filters import apply_filter
@@ -54,20 +54,6 @@ def author_class(device="cuda", *, repo=REPO, author_source=None):
     spec.loader.exec_module(module)
     module.device = str(device)
     return module.PIKAN_medium
-
-
-def offline_minmax(frame, x):
-    """Use the complete sensor profile, excluding capacity from the normalizer."""
-    normalized = np.zeros_like(x)
-    for ids in frame.groupby("cell", sort=False).indices.values():
-        raw = pd.DataFrame(x[ids])
-        center = raw.mean()
-        spread = raw.std(ddof=0)
-        usable = raw.notna().all(axis=1) & (raw.sub(center).abs().le(3 * spread) | spread.eq(0)).all(axis=1)
-        bounds = raw.loc[usable] if usable.sum() >= 2 else raw
-        low, high = bounds.min(), bounds.max()
-        normalized[ids] = (2 * raw.sub(low).div((high - low).where(high - low > 1e-12)) - 1).clip(-1, 1).fillna(0)
-    return normalized
 
 
 def causal_scale(train, test):

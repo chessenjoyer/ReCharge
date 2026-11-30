@@ -1,5 +1,4 @@
 """Audit all PIKAN Table 7.1 cohorts and test a fixed causal SoH smoother."""
-import ast
 import hashlib
 import importlib.util
 import json
@@ -21,42 +20,11 @@ from soh.constants import (
     LIU_AUTHOR_JUMPS as AUTHOR_JUMPS,
     LIU_COHORTS as COHORTS,
     LIU_COMMIT as COMMIT,
-    LIU_MIT as MIT,
     LIU_OUT as OUT,
     LIU_REPO as REPO,
     XJTU_PIKAN_MATCHED_UPGRADE_DATA as DATA,
 )
-
-
-def source_assignment(dataset, method, name, *, repo=REPO):
-    module = ast.parse((repo / f"main_our_models_optimize_{dataset}.py").read_text(encoding="utf-8"))
-    function = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == method)
-    assignment = next(node for node in function.body if isinstance(node, ast.Assign)
-                      and any(isinstance(t, ast.Name) and t.id == name for t in node.targets))
-    return ast.literal_eval(assignment.value)
-
-
-def cell_files(dataset, batch, group, *, repo=REPO):
-    root = repo / f"Data/{dataset} data"
-    if dataset == "XJTU":
-        files = sorted(root.glob(f"*{group}*.csv"))
-        # Keep the source's substring rule, including cell 14 in XJTU 3C.
-        held = {p for p in files if "4" in p.name or "8" in p.name}
-    elif dataset == "TJU":
-        files = sorted((root / group).glob("*.csv"))
-        test_ids = source_assignment(dataset, "load_TJU_data", "test_id", repo=repo)[batch]
-        held = {p for p in files if p.stem in test_ids}
-    elif dataset == "MIT":
-        files = [p for sub in MIT for p in sorted((root / sub).glob("*.csv"))]
-        held = {p for p in files if int(p.stem.rsplit("-", 1)[-1]) % 5 == 0}
-    else:
-        files = sorted(root.glob("*.csv"))
-        test_ids = source_assignment(dataset, "load_HUST_data", "test_id", repo=repo)
-        held = {p for p in files if p.stem in test_ids}
-    train, test = [p for p in files if p not in held], [p for p in files if p in held]
-    if not train or not test:
-        raise ValueError(f"Empty split {dataset} / {group}")
-    return train, test
+from soh.cycle_data import cell_files, source_assignment
 
 
 def read_profile(reader, path, nominal, *, repo=REPO):
