@@ -388,3 +388,7 @@ def main():
                     select(label)
                 else:
                     test(label, module.PIKAN_opt)
+
+
+if __name__ == "__main__":
+    main()

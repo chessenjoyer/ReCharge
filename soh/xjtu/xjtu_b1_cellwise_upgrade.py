@@ -221,3 +221,7 @@ def main():
     anchors = {"PIKAN 10-checkpoint ensemble": np.mean(archived_predictions(test.target.to_numpy(), seeds), axis=0)}
     summarize(test, anchors, forecasts, val, dev)
     print(f"Selected from validation: {selected}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

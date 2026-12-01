@@ -302,3 +302,7 @@ def main():
         OUT = OUT.parent / "rw_physics_rate_hybrid"
         GRID = RATE_GRID
     run()
+
+
+if __name__ == "__main__":
+    main()

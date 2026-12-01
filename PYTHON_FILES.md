@@ -1,0 +1,208 @@
+# Указатель Python-файлов
+
+Для запуска начните с [гайда](GUIDE.md). Здесь можно найти назначение конкретного файла или названия его основных функций.
+
+## Model/recharge_baseline
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](Model/recharge_baseline/__init__.py) | ReCharge research baseline. Scores are not calibrated failure probabilities. |
+| [pikan_catboost.py](Model/recharge_baseline/pikan_catboost.py) | Author PIKAN core vs CatBoost, under the chat's battery-disjoint protocol. |
+| [pikan_sources.py](Model/recharge_baseline/pikan_sources.py) | Fetch a pinned source snapshot for local research, never pretrained pickles. |
+| [soh_metrics.py](Model/recharge_baseline/soh_metrics.py) | Evaluate saved SoH predictions without training or changing the test split. |
+| [soh_prototype.py](Model/recharge_baseline/soh_prototype.py) | A04-inspired comparison: ridge, MLP, monotone-rate PINN on 8 XJTU cells. |
+
+## benchmarks
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](benchmarks/__init__.py) | Published ReCharge SoH benchmarks. |
+| [check_release.py](benchmarks/check_release.py) | Command interface for :mod:`soh.release.check_release`. |
+| [compare_articles.py](benchmarks/compare_articles.py) | Rescore the Liu and Peng predictions on the same XJTU battery-cycle pairs. |
+| [compare_modes.py](benchmarks/compare_modes.py) | Compare input availability with the model and held-out batteries fixed. |
+| [compare_online_authors.py](benchmarks/compare_online_authors.py) | Compare refitted author networks and the cell-bagged online ensemble on shared test cycles. |
+| [compare_peng_online.py](benchmarks/compare_peng_online.py) | Match three online runs cycle by cycle and compare them to Peng Table 10. |
+| [full_run.py](benchmarks/full_run.py) | Reproduce the SoH benchmark suite from local author checkouts. |
+| [peng_capacity_plateau.py](benchmarks/peng_capacity_plateau.py) | Double matched parameter budgets until source-cell validation plateaus, then refit. |
+| [peng_causal.py](benchmarks/peng_causal.py) | Train history-aware regressors on Peng Table 10's strict-online cells and contexts. |
+| [peng_cell_stack.py](benchmarks/peng_cell_stack.py) | Fit stacking weights on source OOF forecasts, then evaluate locked weights on Peng's test. |
+| [peng_followup_neural_blends.py](benchmarks/peng_followup_neural_blends.py) | Rebalance the six similarity follow-ups using the new battery-held-out predictions. |
+| [peng_online_ablation.py](benchmarks/peng_online_ablation.py) | Validation-only blend refinement and fixed 2 x 2 component ablation for Peng. |
+| [peng_online_challenge.py](benchmarks/peng_online_challenge.py) | Train-only scaled regressors and causal filters on six prespecified Peng cohorts. |
+| [peng_online_neural_blends.py](benchmarks/peng_online_neural_blends.py) | Refit online sequence models and old + new blends on each published Peng split. |
+| [peng_original_ml.py](benchmarks/peng_original_ml.py) | Run Peng's original strict-online Ridge and GBDT evaluator on its published cells. |
+| [peng_pipeline.py](benchmarks/peng_pipeline.py) | Fit the ReCharge blend on the strict-online splits and contexts of Peng Table 10. |
+| [peng_ridge_residual.py](benchmarks/peng_ridge_residual.py) | Test an additive boosting correction to Ridge on five strict-online Peng groups. |
+| [peng_sequence_capacity.py](benchmarks/peng_sequence_capacity.py) | Source-battery validation of wider KANs and sequence encoders on XJTU-2C. |
+| [peng_tabm.py](benchmarks/peng_tabm.py) | Evaluate the official TabM on Peng's fixed battery splits with source-only selection. |
+| [peng_tabpfn_views.py](benchmarks/peng_tabpfn_views.py) | Evaluate a fixed, equal-weight blend of the three Peng TabPFN inputs. |
+| [peng_tuned.py](benchmarks/peng_tuned.py) | Retrain and tune strict-online models on Peng's eleven Table 10 splits. |
+| [peng_validation_challenger.py](benchmarks/peng_validation_challenger.py) | Select on battery-held-out predictions, lock all five groups, then score the public test. |
+| [pgkan_neural_blends.py](benchmarks/pgkan_neural_blends.py) | Fit causal windows and reselect the ensemble on each of Zhao's four battery splits. |
+| [pgkan_online.py](benchmarks/pgkan_online.py) | Fit and compare one online ensemble on each PGKAN split, including pooled TJU. |
+| [plot_full_run.py](benchmarks/plot_full_run.py) | Render the matched online and retrospective SoH comparisons. |
+| [plot_supervisor.py](benchmarks/plot_supervisor.py) | Plot the strict-online comparison shown in the supervisor's Word report. |
+| [refit.py](benchmarks/refit.py) | Train the released ReCharge models and calculate RMSE and MAPE. |
+| [replay.py](benchmarks/replay.py) | Command interface for :mod:`soh.release.replay`. |
+| [report_author_refits.py](benchmarks/report_author_refits.py) | Compare fresh author networks to ReCharge using explicit cell/cycle keys. |
+| [report_matched_modes.py](benchmarks/report_matched_modes.py) | Publish the complete paired Liu-split ablation and rescore it on Liu checkpoint keys. |
+| [report_online_neural_blends.py](benchmarks/report_online_neural_blends.py) | Collect completed online refits, verify old metrics and match author rows before release. |
+| [report_peng_tuned.py](benchmarks/report_peng_tuned.py) | Verify strict-online forecasts and export compact comparisons with Peng and the previous run. |
+| [search.py](benchmarks/search.py) | Launch battery-disjoint SoH architecture search. |
+| [summary.py](benchmarks/summary.py) | Command interface for :mod:`soh.release.summary`. |
+| [train_author_soh.py](benchmarks/train_author_soh.py) | Refit the published PINN4SOH, PIKAN or PGKAN with the authors' data loader. |
+| [update_blend_readme.py](benchmarks/update_blend_readme.py) | Render or verify the SoH comparisons in the README from the released result tables. |
+| [verify_controls.py](benchmarks/verify_controls.py) | Quantify drift after retraining the released controls on identical keys. |
+| [wang_archive.py](benchmarks/wang_archive.py) | Compare all 110 regular PINN4SOH archive predictions on measured SoH and identified cells. |
+| [xjtu_2c_gap.py](benchmarks/xjtu_2c_gap.py) | Paired cycle replay and validation-selected online calibration on XJTU-2C. |
+| [yohannes_online_neural_blends.py](benchmarks/yohannes_online_neural_blends.py) | Capacity search on Yohannes' validation cells, before and after the current charge. |
+
+## dataloader
+
+| Файл | Назначение |
+|---|---|
+| [prepare_sources.py](dataloader/prepare_sources.py) | Основные определения: `main` |
+
+## results_analysis_code
+
+| Файл | Назначение |
+|---|---|
+| [article_tables.py](results_analysis_code/article_tables.py) | Paired author and ReCharge metrics for the published README and Word report. |
+| [benchmark_history.py](results_analysis_code/benchmark_history.py) | Render historical benchmark tables for BENCHMARKS.md. |
+| [check_release.py](results_analysis_code/check_release.py) | Compatibility entry point for `python -m benchmarks.check_release`. |
+| [legacy_supervisor_report.py](results_analysis_code/legacy_supervisor_report.py) | Render the historical report for result directories predating the neural blends. |
+| [plot_benchmark.py](results_analysis_code/plot_benchmark.py) | Command interface for :mod:`soh.release.plot_benchmark`. |
+| [refresh_notebook.py](results_analysis_code/refresh_notebook.py) | Command interface for :mod:`soh.release.refresh_notebook`. |
+| [summarize.py](results_analysis_code/summarize.py) | Compatibility entry point for `python -m benchmarks.summary`. |
+| [supervisor_report.py](results_analysis_code/supervisor_report.py) | Generate the supervisor report from the released comparison tables. |
+| [word_tables.py](results_analysis_code/word_tables.py) | Shared Word table, heading and citation formatting. |
+| [xjtu_2c_report.py](results_analysis_code/xjtu_2c_report.py) | Read the frozen online calibration experiment for the thesis and README. |
+
+## soh
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](soh/__init__.py) | ReCharge state-of-health library. |
+| [architecture_search.py](soh/architecture_search.py) | Select architectures on development batteries and refit fixed choices. |
+| [blend_selection.py](soh/blend_selection.py) | Fit a sparse convex blend using only out-of-fold predictions. |
+| [causal_capacity.py](soh/causal_capacity.py) | Cycle-level SoH regressors using only the observed charge history of each cell. |
+| [cell_similarity.py](soh/cell_similarity.py) | Online ridge regression and residual transfer conditioned on early charge measurements. |
+| [constants.py](soh/constants.py) | Paths, data protocols, seeds and experiment settings for ReCharge SoH. |
+| [cycle_data.py](soh/cycle_data.py) | Battery splits and features for the historical and causal SoH protocols. |
+| [peng_challengers.py](soh/peng_challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
+| [peng_data.py](soh/peng_data.py) | Peng Table 10 battery splits, strict-online reader, and causal feature views. |
+| [peng_evaluation.py](soh/peng_evaluation.py) | Score fixed predictions per battery and aggregate Peng's five refits. |
+| [peng_history.py](soh/peng_history.py) | Alignment and causal filtering of ordered Peng cell trajectories. |
+| [peng_run_data.py](soh/peng_run_data.py) | Read aligned cached forecasts and battery-level folds for the two Peng follow-ups. |
+| [peng_selection.py](soh/peng_selection.py) | Fit and rank candidate models using only Peng source batteries. |
+| [peng_tuned_models.py](soh/peng_tuned_models.py) | Candidate grid for the battery-disjoint strict-online Peng experiment. |
+| [soh_models.py](soh/soh_models.py) | Comparable per-cycle regressors with paired physics ablations. |
+| [trend_constraint.py](soh/trend_constraint.py) | Two-branch charge-history network with matched growth-penalty controls. |
+
+## soh/liu
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](soh/liu/__init__.py) | Liu PIKAN protocol. |
+| [pikan_all_blend_subsets.py](soh/liu/pikan_all_blend_subsets.py) | Evaluate all non-empty model subsets with 1% weights and cell-disjoint selection. |
+| [pikan_author_honest_blends.py](soh/liu/pikan_author_honest_blends.py) | Cross-fitted author PIKAN-medium blends for causal and offline SoH estimation. |
+| [pikan_causal_blend_search.py](soh/liu/pikan_causal_blend_search.py) | Choose causal per-cycle SoH blends in integer percent steps on held-out training cells. |
+| [pikan_compact_ensembles.py](soh/liu/pikan_compact_ensembles.py) | Refit weights for the four oversized Liu ensembles, using OOF predictions. |
+| [pikan_cross_dataset_calibration.py](soh/liu/pikan_cross_dataset_calibration.py) | Calibrate frozen SOH ensembles using only battery-disjoint development predictions. |
+| [pikan_final_benchmark_report.py](soh/liu/pikan_final_benchmark_report.py) | Build the 11-cohort PIKAN benchmark report from frozen experiment artifacts. |
+| [pikan_full_history.py](soh/liu/pikan_full_history.py) | Refit the Table 7.1 model families with complete sensor profiles. |
+| [pikan_full_history_hybrid.py](soh/liu/pikan_full_history_hybrid.py) | Blend the full-profile ensemble with a separately refitted PIKAN. |
+| [pikan_full_history_profiles.py](soh/liu/pikan_full_history_profiles.py) | Validate full-profile regression and curve neighbors on the Table 7.1 split. |
+| [pikan_group_ensembles.py](soh/liu/pikan_group_ensembles.py) | Retrain PIKAN Opt on the article's development batteries and blend by cohort. |
+| [pikan_history_guard.py](soh/liu/pikan_history_guard.py) | Screen full-history corrections around the strong published ReCharge anchors. |
+| [pikan_mit_confirm.py](soh/liu/pikan_mit_confirm.py) | Confirm improvement on the PIKAN MIT split with ten independently fitted models. |
+| [pikan_reproduction_audit.py](soh/liu/pikan_reproduction_audit.py) | Separate released PIKAN weights, preprocessing, and locally retrained models. |
+| [pikan_table71.py](soh/liu/pikan_table71.py) | Audit all PIKAN Table 7.1 cohorts and test a fixed causal SoH smoother. |
+| [pikan_table71_blends.py](soh/liu/pikan_table71_blends.py) | Cell-disjoint stacking and fixed mixtures with the released PIKAN checkpoint. |
+| [pikan_table71_challengers.py](soh/liu/pikan_table71_challengers.py) | Train joint-RMSE/MAPE challengers on the eleven published PIKAN cell splits. |
+| [pikan_table71_filters.py](soh/liu/pikan_table71_filters.py) | Choose a causal PIKAN filter by both errors on XJTU B1 validation cells. |
+| [pikan_validation_upgrade.py](soh/liu/pikan_validation_upgrade.py) | Compare extrapolating PIKAN features and two validation protocols. |
+| [pikan_wide_blends.py](soh/liu/pikan_wide_blends.py) | Select five- to ten-model causal SoH ensembles from ten candidates. |
+| [pikan_xjtu_b1_charge_curves.py](soh/liu/pikan_xjtu_b1_charge_curves.py) | Align original 2C charges to PIKAN rows and estimate SoH from charge only. |
+| [pikan_xjtu_b1_robust_loss.py](soh/liu/pikan_xjtu_b1_robust_loss.py) | Fit robust supervised losses within the author PIKAN architecture on XJTU B1. |
+| [pikan_xjtu_batch_improvement.py](soh/liu/pikan_xjtu_batch_improvement.py) | Improve SoH ensembles on the six XJTU batches with battery-disjoint validation. |
+| [pikan_xjtu_confirm.py](soh/liu/pikan_xjtu_confirm.py) | Confirm XJTU Table 7.1 comparisons separately for all six charging batches. |
+| [pikan_xjtu_shape_smoothing.py](soh/liu/pikan_xjtu_shape_smoothing.py) | Validate a smooth degradation prior on the XJTU battery-disjoint folds. |
+| [pikan_xjtu_shared_current.py](soh/liu/pikan_xjtu_shared_current.py) | Train one PIKAN Opt on XJTU batteries with comparable CC current. |
+| [pikan_xjtu_transfer_physics.py](soh/liu/pikan_xjtu_transfer_physics.py) | Run XJTU transfer training, validation, replay, and reporting. |
+| [transfer_models.py](soh/liu/transfer_models.py) | XJTU cohorts, Opt training and transfer regressors shared by the Liu experiments. |
+| [transfer_report.py](soh/liu/transfer_report.py) | Summarize frozen XJTU transfer experiments and render the article comparisons. |
+
+## soh/release
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](soh/release/__init__.py) | Published scores and benchmark orchestration. |
+| [check_release.py](soh/release/check_release.py) | Check committed benchmark artifacts without model weights or raw data. |
+| [evaluation.py](soh/release/evaluation.py) | Shared source checks and metric alignment for the release commands. |
+| [plot_benchmark.py](soh/release/plot_benchmark.py) | Build benchmark tables and figures from saved results. |
+| [plot_style.py](soh/release/plot_style.py) | Common SciencePlots settings for ReCharge figures with Russian labels. |
+| [refit.py](soh/release/refit.py) | Train every model in the release and score the pinned article test splits. |
+| [refit_liu.py](soh/release/refit_liu.py) | Rebuild the models behind the eleven released Liu rows from battery CSVs. |
+| [refresh_notebook.py](soh/release/refresh_notebook.py) | Refresh the published Liu summary in the standalone notebook and run it. |
+| [replay.py](soh/release/replay.py) | Replay the published Liu and Yohannes comparisons from pinned local artifacts. |
+| [summary.py](soh/release/summary.py) | Основные определения: `read_csv`, `read_final`, `read_wide_observed` |
+
+## soh/xjtu
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](soh/xjtu/__init__.py) | XJTU experiments and model components. |
+| [xjtu_b1_cellwise_upgrade.py](soh/xjtu/xjtu_b1_cellwise_upgrade.py) | Tune XJTU B1 SoH models on whole held-out training cells. |
+| [xjtu_b1_gpu_upgrade.py](soh/xjtu/xjtu_b1_gpu_upgrade.py) | Compare trend-constrained neural regressors on the XJTU B1 cell split. |
+| [xjtu_baselines.py](soh/xjtu/xjtu_baselines.py) | Evaluate cycle-life regressors on the original BatteryLife XJTU split. |
+| [xjtu_matched_upgrade.py](soh/xjtu/xjtu_matched_upgrade.py) | Source-only tuning of additional methods under the published Peng XJTU split. |
+| [xjtu_peng2026_benchmark.py](soh/xjtu/xjtu_peng2026_benchmark.py) | Re-run Peng et al. (2026) Table 10 on XJTU and compare source-only tuning. |
+| [xjtu_pikan_matched_upgrade.py](soh/xjtu/xjtu_pikan_matched_upgrade.py) | Compare additional models on the exact archived XJTU PIKAN 2C tensors. |
+| [xjtu_rw_filter_blend_audit.py](soh/xjtu/xjtu_rw_filter_blend_audit.py) | Cross-fit the physical CatBoost filter and audit members of the Table 7.1 blends. |
+| [xjtu_rw_neural_filter.py](soh/xjtu/xjtu_rw_neural_filter.py) | Causal neural fusion of CatBoost and a nonnegative capacity-loss rate. |
+| [xjtu_rw_physics_hybrid.py](soh/xjtu/xjtu_rw_physics_hybrid.py) | Evaluate a degradation-constrained neural estimator and a CatBoost hybrid. |
+| [xjtu_transformer_pikan_2c.py](soh/xjtu/xjtu_transformer_pikan_2c.py) | Evaluate the ReCharge Transformer on the archived PIKAN XJTU-2C split. |
+
+## soh/yohannes
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](soh/yohannes/__init__.py) | Yohannes IAW-PI-EKAN protocol. |
+| [all_chemistries.py](soh/yohannes/all_chemistries.py) | Train compact models and select blends on the original Yohannes validation batteries. |
+| [chemistry_data.py](soh/yohannes/chemistry_data.py) | Reconstruct the eight published splits and aligned cycle-level prediction tasks. |
+| [chemistry_models.py](soh/yohannes/chemistry_models.py) | Small, validation-tuned models for inference from per-cycle charge summaries. |
+| [chemistry_summary.py](soh/yohannes/chemistry_summary.py) | Consolidate independent runs and compare only explicitly aligned observations. |
+| [hnei_window_audit.py](soh/yohannes/hnei_window_audit.py) | Identify the HNEI input window from archived targets and predictions, then refit on it. |
+| [refit_blend.py](soh/yohannes/refit_blend.py) | Test whether the freshly trained author network complements the frozen ReCharge blend. |
+| [refit_chemistry_checkpoints.py](soh/yohannes/refit_chemistry_checkpoints.py) | Train the pinned upstream PI-EKAN architecture, objective and optimizers from scratch. |
+| [verify_chemistry_checkpoints.py](soh/yohannes/verify_chemistry_checkpoints.py) | Replay the upstream solution network on each current test set and audit the archive. |
+| [xjtu_ncm_compact.py](soh/yohannes/xjtu_ncm_compact.py) | Fix a five-checkpoint budget for ReCharge on the published NCM split. |
+| [xjtu_ncm_full_history.py](soh/yohannes/xjtu_ncm_full_history.py) | Benchmark ReCharge models with the full recorded charge history on XJTU/NCM. |
+| [xjtu_ncm_model_refresh.py](soh/yohannes/xjtu_ncm_model_refresh.py) | Fit the Table 7.1 model families on the IAW-PI-EKAN NCM split. |
+| [xjtu_ncm_regimes.py](soh/yohannes/xjtu_ncm_regimes.py) | Train full-record models and evaluate a shared NCM portfolio by charge regime. |
+| [xjtu_physics_matched.py](soh/yohannes/xjtu_physics_matched.py) | Train PINN and Transformer variants on the exact XJTU PI-EKAN protocol. |
+| [xjtu_piekan_article_audit.py](soh/yohannes/xjtu_piekan_article_audit.py) | Reconcile published PI-EKAN numbers with XJTU prediction archives. |
+| [xjtu_piekan_matched_benchmark.py](soh/yohannes/xjtu_piekan_matched_benchmark.py) | Compare point estimators using the original PI-EKAN XJTU CSVs and splits. |
+
+## tests
+
+| Файл | Назначение |
+|---|---|
+| [test_author_refit_alignment.py](tests/test_author_refit_alignment.py) | Проверки: `test_tju_cell_identity_includes_chemistry_folder`, `test_author_comparison_requires_matching_cells_cycles_and_labels` |
+| [test_causal_capacity.py](tests/test_causal_capacity.py) | Проверки: `test_charge_views_are_prefix_invariant_and_reset_between_batteries`, `test_rbf_physics_penalty_discourages_growth_on_observed_training_pairs` |
+| [test_cell_stack.py](tests/test_cell_stack.py) | Проверки: `test_equal_battery_weight_and_sparse_nonnegative_solution`, `test_invalid_oof_input_fails_closed`, `test_paired_interval_preserves_equal_group_weight_and_all_seeds` |
+| [test_kan_source.py](tests/test_kan_source.py) | Проверки: `test_pinned_kan_accepts_plain_checkout_and_validates_legacy_manifest` |
+| [test_online_neural_windows.py](tests/test_online_neural_windows.py) | Проверки: `test_window_uses_only_same_cell_prefix`, `test_sequence_parameter_budget_matches_trainable_weights` |
+| [test_peng_ablation.py](tests/test_peng_ablation.py) | Проверки: `test_removing_pls_preserves_the_other_components_relative_weights`, `test_every_candidate_blend_counts_tabm_as_two_heads` |
+| [test_peng_online_challenge.py](tests/test_peng_online_challenge.py) | Проверки: `test_history_and_filter_are_causal_and_restart_at_cell_boundary`, `test_model_budget_counts_tabm_heads_and_alignment_rejects_extra_keys`, `test_similarity_uses_only_available_prefix_and_is_independent_of_query_order` |
+| [test_peng_pipeline.py](tests/test_peng_pipeline.py) | Проверки: `test_heldout_mask_is_independent_of_capacity`, `test_score_per_battery_then_take_median_across_refits` |
+| [test_peng_tabm_alignment.py](tests/test_peng_tabm_alignment.py) | Проверки: `test_tabm_join_rejects_misaligned_forecasts` |
+| [test_peng_tabpfn_views.py](tests/test_peng_tabpfn_views.py) | Проверки: `test_fixed_shape_and_detection_of_query_dependencies` |
+| [test_pikan_comparison.py](tests/test_pikan_comparison.py) | Проверки: `test_pairs_do_not_cross_battery_or_cycle_gap`, `test_duplicate_cycle_is_rejected`, `test_catboost_weights_match_pair_endpoint_objective` |
+| [test_pikan_validation_upgrade.py](tests/test_pikan_validation_upgrade.py) | Проверки: `test_soft_age_stays_ordered_beyond_training_and_is_prefix_invariant`, `test_blocked_validation_purges_adjacent_pair_endpoints`, `test_guard_uses_paired_validation_battery_errors` |
+| [test_refit_coverage.py](tests/test_refit_coverage.py) | Проверки: `test_refit_verification_requires_every_planned_group` |
+| [test_release_structure.py](tests/test_release_structure.py) | Проверки: `test_library_imports_do_not_depend_on_commands`, `test_full_refit_matches_the_released_recipes` |
+| [test_soh_architecture_search.py](tests/test_soh_architecture_search.py) | Проверки: `sensor_rows`, `test_online_prefix_and_offline_age_have_different_availability`, `test_search_freezes_both_protocols_before_opening_held_out_targets` |
+| [test_soh_metrics.py](tests/test_soh_metrics.py) | Проверки: `test_soh_metric_units`, `test_zero_target_rejected` |
+| [test_yohannes_chemistry_timing.py](tests/test_yohannes_chemistry_timing.py) | Проверки: `test_forecast_uses_only_preceding_complete_charges` |

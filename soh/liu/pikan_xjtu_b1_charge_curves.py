@@ -303,3 +303,7 @@ def main():
             select(cohort, train)
         else:
             test(cohort, train, held, device)
+
+
+if __name__ == "__main__":
+    main()

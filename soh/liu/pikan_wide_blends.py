@@ -204,3 +204,7 @@ def main():
                 if args.resume and (OUT / label / marker).exists():
                     continue
                 (select if args.stage == "select" else test)(label)
+
+
+if __name__ == "__main__":
+    main()

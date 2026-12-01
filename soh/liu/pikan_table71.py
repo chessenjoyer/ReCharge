@@ -206,3 +206,7 @@ def run(*, author_source=None, repo=REPO, output=OUT, artifacts=ART):
         model="One released PIKAN checkpoint per cohort",
         table_comparison="Table 7.1 averages separate published runs; checkpoint results are a paired ablation",
     ), indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    run()

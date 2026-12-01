@@ -138,3 +138,7 @@ def main():
         for group in options.groups:
             run(group, options.output)
     report(options.output)
+
+
+if __name__ == "__main__":
+    main()

@@ -224,3 +224,7 @@ def main():
     summary = summary.sort_values("rmse_mean")
     summary.to_csv(OUT / "metrics.csv")
     print(summary.round(4).to_string())
+
+
+if __name__ == "__main__":
+    main()

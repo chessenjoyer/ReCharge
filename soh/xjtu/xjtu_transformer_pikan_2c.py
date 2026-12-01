@@ -248,3 +248,7 @@ def main():
             print(f"Finished {name}, seed {seed}", flush=True)
     summarize(all_models, meta, target, seeds)
     meta.assign(target=target, **by_seed).to_csv(OUT / "test_predictions.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()

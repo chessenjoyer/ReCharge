@@ -4,7 +4,7 @@
 
 ## Скрипты итоговых конфигураций
 
-В этой папке находятся команды отдельных экспериментов. Их реализация лежит в [пакете soh](../../soh/README.md). Чтобы переобучить все итоговые конфигурации и пересчитать метрики, запустите `python benchmarks/refit.py --output artifacts/full_refit`. [Параметры полного прогона](../../benchmarks/README.md#полное-переобучение)
+Здесь собраны инструкции для отдельных исследовательских прогонов. Их реализация лежит в [пакете soh](../../soh/README.md). Чтобы переобучить все итоговые конфигурации и пересчитать метрики, запустите `python benchmarks/refit.py --output artifacts/full_refit`. [Параметры полного прогона](../../benchmarks/README.md#полное-переобучение)
 
 | Протокол | Этап | Основные файлы |
 |---|---|---|
@@ -43,12 +43,12 @@ python -c "import torch; print(torch.cuda.is_available())"
 
 ```bash
 python dataloader/prepare_sources.py
-python experiments/soh/pikan_table71.py
+python -m soh.liu.pikan_table71
 ```
 
 ## Базовые прогнозы и ансамбли
 
-В таблице скрипты расположены в порядке зависимостей. Запускайте каждую стадию отдельной командой, например `python experiments/soh/pikan_causal_blend_search.py --stage select`. Стадии `seal` и `freeze` фиксируют выбор на батареях разработки до оценки на тесте.
+В таблице скрипты расположены в порядке зависимостей. Запускайте каждую стадию отдельной командой, например `python -m soh.liu.pikan_causal_blend_search --stage select`. Стадии `seal` и `freeze` фиксируют выбор на батареях разработки до оценки на тесте.
 
 | Скрипт | Порядок стадий |
 |---|---|
@@ -63,9 +63,9 @@ python experiments/soh/pikan_table71.py
 Настройка оригинальной архитектуры и диагностическое сравнение повторяют опубликованные наборы групп:
 
 ```bash
-python experiments/soh/pikan_author_honest_blends.py --stage tune --tracks causal --groups XJTU_B1 XJTU_B2 XJTU_B5 TJU_B3 HUST
-python experiments/soh/pikan_author_honest_blends.py --stage tune --tracks offline --groups XJTU_B1 XJTU_B3 XJTU_B4 XJTU_B6 TJU_B3 HUST
-python experiments/soh/pikan_validation_upgrade.py --stage diagnostic --groups XJTU_B1 XJTU_B5 XJTU_B6
+python -m soh.liu.pikan_author_honest_blends --stage tune --tracks causal --groups XJTU_B1 XJTU_B2 XJTU_B5 TJU_B3 HUST
+python -m soh.liu.pikan_author_honest_blends --stage tune --tracks offline --groups XJTU_B1 XJTU_B3 XJTU_B4 XJTU_B6 TJU_B3 HUST
+python -m soh.liu.pikan_validation_upgrade --stage diagnostic --groups XJTU_B1 XJTU_B5 XJTU_B6
 ```
 
 ## Эксперименты XJTU и итоговый отчёт
@@ -75,26 +75,26 @@ python experiments/soh/pikan_validation_upgrade.py --stage diagnostic --groups X
 3. Выполните проверки сглаживания и переносимого PIKAN. Для последних двух экспериментов B1 сравниваются разные инициализации и отдельный вариант подбора по MAPE.
 
 ```bash
-python experiments/soh/pikan_xjtu_shape_smoothing.py
-python experiments/soh/pikan_xjtu_shape_smoothing.py --calibrate
-python experiments/soh/pikan_xjtu_shape_smoothing.py --profile-calibration
-python experiments/soh/pikan_xjtu_shared_current.py
-python experiments/soh/pikan_xjtu_shape_smoothing.py --seed-ensemble
-python experiments/soh/pikan_xjtu_shape_smoothing.py --mape-choice
-python experiments/soh/pikan_xjtu_b1_robust_loss.py --stage train
-python experiments/soh/pikan_xjtu_b1_robust_loss.py --stage test
-python experiments/soh/pikan_xjtu_transfer_physics.py --stage report
+python -m soh.liu.pikan_xjtu_shape_smoothing
+python -m soh.liu.pikan_xjtu_shape_smoothing --calibrate
+python -m soh.liu.pikan_xjtu_shape_smoothing --profile-calibration
+python -m soh.liu.pikan_xjtu_shared_current
+python -m soh.liu.pikan_xjtu_shape_smoothing --seed-ensemble
+python -m soh.liu.pikan_xjtu_shape_smoothing --mape-choice
+python -m soh.liu.pikan_xjtu_b1_robust_loss --stage train
+python -m soh.liu.pikan_xjtu_b1_robust_loss --stage test
+python -m soh.liu.pikan_xjtu_transfer_physics --stage report
 ```
 
 Для модели B1 на сырых кривых заряда скачайте [`Battery Dataset.zip`](https://zenodo.org/records/10963339). В архиве используются `Batch-1/2C_battery-*.mat`. Укажите локальный путь к архиву в стадиях подготовки и аудита.
 
 ```bash
-python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage prepare --archive "Battery Dataset.zip"
-python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage audit --archive "Battery Dataset.zip"
-python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage train
-python experiments/soh/pikan_xjtu_b1_charge_curves.py --stage test
-python experiments/soh/pikan_cross_dataset_calibration.py
-python experiments/soh/pikan_final_benchmark_report.py
+python -m soh.liu.pikan_xjtu_b1_charge_curves --stage prepare --archive "Battery Dataset.zip"
+python -m soh.liu.pikan_xjtu_b1_charge_curves --stage audit --archive "Battery Dataset.zip"
+python -m soh.liu.pikan_xjtu_b1_charge_curves --stage train
+python -m soh.liu.pikan_xjtu_b1_charge_curves --stage test
+python -m soh.liu.pikan_cross_dataset_calibration
+python -m soh.liu.pikan_final_benchmark_report
 ```
 
 Чтобы посмотреть опубликованные метрики авторов, запустите `python -m benchmarks.summary --table article`. [`plot_benchmark.py`](../../results_analysis_code/plot_benchmark.py) строит графики по опубликованным таблицам. График отдельного исследования по четырём наборам входит в выходы `pikan_final_benchmark_report.py`.
@@ -104,8 +104,8 @@ python experiments/soh/pikan_final_benchmark_report.py
 После подготовки исходников и запуска `pikan_table71.py` можно обучить модели по полному записанному профилю каждой батареи. Веса выбираются по трём фолдам разработки, собранным по батареям. Тестовые батареи совпадают с таблицей 7.1.
 
 ```bash
-python experiments/soh/pikan_full_history_profiles.py
-python experiments/soh/pikan_full_history.py --stage all
+python -m soh.liu.pikan_full_history_profiles
+python -m soh.liu.pikan_full_history --stage all
 ```
 
 Профильные модели обучаются на CPU. Полный набор по умолчанию использует CUDA. Компактный прогон на CPU имеет фиксированный бюджет.
@@ -113,19 +113,19 @@ python experiments/soh/pikan_full_history.py --stage all
 Для моделей используется seed 42, для перестановки пар PIKAN — 420. Фильтры используют seed 642 для строк и 842 для пар. В файлах selection.json сохраняются батареи каждого фолда и настройки прогона. При воспроизведении используйте те же версии пакетов и тот же тип вычислительного устройства.
 
 ```bash
-python experiments/soh/pikan_full_history.py --stage all --device cpu --pikan-epochs 12 --neural-epochs 12 --filter-epochs 12 --filter-batches 2 --pair-limit 384 --tree-iterations 140 --output artifacts/pikan_table71/full_history_compact
+python -m soh.liu.pikan_full_history --stage all --device cpu --pikan-epochs 12 --neural-epochs 12 --filter-epochs 12 --filter-batches 2 --pair-limit 384 --tree-iterations 140 --output artifacts/pikan_table71/full_history_compact
 ```
 
 Если готов компактный прогон и профильный эксперимент по одной группе, можно сравнить их ансамбль с отдельным PIKAN.
 
 ```bash
-python experiments/soh/pikan_full_history_hybrid.py --groups HUST
+python -m soh.liu.pikan_full_history_hybrid --groups HUST
 ```
 
 Для XJTU B2 и TJU B1 поставлена отдельная проверка сглаживания полной траектории. Она читает сохранённые прогнозы предыдущих ансамблей и профильного эксперимента. Выбор внутри каждого набора вариантов выполняется по валидации.
 
 ```bash
-python experiments/soh/pikan_history_guard.py
+python -m soh.liu.pikan_history_guard
 ```
 
 ## IAW-PI-EKAN на XJTU/NCM
@@ -139,18 +139,18 @@ git clone https://github.com/zackjohan/IAW-PI-EKAN-for-SOH.git artifacts/article
 git -C artifacts/article_sources/yohannes_pi_ekan checkout --detach 40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa
 git clone https://github.com/wang-fujin/PINN4SOH.git artifacts/article_sources/wang_pinn4soh_full
 git -C artifacts/article_sources/wang_pinn4soh_full checkout --detach cc3cc5053caf38f04e0665f7f88cb109144d035e
-python experiments/soh/xjtu_piekan_article_audit.py
-python experiments/soh/xjtu_physics_matched.py --device cuda --runs 10
-python experiments/soh/xjtu_ncm_model_refresh.py --with-transformers
-python experiments/soh/xjtu_ncm_full_history.py --device cpu --runs 10 --epochs 40
-python experiments/soh/xjtu_ncm_full_history.py --smooth-base-checkpoints artifacts/xjtu_physics_matched
-python experiments/soh/xjtu_ncm_compact.py
-python experiments/soh/xjtu_ncm_regimes.py
+python -m soh.yohannes.xjtu_piekan_article_audit
+python -m soh.yohannes.xjtu_physics_matched --device cuda --runs 10
+python -m soh.yohannes.xjtu_ncm_model_refresh --with-transformers
+python -m soh.yohannes.xjtu_ncm_full_history --device cpu --runs 10 --epochs 40
+python -m soh.yohannes.xjtu_ncm_full_history --smooth-base-checkpoints artifacts/xjtu_physics_matched
+python -m soh.yohannes.xjtu_ncm_compact
+python -m soh.yohannes.xjtu_ncm_regimes
 ```
 
 Скрипт `xjtu_ncm_full_history.py` обучает модели с полным профилем и сохраняет checkpoints, прогнозы и метрики в `artifacts/xjtu_ncm_full_history/`. Скрипты обучения перед ним воспроизводят эксперименты с ограниченным окном и профильным блендингом. Для быстрой проверки первого используйте `xjtu_physics_matched.py --smoke --device cpu --runs 1`. [Разбиение и результаты](../../processed_results/pi_ekan/README.md)
 
-Для компактной сводки `xjtu_ncm_compact.py` использует сохранённые checkpoints `xjtu_physics_matched.py` и `xjtu_ncm_full_history.py`. Состав фиксируется до расчёта тестовых метрик. Для четырёх сокращённых конфигураций Liu запустите `python experiments/soh/pikan_compact_ensembles.py` после подготовки OOF и тестовых прогнозов этапов `full_history_profiles`, `xjtu_batch_improvement`, `xjtu_transfer_physics` и `validation_upgrade`. Выходы появятся в `artifacts/xjtu_ncm_compact/` и `artifacts/pikan_table71/compact_five/`.
+Для компактной сводки `xjtu_ncm_compact.py` использует сохранённые checkpoints `xjtu_physics_matched.py` и `xjtu_ncm_full_history.py`. Состав фиксируется до расчёта тестовых метрик. Для четырёх сокращённых конфигураций Liu запустите `python -m soh.liu.pikan_compact_ensembles` после подготовки OOF и тестовых прогнозов этапов `full_history_profiles`, `xjtu_batch_improvement`, `xjtu_transfer_physics` и `validation_upgrade`. Выходы появятся в `artifacts/xjtu_ncm_compact/` и `artifacts/pikan_table71/compact_five/`.
 
 Скрипт `xjtu_ncm_regimes.py` обучает табличные кандидаты и поправку 3C, затем сохраняет тестовые прогнозы, таблицы по режимам и батареям и выбранные параметры в `artifacts/xjtu_ncm_regimes/`. Таблица по батареям сохраняется в `per_cell.csv`. По умолчанию используется опубликованный состав компактной смеси. После повторного обучения передайте `--compact artifacts/xjtu_ncm_compact/selection.json`, чтобы использовать новый состав.
 
@@ -161,6 +161,6 @@ python experiments/soh/xjtu_ncm_regimes.py
 ```bash
 git clone https://github.com/13927/srl-battery-soh.git artifacts/article_sources/peng_srl_soh
 git -C artifacts/article_sources/peng_srl_soh checkout --detach 27306249f439c68c06bdd0f6a8f9fb23cda8aa7b
-python experiments/soh/xjtu_peng2026_benchmark.py
-python experiments/soh/xjtu_matched_upgrade.py
+python -m soh.xjtu.xjtu_peng2026_benchmark
+python -m soh.xjtu.xjtu_matched_upgrade
 ```

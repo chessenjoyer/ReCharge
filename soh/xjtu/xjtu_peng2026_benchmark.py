@@ -269,3 +269,7 @@ def main():
         "csv_sha256": input_hashes,
     }, indent=2), encoding="utf-8")
     print(summary.round(4).to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -165,3 +165,7 @@ def main():
             select(cohort)
         else:
             test(cohort, module.PIKAN_opt)
+
+
+if __name__ == "__main__":
+    main()

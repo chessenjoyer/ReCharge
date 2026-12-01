@@ -274,3 +274,7 @@ def main():
         run_cpu_control(single_cycle=args.single_cycle, full_data=args.single_cycle_full)
     else:
         run()
+
+
+if __name__ == "__main__":
+    main()

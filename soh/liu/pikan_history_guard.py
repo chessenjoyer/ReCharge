@@ -125,3 +125,7 @@ def main():
     with threadpool_limits(limits=2):
         for group in args.groups:
             run(group, args.output)
+
+
+if __name__ == "__main__":
+    main()

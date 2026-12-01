@@ -196,3 +196,7 @@ def main():
     figure(*values[:2])
     write_report(*values)
     print(values[0][["label", "author_rmse", "author_mape", "both_below", "source"]].round(5).to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

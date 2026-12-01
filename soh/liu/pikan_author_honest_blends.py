@@ -483,3 +483,7 @@ def main():
                             raise ValueError(f"Recipe changed since test began: {track} / {label}")
                         frozen.write_text(digest, encoding="utf-8")
                     {"select": select, "tune": tune, "test": test}[args.stage](label, author, track)
+
+
+if __name__ == "__main__":
+    main()

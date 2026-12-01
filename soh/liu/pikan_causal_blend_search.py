@@ -375,3 +375,7 @@ def main():
                 freeze(label)
             else:
                 stage(COHORTS[NAMES.index(label)], label, kan, torch.device("cuda"))
+
+
+if __name__ == "__main__":
+    main()

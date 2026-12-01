@@ -121,3 +121,7 @@ def main():
     table = pd.DataFrame(rows).sort_values("rmse")
     table.to_csv(OUT / "metrics.csv", index=False)
     print(table.round(4).to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

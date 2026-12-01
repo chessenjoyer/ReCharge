@@ -127,4 +127,4 @@ python -m benchmarks.replay --output artifacts/final_replay --refit-liu --refit-
 | [pikan_full_history_profiles.py](../soh/liu/pikan_full_history_profiles.py) | Профильные признаки, Ridge со сплайнами, KNN и другие модели итоговых конфигураций Liu. |
 | [xjtu_ncm_regimes.py](../soh/yohannes/xjtu_ncm_regimes.py) | Состав ансамбля Yohannes по режимам и поправка Ridge для 3C. |
 
-Старые команды `experiments/soh/replay_final.py`, `results_analysis_code/summarize.py` и `results_analysis_code/check_release.py` перенаправляют вызовы сюда.
+Для повторной оценки используйте `python -m benchmarks.replay`.

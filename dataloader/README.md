@@ -4,7 +4,7 @@
 
 ```bash
 python dataloader/prepare_sources.py
-python experiments/soh/pikan_table71.py
+python -m soh.liu.pikan_table71
 ```
 
 Первая команда сохраняет данные и исходники из зафиксированного коммита репозитория Liu et al. в `artifacts/article_sources/`. Вторая строит таблицу соответствия батарей и циклов в `artifacts/pikan_table71/` на CPU. Если в рабочей копии есть архивные прогнозы XJTU B1, команда дополнительно сверяет их с восстановленными строками.

@@ -376,3 +376,7 @@ def main():
                 lock(label)
             else:
                 evaluate(label, torch.device("cuda"), kan)
+
+
+if __name__ == "__main__":
+    main()

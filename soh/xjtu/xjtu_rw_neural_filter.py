@@ -219,3 +219,7 @@ def main():
         OUT = OUT.parent / "rw_physics_recovery_filter"
         CONFIGS = RECOVERY_CONFIGS
     run(recovery=args.recovery)
+
+
+if __name__ == "__main__":
+    main()

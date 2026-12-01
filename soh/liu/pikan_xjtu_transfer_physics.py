@@ -600,3 +600,7 @@ def main():
             else:
                 for track in args.tracks:
                     test(label, track, cohorts[label], cohorts, module.PIKAN_opt)
+
+
+if __name__ == "__main__":
+    main()

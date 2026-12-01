@@ -614,3 +614,7 @@ def main():
                             select(label, track)
                         else:
                             test(label, track, author.PIKAN_opt)
+
+
+if __name__ == "__main__":
+    main()

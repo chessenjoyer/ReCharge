@@ -230,3 +230,7 @@ def main():
             run_liu(artifacts, compact_dir.resolve(), output, args.refit_liu)
         if args.benchmark in ("both", "yohannes"):
             run_yohannes(artifacts, output, args.refit_yohannes)
+
+
+if __name__ == "__main__":
+    main()

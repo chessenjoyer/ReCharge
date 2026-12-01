@@ -524,3 +524,7 @@ def main():
                     select(label)
             else:
                 test(label, model_class, medium_class)
+
+
+if __name__ == "__main__":
+    main()

@@ -198,3 +198,7 @@ def main():
         run_raw_control()
     else:
         run()
+
+
+if __name__ == "__main__":
+    main()

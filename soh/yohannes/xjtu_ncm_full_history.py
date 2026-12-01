@@ -221,3 +221,7 @@ def main():
             run_record_smoothing(args.smooth_base_checkpoints, args.out)
         else:
             run(torch.device(args.device), args.runs, args.epochs, args.out)
+
+
+if __name__ == "__main__":
+    main()

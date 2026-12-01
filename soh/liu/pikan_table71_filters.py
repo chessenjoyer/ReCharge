@@ -77,3 +77,7 @@ def run():
     print("Chosen on development cells:", selection["policy"], flush=True)
     print(table[["dataset", "group", "rmse", "mape", "author_rmse", "author_mape",
                  "paired_both_better", "author_below_table_both"]].round(5).to_string(index=False), flush=True)
+
+
+if __name__ == "__main__":
+    run()

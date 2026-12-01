@@ -10,4 +10,4 @@
 | [yohannes/xjtu_ncm_regimes.py](yohannes/xjtu_ncm_regimes.py) | Обучение табличных моделей и выбор весов по режимам зарядки. |
 | [yohannes/xjtu_physics_matched.py](yohannes/xjtu_physics_matched.py) | Окна Transformer, функция потерь и обучение. |
 
-Команды из [benchmarks](../benchmarks/README.md) и [experiments/soh](../experiments/soh/README.md) вызывают библиотечный код. Зафиксированные рецепты итоговых моделей хранятся вместе с результатами. [Liu](../processed_results/final_replay/refit_protocol.json) · [Yohannes](../processed_results/pi_ekan/ncm_compact_selection.json)
+Команды [benchmarks](../benchmarks/README.md) вызывают библиотечный код. [Отдельные исследовательские прогоны](../experiments/soh/README.md) запускаются напрямую как модули. Зафиксированные рецепты итоговых моделей хранятся вместе с результатами. [Liu](../processed_results/final_replay/refit_protocol.json) · [Yohannes](../processed_results/pi_ekan/ncm_compact_selection.json)

@@ -132,3 +132,7 @@ def main():
     torch.set_num_threads(2)
     with threadpool_limits(limits=2):
         run()
+
+
+if __name__ == "__main__":
+    main()

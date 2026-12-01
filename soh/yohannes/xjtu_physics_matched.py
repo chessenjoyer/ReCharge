@@ -378,3 +378,7 @@ def main():
     if summary is None:
         summary = pd.read_csv(OUT / "metrics.csv").set_index("model")
     print(summary.round(4).to_string(), flush=True)
+
+
+if __name__ == "__main__":
+    main()

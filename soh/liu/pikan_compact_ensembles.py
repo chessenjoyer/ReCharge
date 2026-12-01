@@ -194,3 +194,7 @@ def main():
     with threadpool_limits(limits=2):
         rows = [run(label, args.output, teacher) for label in args.groups]
     pd.concat(rows, ignore_index=True).to_csv(args.output / "comparison.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()

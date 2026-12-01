@@ -236,3 +236,7 @@ def main():
     folder = OUT.with_name("xjtu_physics_matched") if args.with_transformers else None
     with threadpool_limits(limits=3):
         run(folder)
+
+
+if __name__ == "__main__":
+    main()

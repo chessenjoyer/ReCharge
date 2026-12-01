@@ -197,3 +197,7 @@ def main():
             if args.resume and (result_folder(label) / marker).exists():
                 continue
             stage(COHORTS[NAMES.index(label)], label, kan, torch.device("cuda"))
+
+
+if __name__ == "__main__":
+    main()

@@ -215,3 +215,7 @@ def main():
     if not args.prepare_only:
         with np.load(OUT / 'curves.npz', allow_pickle=False) as data:
             run_baselines(data['curves'], data['labels'], data['cell_ids'], data['splits'])
+
+
+if __name__ == "__main__":
+    main()

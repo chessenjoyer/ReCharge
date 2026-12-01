@@ -370,3 +370,7 @@ def main():
                 run_group(label, all_data, classes, args, stage, args.output)
     if args.stage in ("test", "all"):
         report(args.output)
+
+
+if __name__ == "__main__":
+    main()

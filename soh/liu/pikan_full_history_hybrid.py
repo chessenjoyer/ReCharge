@@ -98,3 +98,7 @@ def main():
         for label in cli.groups:
             run(label, cli.refits, cli.profiles, cli.output)
     report(cli.output)
+
+
+if __name__ == "__main__":
+    main()

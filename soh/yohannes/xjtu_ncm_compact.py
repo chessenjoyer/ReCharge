@@ -188,3 +188,7 @@ def main():
     args = parser.parse_args()
     with threadpool_limits(limits=2):
         run(args.short_root, args.full_root, args.output)
+
+
+if __name__ == "__main__":
+    main()

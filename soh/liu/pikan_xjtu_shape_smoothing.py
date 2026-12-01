@@ -372,3 +372,7 @@ def main():
             run_calibration(profile=True)
         else:
             run()
+
+
+if __name__ == "__main__":
+    main()

@@ -341,3 +341,7 @@ def main():
         run()
     else:
         repeat_frozen_benchmark()
+
+
+if __name__ == "__main__":
+    main()

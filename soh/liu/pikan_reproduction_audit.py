@@ -109,3 +109,7 @@ def audit():
     (OUT / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
     table = result.pivot(index="label", columns="method", values=["rmse_pp", "mape_pct"]).loc[list(NAMES)]
     print(table.round(5).to_string(), flush=True)
+
+
+if __name__ == "__main__":
+    audit()

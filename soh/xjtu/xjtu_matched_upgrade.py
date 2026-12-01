@@ -181,3 +181,7 @@ def main():
     summary["paper_best_model"] = summary.batch.map({k: v[1] for k, v in references.items()})
     summary.to_csv(OUT / "metrics.csv", index=False)
     print(summary.round(4).to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

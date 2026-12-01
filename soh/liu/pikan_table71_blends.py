@@ -228,3 +228,7 @@ def main():
             if args.resume and (OUT / label / "metrics.csv").is_file():
                 continue
             run_case(COHORTS[NAMES.index(label)], label, reader, refs, paper, workbook, kan, device)
+
+
+if __name__ == "__main__":
+    main()

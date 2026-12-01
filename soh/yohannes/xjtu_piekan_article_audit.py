@@ -104,3 +104,7 @@ def run(*, author=AUTHOR, output=OUT):
     fig12 = pd.read_csv(author / "Figures/figure_12/summaries.csv")
     fig12.query("dataset == 'NCM' and panel == 'a'").to_csv(output / "article_loss_ablation.csv", index=False)
     print(summary.round(5).to_string())
+
+
+if __name__ == "__main__":
+    run()

@@ -141,3 +141,7 @@ def main():
     table = pd.DataFrame([dict(model=name, **score(labels, prediction)) for name, prediction in all_predictions.items()])
     table.to_csv(OUT / "metrics.csv", index=False)
     print(table.round(5).to_string(index=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
