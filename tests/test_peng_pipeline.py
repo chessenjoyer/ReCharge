@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from soh.peng_data import read_cells, targets
-from soh.peng_evaluation import score_refits, summarize_seeds
+from soh.peng.data import read_cells, targets
+from soh.peng.evaluation import score_refits, summarize_seeds
 
 
 def test_heldout_mask_is_independent_of_capacity(tmp_path):

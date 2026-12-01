@@ -19,10 +19,10 @@ from soh.architecture_search import summarize
 from soh.cell_similarity import CONFIGS as DONOR_CONFIGS, predict_by_similarity
 from soh.constants import XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
-from soh.peng_data import (WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity,
+from soh.peng.data import (WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity,
                            read_cells, source_folds, split_paths, targets)
-from soh.peng_history import KEY, align, ema, segments_for, smoothed
-from soh.peng_evaluation import paired_intervals
+from soh.peng.history import KEY, align, ema, segments_for, smoothed
+from soh.peng.evaluation import paired_intervals
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 UNITS = ("XJTU-2C", "XJTU-3C", "XJTU-RW", "TJU-1", "TJU-3", "MIT")

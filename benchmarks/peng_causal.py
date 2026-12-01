@@ -17,10 +17,10 @@ from soh.constants import (
     XJTU_PENG2026_BENCHMARK_CSV_ROOT, XJTU_PENG2026_BENCHMARK_SEEDS, XJTU_PENG2026_COMMIT,
 )
 from soh.cycle_data import verify_commit
-from soh.peng_data import (
+from soh.peng.data import (
     WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity, read_cells, source_bounds, source_folds, split_paths, targets,
 )
-from soh.peng_evaluation import MEASURES, rank_source_predictions
+from soh.peng.evaluation import MEASURES, rank_source_predictions
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 

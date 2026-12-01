@@ -23,12 +23,12 @@ test = ["pytest>=8,<10"]
 plots = ["matplotlib>=3.8,<4", "SciencePlots==2.2.2"]
 report = ["python-docx>=1.1,<2"]
 ncm = ["psutil>=7,<8"]
-notebook = ["ipython>=8,<10", "nbformat>=5,<6"]
+notebook = ["ipython>=8,<10", "nbformat>=5,<6", "ipykernel>=6,<8", "jupyterlab>=4,<5"]
 tabpfn = ["tabpfn==10.0.0", "filelock>=3,<4"]
 tabm = ["tabm==0.0.3", "rtdl-num-embeddings==0.0.12"]
 
 [tool.setuptools]
-packages = ["recharge_baseline", "soh", "soh.liu", "soh.xjtu", "soh.yohannes", "soh.release"]
+packages = ["recharge_baseline", "soh", "soh.liu", "soh.peng", "soh.xjtu", "soh.yohannes", "soh.release"]
 
 [tool.setuptools.package-dir]
 recharge_baseline = "Model/recharge_baseline"

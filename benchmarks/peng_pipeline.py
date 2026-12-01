@@ -15,12 +15,12 @@ from soh.constants import (
     XJTU_PENG2026_BENCHMARK_CSV_ROOT, XJTU_PENG2026_BENCHMARK_SEEDS, XJTU_PENG2026_COMMIT,
 )
 from soh.cycle_data import verify_commit
-from soh.peng_data import (
+from soh.peng.data import (
     Cell, FEATURE_VIEWS, WANG_DATA_COMMIT, article_archive, build_features, cell_rows, nominal_capacity, read_cells,
     source_bounds, split_paths, targets,
 )
-from soh.peng_evaluation import MEASURES, score_refits, summarize_seeds
-from soh.peng_selection import candidates, fit_candidate, select_models
+from soh.peng.evaluation import MEASURES, score_refits, summarize_seeds
+from soh.peng.selection import candidates, fit_candidate, select_models
 from soh.soh_models import pinned_kan, predict_model, save_model
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 

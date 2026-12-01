@@ -9,7 +9,7 @@ from sklearn.linear_model import Ridge
 from sklearn.neighbors import NearestNeighbors
 import numpy as np
 
-from soh.peng_data import build_features, source_bounds, targets
+from soh.peng.data import build_features, source_bounds, targets
 
 
 FOLLOWUP_GROUPS = ("XJTU-2C", "XJTU-RW", "XJTU-3C", "TJU-1", "MIT")

@@ -12,7 +12,7 @@ import torch
 from benchmarks.peng_capacity_plateau import FAMILIES, fold_data, run, sweep
 from soh.architecture_search import summarize
 from soh.blend_selection import cell_bagged_weights
-from soh.peng_data import article_archive, cell_rows, nominal_capacity, read_cells, source_folds, split_paths, targets
+from soh.peng.data import article_archive, cell_rows, nominal_capacity, read_cells, source_folds, split_paths, targets
 from soh.soh_models import pinned_kan
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 

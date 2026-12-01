@@ -9,7 +9,7 @@ from sklearn.linear_model import Ridge
 
 from soh.causal_capacity import CANDIDATES, fit_candidate
 from soh.constants import TABPFN_ESTIMATORS, SoHArchitecture
-from soh.peng_evaluation import predict_fixed_batches
+from soh.peng.evaluation import predict_fixed_batches
 from soh.soh_models import fit_model, predict_model
 
 

@@ -4,8 +4,8 @@ from catboost import CatBoostRegressor
 import numpy as np
 
 from soh.constants import BENCHMARK_THREADS, SOH_ARCHITECTURES, SOH_TABPFN
-from soh.peng_data import FEATURE_VIEWS, build_features, cell_rows, source_bounds, source_folds, targets
-from soh.peng_evaluation import rank_source_predictions
+from soh.peng.data import FEATURE_VIEWS, build_features, cell_rows, source_bounds, source_folds, targets
+from soh.peng.evaluation import rank_source_predictions
 from soh.soh_models import battery_weights, fit_model, predict_model
 
 

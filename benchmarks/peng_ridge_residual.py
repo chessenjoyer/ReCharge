@@ -1,4 +1,4 @@
-"""Test an additive boosting correction to Ridge on five strict-online Peng groups."""
+"""Compare Ridge, boosting and a boosted Ridge residual on Peng's held-out cells."""
 
 import argparse
 import hashlib
@@ -12,63 +12,98 @@ from sklearn.linear_model import Ridge
 from threadpoolctl import threadpool_limits
 
 from soh.architecture_search import summarize
-from soh.peng_challengers import FOLLOWUP_GROUPS
-from soh.peng_data import build_features, source_bounds, targets
-from soh.peng_run_data import load_groups
+from soh.peng.challengers import FOLLOWUP_GROUPS
+from soh.peng.data import build_features, source_bounds, targets
+from soh.peng.run_data import load_groups
 
 MODELS = ["base_ridge", "boost", "correction"]
 
 
+def fit_predict(x_train, y_train, x_eval, seed):
+    ridge = Ridge(alpha=1).fit(x_train, y_train)
+    residual = y_train - ridge.predict(x_train)
+    correction = HistGradientBoostingRegressor(random_state=seed).fit(x_train, residual)
+    boost = HistGradientBoostingRegressor(random_state=seed).fit(x_train, y_train)
+    return {
+        "base_ridge": ridge.predict(x_eval),
+        "boost": boost.predict(x_eval),
+        "correction": correction.predict(x_eval),
+    }
+
+
 def forecasts(train, query, api, seed, context, nominal, models):
-    y = targets(train, nominal)
-    idx, _ = api.subsample(np.arange(len(y)), y, api.context_cap, seed)
-    if hashlib.sha256(np.asarray(idx, dtype="<i8").tobytes()).hexdigest() != context["sample_sha256"]:
+    """Use the same training rows and feature order as the benchmark ensemble."""
+    y_train = targets(train, nominal)
+    rows, _ = api.subsample(np.arange(len(y_train)), y_train, api.context_cap, seed)
+    sample_hash = hashlib.sha256(np.asarray(rows, dtype="<i8").tobytes()).hexdigest()
+    if sample_hash != context["sample_sha256"]:
         raise ValueError("Different training context")
-    bounds = source_bounds(train)
-    x, q = [build_features(c, *bounds, ["history"], api, age_last=False)["history"] for c in (train, query)]
-    x, y = x[idx], y[idx]
-    ridge = Ridge(alpha=1).fit(x, y)
-    def boost(target):
-        return HistGradientBoostingRegressor(random_state=seed).fit(x, target).predict(q)
-    return dict(base_ridge=ridge.predict(q), boost=boost(y), correction=boost(y - ridge.predict(x)))
+    lower, span = source_bounds(train)
+
+    def features(cells):
+        return build_features(cells, lower, span, ["history"], api, age_last=False)["history"]
+
+    return fit_predict(features(train)[rows], y_train[rows], features(query), seed)
 
 
-def run(root, out):
+def score(frame, prediction):
+    cells = frame.index.get_level_values("cell").to_numpy()
+    metrics, _ = summarize(cells, frame.target.to_numpy(), np.asarray(prediction))
+    return metrics
+
+
+def select_weight(validation):
+    """Minimize macro RMSE on held-out validation batteries. Ties use the smaller weight."""
+    records = []
+    for weight in np.arange(101) / 100:
+        prediction = validation.base_ridge + weight * validation.correction
+        records.append({"weight": weight, **score(validation, prediction)})
+    scores = pd.DataFrame(records)
+    best = scores.loc[scores.macro_rmse_pp.idxmin(), "weight"]
+    return float(best), scores
+
+
+def test_scores(group, weight):
+    records = []
+    for seed, frame, incumbent in group.test_frames(MODELS, forecasts):
+        predictions = {
+            "ridge": frame.base_ridge,
+            "boost": frame.boost,
+            "corrected": frame.base_ridge + weight * frame.correction,
+            "main": incumbent,
+        }
+        for model, prediction in predictions.items():
+            records.append({"group": group.name, "seed": seed, "model": model, **score(frame, prediction)})
+    return pd.DataFrame(records)
+
+
+def run(root, out, run_dir=None):
     out.mkdir(parents=True, exist_ok=True)
-    groups = list(load_groups(root, FOLLOWUP_GROUPS))
-    plans, validation, test = {}, [], []
+    groups = list(load_groups(root, FOLLOWUP_GROUPS, run_dir))
+    weights, validation = {}, []
     for group in groups:
         frame = group.validation_frame(MODELS, forecasts)
-        ids = frame.index.get_level_values("cell").to_numpy()
-        losses = []
-        for weight in np.arange(101) / 100:
-            pred = frame.base_ridge + weight * frame.correction
-            metrics, _ = summarize(ids, frame.target.to_numpy(), pred.to_numpy())
-            losses.append(metrics["macro_rmse_pp"])
-            validation.append(dict(group=group.name, weight=weight, **metrics))
-        plans[group.name] = int(np.argmin(losses)) / 100
+        weights[group.name], scores = select_weight(frame)
+        scores.insert(0, "group", group.name)
+        validation.append(scores)
+
     lock = out / "weights.json"
-    if lock.exists() and json.loads(lock.read_bytes()) != plans:
+    if lock.exists() and json.loads(lock.read_bytes()) != weights:
         raise ValueError("Existing validation weights differ")
-    lock.write_text(json.dumps(plans, indent=2), encoding="utf8")
-    pd.DataFrame(validation).to_csv(out / "validation.csv", index=False)
-    for group in groups:
-        for seed, frame, incumbent in group.test_frames(MODELS, forecasts):
-            ids = frame.index.get_level_values("cell").to_numpy()
-            corrected = frame.base_ridge + plans[group.name] * frame.correction
-            for name, pred in (("ridge", frame.base_ridge), ("boost", frame.boost),
-                               ("corrected", corrected), ("main", incumbent)):
-                metrics, _ = summarize(ids, frame.target.to_numpy(), pred.to_numpy())
-                test.append(dict(group=group.name, seed=seed, model=name, **metrics))
-    data = pd.DataFrame(test)
-    data.to_csv(out / "test_by_seed.csv", index=False)
-    data.groupby(["group","model"])[["macro_rmse_pp","macro_mape_pct"]].median().to_csv(out / "summary.csv")
+    lock.write_text(json.dumps(weights, indent=2), encoding="utf8")
+    pd.concat(validation).to_csv(out / "validation.csv", index=False)
+
+    test = pd.concat([test_scores(group, weights[group.name]) for group in groups])
+    test.to_csv(out / "test_by_seed.csv", index=False)
+    metrics = ["macro_rmse_pp", "macro_mape_pct"]
+    test.groupby(["group", "model"])[metrics].median().to_csv(out / "summary.csv")
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--artifacts", required=True, type=Path)
-    p.add_argument("--output", required=True, type=Path)
-    args = p.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--artifacts", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--run-dir", type=Path, help="Output of full_run containing peng, tabm and peng_neural")
+    args = parser.parse_args()
     with threadpool_limits(limits=2):
-        run(args.artifacts, args.output)
+        run(args.artifacts, args.output, args.run_dir)

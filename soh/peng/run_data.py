@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from soh.peng_data import (article_archive, cell_rows, nominal_capacity, read_cells,
+from soh.peng.data import (article_archive, cell_rows, nominal_capacity, read_cells,
                            source_folds, split_paths, targets)
-from soh.peng_history import KEY, align
+from soh.peng.history import KEY, align
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 
@@ -72,15 +72,23 @@ class PengGroup:
             yield seed, frame, neural.selected
 
 
-def load_groups(artifacts, names):
+def load_groups(artifacts, names, run_dir=None):
+    """Read a full_run output, or the three published run directories in artifacts."""
+    if run_dir is None:
+        reference = artifacts / "soh_peng_full_20261201"
+        tabular = artifacts / "soh_peng_tabm_20261201"
+        neural_run = artifacts / "soh_peng_neural_blends_dec01"
+    else:
+        reference = run_dir / "peng"
+        tabular = run_dir / "tabm"
+        neural_run = run_dir / "peng_neural"
     sources = artifacts / "article_sources"
     repo = sources / "peng_srl_soh"
     api = author_api(repo.resolve())
     archive, _ = article_archive(repo)
     groups = {name: (dataset, batch) for name, dataset, batch in api.data.FIT_UNITS}
     for name in names:
-        ref, tab, neural = [artifacts / folder / name for folder in (
-            "soh_peng_full_20261201", "soh_peng_tabm_20261201", "soh_peng_neural_blends_dec01")]
+        ref, tab, neural = reference / name, tabular / name, neural_run / name
         ds, batch = groups[name]
         roster = archive[name]
         train, test = split_paths(sources / "wang_pinn4soh_full/data", ds, batch, roster, api)

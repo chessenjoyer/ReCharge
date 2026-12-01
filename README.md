@@ -4,6 +4,17 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 [Исследование в Word](benchmarks/reports/SoH_ensembles_supervisor.docx) · [Исследование в PDF](benchmarks/reports/SoH_research_report.pdf) · [Сравнение со статьями](#recharge-и-результаты-статей) · [Описание моделей](#описание-моделей) · [Как подбираются веса](#как-подбираются-веса-ансамбля) · [Как повторить обучение](benchmarks/README.md)
 
+## С чего начать
+
+| Что хотите сделать | Откройте |
+|---|---|
+| Увидеть результаты ReCharge рядом с результатами статей | [Ноутбук сравнения](Notebooks/Compare_SoH.ipynb) · [Таблицы ниже](#recharge-и-результаты-статей) |
+| Проследить один эксперимент от строки CSV до ошибки на тестовой батарее | [Peng · обучение Ridge и поправки бустингом](Notebooks/Peng_Ridge_boosting.ipynb) |
+| Найти данные, код обучения и метрики конкретной статьи | [Каталог по пяти статьям](Notebooks/README.md#от-исходных-данных-до-сравнения) |
+| Повторить весь эксперимент | [Установка и запуск](#воспроизведение) · [Этапы с входами и выходами](benchmarks/stages.py) |
+
+Папки устроены по ходу эксперимента. [Data](Data/README.md) описывает источники, [dataloader](dataloader/README.md) готовит данные Liu, [Model](Model/README.md) содержит исходные бейзлайны, а [soh](soh/README.md) — текущие модели, признаки и разбиения. Из [Notebooks](Notebooks/README.md) можно перейти к обучению в [benchmarks](benchmarks/README.md), затем к [таблицам](processed_results/README.md) и [рисункам](Figures).
+
 ## Воспроизведение
 
 [Гайд по репозиторию: что запускать и какой файл за что отвечает](GUIDE.md)
@@ -64,7 +75,7 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 
 Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. В сводке у каждой группы одинаковый вес. Состав модели выбирался отдельно для каждой группы. Последний столбец показывает пример для XJTU, а раскрываемые таблицы ниже — состав и веса для каждой строки с метриками.
 
-В составе ReCharge суффикс указывает параметр дерева. У `catboost_d6` глубина дерева равна 6. У `histgb_l31` каждое дерево может иметь до 31 листа. Лист — конечный узел, который задаёт поправку к прогнозу. [Параметры в коде](soh/peng_tuned_models.py)
+В составе ReCharge суффикс указывает параметр дерева. У `catboost_d6` глубина дерева равна 6. У `histgb_l31` каждое дерево может иметь до 31 листа. Лист — конечный узел, который задаёт поправку к прогнозу. [Параметры в коде](soh/peng/tuned_models.py)
 
 ### Online — оценка по доступной истории
 
@@ -341,11 +352,11 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 
 ### Навигация по репозиторию
 
-Чтобы проследить одну оценку SoH от исходного файла до тестовой метрики, начните с разбиения в [peng_data.py](soh/peng_data.py). Затем посмотрите, как [peng_run_data.py](soh/peng_run_data.py) сопоставляет прогнозы по батарее и циклу, и как [peng_challengers.py](soh/peng_challengers.py) обучает регрессии на тренировочных ячейках. В [peng_online_ablation.py](benchmarks/peng_online_ablation.py) функция `select_group` выбирает веса на валидации, а `test_group` применяет сохранённые веса. [Результаты проверки сглаживания и PLS](processed_results/peng_online_ablation/README.md)
+Чтобы проследить одну оценку SoH от исходного файла до тестовой метрики, начните с разбиения в [data.py](soh/peng/data.py). Затем посмотрите, как [run_data.py](soh/peng/run_data.py) сопоставляет прогнозы по батарее и циклу, и как [challengers.py](soh/peng/challengers.py) обучает регрессии на тренировочных ячейках. В [peng_online_ablation.py](benchmarks/peng_online_ablation.py) функция `select_group` выбирает веса на валидации, а `test_group` применяет сохранённые веса. [Результаты проверки сглаживания и PLS](processed_results/peng_online_ablation/README.md)
 
 | Что посмотреть | Где открыть |
 |---|---|
-| Формат CSV, разбиения по батареям и подготовка признаков | [Данные](Data/README.md) · [Загрузчик Peng](soh/peng_data.py) |
+| Формат CSV, разбиения по батареям и подготовка признаков | [Данные](Data/README.md) · [Загрузчик Peng](soh/peng/data.py) |
 | Выбор моделей и весов на валидационных батареях | [Первоначальный подбор](benchmarks/peng_tuned.py) · [Смешивание прогнозов](soh/blend_selection.py) |
 | Размеры LSTM, GRU, Transformer, KAN и PI-KAN | [Подбор до плато](benchmarks/peng_capacity_plateau.py) · [Метрики всех размеров на валидации](processed_results/online_neural_blends/capacity_curves.csv) |
 | Составы online-ансамблей | [Основной прогон Peng](benchmarks/peng_online_neural_blends.py) · [Подбор по сходству на шести группах](benchmarks/peng_followup_neural_blends.py) · [Итоговые веса и тестовые метрики](processed_results/online_neural_blends/comparisons.csv) |
@@ -372,7 +383,7 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 ### Какие данные получает модель
 
 - **Peng, таблица 10 (online, Pipeline B).** Для каждого из 16 признаков заряда минимум и максимум рассчитываются по обучающим ячейкам. К тестовой ячейке применяется та же шкала. Отдельный входной признак — индекс сохранённой записи внутри ячейки, начиная с нуля, делённый на 200. На 101-й сохранённой записи он равен 0,5 независимо от того, сколько ещё проработает батарея. [Статья, разделы 2.2–2.3](https://www.mdpi.com/1996-1073/19/20/4805) · [Нормировка в коде Peng](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/battery_lab/data_adapters.py#L221-L246)
-- **Входы Peng.** `raw` содержит 17 значений (16 масштабированных признаков текущего заряда и индекс / 200). `srl` содержит 33 значения за счёт 16 отклонений от первого наблюдения. `history` содержит 81 значение за счёт четырёх дополнительных наборов по 16 признаков. Во всех трёх вариантах присутствует индекс / 200. В ретроспективном Pipeline A авторы используют экстремумы и длину полной записи каждой ячейки. [Формирование матрицы Peng](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp50_linear_baseline.py#L95-L135) · [Воспроизведение в ReCharge](soh/peng_data.py)
+- **Входы Peng.** `raw` содержит 17 значений (16 масштабированных признаков текущего заряда и индекс / 200). `srl` содержит 33 значения за счёт 16 отклонений от первого наблюдения. `history` содержит 81 значение за счёт четырёх дополнительных наборов по 16 признаков. Во всех трёх вариантах присутствует индекс / 200. В ретроспективном Pipeline A авторы используют экстремумы и длину полной записи каждой ячейки. [Формирование матрицы Peng](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp50_linear_baseline.py#L95-L135) · [Воспроизведение в ReCharge](soh/peng/data.py)
 - **`history`** — признаки с учётом предыдущих наблюдений. **`trend`** в моделях Peng/ReCharge добавляет к текущим признакам две экспоненциальные средние с периодами 5 и 25 наблюдений и отклонение медленной средней от начального уровня. Начальный уровень рассчитывается по первым доступным наблюдениям, максимум по восьми. [Расчёт признаков](soh/causal_capacity.py)
 - **Окно из десяти наблюдений** используется в последнем подборе размеров LSTM, GRU, Transformer, KAN и PI-KAN. В начале истории недостающие позиции заполняются первым наблюдением этой же ячейки. У Yohannes в режиме «до заряда» последняя доступная запись относится к предыдущему циклу. [Формирование окон](benchmarks/peng_sequence_capacity.py) · [Входы Yohannes](benchmarks/yohannes_online_neural_blends.py)
 
@@ -388,7 +399,7 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 | `donor_local_ridge` | Сравнивает начало истории новой ячейки с обучающими ячейками. При подгонке Ridge наблюдения более похожих ячеек получают больший вес. |
 | GBDT, CatBoost, HistGB | Последовательно строят деревья, каждое уточняет предыдущую оценку. `gbdt_raw` — авторский бустинг Peng на признаках текущего цикла. В `catboost_d6` глубина дерева равна 6. HistGB разбивает числовые признаки на интервалы. В `histgb_l7` и `histgb_l31` число задаёт максимум листьев одного дерева. |
 
-[Реализации Ridge, CatBoost и HistGB](soh/peng_tuned_models.py) · [PLS, сплайны и RBF](soh/causal_capacity.py) · [Ядерные модели](benchmarks/peng_online_challenge.py) · [Ridge с учётом сходства ячеек](soh/cell_similarity.py)
+[Реализации Ridge, CatBoost и HistGB](soh/peng/tuned_models.py) · [PLS, сплайны и RBF](soh/causal_capacity.py) · [Ядерные модели](benchmarks/peng_online_challenge.py) · [Ridge с учётом сходства ячеек](soh/cell_similarity.py)
 
 ### Нейросети ReCharge
 
@@ -403,7 +414,7 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 | TabPFN | Предобученная табличная модель. Получает в качестве контекста примеры обучающих батарей с известным SoH и оценивает SoH для новой строки. В этом эксперименте веса предобученной сети фиксированы. |
 | TabM | Табличная сеть с общими параметрами и двумя совместно обучаемыми головами. При прогнозе их оценки усредняются. Вес `tabm_raw` или `tabm_history` в таблице относится ко всей паре. |
 
-[LSTM, GRU и Transformer](benchmarks/peng_sequence_capacity.py) · [KAN и физические штрафы](soh/soh_models.py) · [MLP и PI-MLP у Yohannes](soh/yohannes/chemistry_models.py) · [TabPFN](soh/peng_tuned_models.py) · [TabM](benchmarks/peng_tabm.py)
+[LSTM, GRU и Transformer](benchmarks/peng_sequence_capacity.py) · [KAN и физические штрафы](soh/soh_models.py) · [MLP и PI-MLP у Yohannes](soh/yohannes/chemistry_models.py) · [TabPFN](soh/peng/tuned_models.py) · [TabM](benchmarks/peng_tabm.py)
 
 ### Авторские модели для сравнения
 

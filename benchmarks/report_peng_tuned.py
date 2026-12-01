@@ -9,8 +9,8 @@ import numpy as np
 import pandas as pd
 
 from soh.architecture_search import summarize
-from soh.peng_data import article_archive, build_features, nominal_capacity, read_cells, source_bounds, split_paths, targets
-from soh.peng_evaluation import MEASURES
+from soh.peng.data import article_archive, build_features, nominal_capacity, read_cells, source_bounds, split_paths, targets
+from soh.peng.evaluation import MEASURES
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 

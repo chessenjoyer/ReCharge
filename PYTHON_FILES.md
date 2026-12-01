@@ -49,6 +49,7 @@
 | [report_online_neural_blends.py](benchmarks/report_online_neural_blends.py) | Collect completed online refits, verify old metrics and match author rows before release. |
 | [report_peng_tuned.py](benchmarks/report_peng_tuned.py) | Verify strict-online forecasts and export compact comparisons with Peng and the previous run. |
 | [search.py](benchmarks/search.py) | Launch battery-disjoint SoH architecture search. |
+| [stages.py](benchmarks/stages.py) | Порядок команд, входы и выходы полного обучения по пяти статьям. |
 | [summary.py](benchmarks/summary.py) | Command interface for :mod:`soh.release.summary`. |
 | [train_author_soh.py](benchmarks/train_author_soh.py) | Refit the published PINN4SOH, PIKAN or PGKAN with the authors' data loader. |
 | [update_blend_readme.py](benchmarks/update_blend_readme.py) | Render or verify the SoH comparisons in the README from the released result tables. |
@@ -89,13 +90,6 @@
 | [cell_similarity.py](soh/cell_similarity.py) | Online ridge regression and residual transfer conditioned on early charge measurements. |
 | [constants.py](soh/constants.py) | Paths, data protocols, seeds and experiment settings for ReCharge SoH. |
 | [cycle_data.py](soh/cycle_data.py) | Battery splits and features for the historical and causal SoH protocols. |
-| [peng_challengers.py](soh/peng_challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
-| [peng_data.py](soh/peng_data.py) | Peng Table 10 battery splits, strict-online reader, and causal feature views. |
-| [peng_evaluation.py](soh/peng_evaluation.py) | Score fixed predictions per battery and aggregate Peng's five refits. |
-| [peng_history.py](soh/peng_history.py) | Alignment and causal filtering of ordered Peng cell trajectories. |
-| [peng_run_data.py](soh/peng_run_data.py) | Read aligned cached forecasts and battery-level folds for the two Peng follow-ups. |
-| [peng_selection.py](soh/peng_selection.py) | Fit and rank candidate models using only Peng source batteries. |
-| [peng_tuned_models.py](soh/peng_tuned_models.py) | Candidate grid for the battery-disjoint strict-online Peng experiment. |
 | [soh_models.py](soh/soh_models.py) | Comparable per-cycle regressors with paired physics ablations. |
 | [trend_constraint.py](soh/trend_constraint.py) | Two-branch charge-history network with matched growth-penalty controls. |
 
@@ -132,6 +126,19 @@
 | [pikan_xjtu_transfer_physics.py](soh/liu/pikan_xjtu_transfer_physics.py) | Run XJTU transfer training, validation, replay, and reporting. |
 | [transfer_models.py](soh/liu/transfer_models.py) | XJTU cohorts, Opt training and transfer regressors shared by the Liu experiments. |
 | [transfer_report.py](soh/liu/transfer_report.py) | Summarize frozen XJTU transfer experiments and render the article comparisons. |
+
+## soh/peng
+
+| Файл | Назначение |
+|---|---|
+| [__init__.py](soh/peng/__init__.py) | Пакет протокола Peng. |
+| [challengers.py](soh/peng/challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
+| [data.py](soh/peng/data.py) | Peng Table 10 battery splits, strict-online reader, and causal feature views. |
+| [evaluation.py](soh/peng/evaluation.py) | Score fixed predictions per battery and aggregate Peng's five refits. |
+| [history.py](soh/peng/history.py) | Alignment and causal filtering of ordered Peng cell trajectories. |
+| [run_data.py](soh/peng/run_data.py) | Read aligned cached forecasts and battery-level folds for the two Peng follow-ups. |
+| [selection.py](soh/peng/selection.py) | Fit and rank candidate models using only Peng source batteries. |
+| [tuned_models.py](soh/peng/tuned_models.py) | Candidate grid for the battery-disjoint strict-online Peng experiment. |
 
 ## soh/release
 

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 
 from soh.causal_capacity import CANDIDATES, charge_views, fit_candidate
-from soh.peng_data import Cell, source_bounds
+from soh.peng.data import Cell, source_bounds
 
 
 def test_charge_views_are_prefix_invariant_and_reset_between_batteries():

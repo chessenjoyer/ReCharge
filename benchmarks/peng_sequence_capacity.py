@@ -14,7 +14,7 @@ from soh.architecture_search import summarize
 from soh.causal_capacity import charge_views
 from soh.blend_selection import cell_bagged_weights
 from soh.constants import PROCESSED_RESULTS, SOH_SEARCH_BATCH_SIZE, SOH_SEARCH_LR, SoHArchitecture
-from soh.peng_data import article_archive, cell_rows, read_cells, source_bounds, source_folds, split_paths, targets
+from soh.peng.data import article_archive, cell_rows, read_cells, source_bounds, source_folds, split_paths, targets
 from soh.soh_models import battery_weights, fit_model, pinned_kan, predict_model
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 

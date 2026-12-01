@@ -9,10 +9,10 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 
 from benchmarks.peng_online_challenge import forecasts
-from soh.peng_history import KEY, align, segments_for, smoothed
+from soh.peng.history import KEY, align, segments_for, smoothed
 from soh.constants import PROJECT_ROOT, XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
-from soh.peng_data import (WANG_DATA_COMMIT, article_archive, cell_rows, read_cells,
+from soh.peng.data import (WANG_DATA_COMMIT, article_archive, cell_rows, read_cells,
                            source_folds, split_paths, targets)
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 

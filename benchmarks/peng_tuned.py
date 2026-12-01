@@ -18,10 +18,10 @@ from soh.architecture_search import sha256, summarize
 from soh.causal_capacity import charge_views
 from soh.constants import SOH_SEARCH_FOLDS, TABPFN_V3_SHA256, XJTU_PENG2026_BENCHMARK_SEEDS, XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
-from soh.peng_data import (WANG_DATA_COMMIT, article_archive, build_features, cell_rows, nominal_capacity,
+from soh.peng.data import (WANG_DATA_COMMIT, article_archive, build_features, cell_rows, nominal_capacity,
                            read_cells, source_bounds, source_folds, split_paths, targets)
-from soh.peng_evaluation import MEASURES, rank_source_predictions
-from soh.peng_tuned_models import candidate_grid, predict_trial
+from soh.peng.evaluation import MEASURES, rank_source_predictions
+from soh.peng.tuned_models import candidate_grid, predict_trial
 from soh.soh_models import pinned_kan
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 

@@ -8,11 +8,11 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from soh.peng_challengers import FOLLOWUP_GROUPS as GROUPS, new_predictions
-from soh.peng_history import KEY, segments_for, smoothed
+from soh.peng.challengers import FOLLOWUP_GROUPS as GROUPS, new_predictions
+from soh.peng.history import KEY, segments_for, smoothed
 from soh.architecture_search import summarize
 from soh.constants import PROCESSED_RESULTS
-from soh.peng_run_data import load_groups
+from soh.peng.run_data import load_groups
 
 
 
