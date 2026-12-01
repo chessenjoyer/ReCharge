@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import DEFAULT_SEED
 from soh.blend_selection import select_blend
 

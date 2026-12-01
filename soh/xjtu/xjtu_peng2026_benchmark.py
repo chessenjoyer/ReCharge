@@ -1,12 +1,9 @@
 """Re-run Peng et al. (2026) Table 10 on XJTU and compare source-only tuning."""
 
 import argparse
-from functools import cache
 import hashlib
 import json
-import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -32,23 +29,9 @@ from soh.constants import (
     XJTU_PENG2026_BENCHMARK_SEEDS as SEEDS,
     XJTU_PENG2026_BENCHMARK_XJTU_BATCHES as XJTU_BATCHES,
 )
+from soh.peng.data import author_api
 from soh.cycle_data import verify_commit
 from soh.soh_models import fit_model, fit_tabpfn
-
-
-@cache
-def author_api(source=AUTHOR):
-    if not (source / "battery_lab" / "data_adapters.py").is_file():
-        raise FileNotFoundError(f"Missing Peng source in {source}. See experiments/soh/README.md.")
-    sys.path.insert(0, str(source))
-    try:
-        from battery_lab import data_adapters
-        from battery_lab.protocols import CONTEXT_CAP, subsample_context
-        from experiments.bexp50_linear_baseline import MODELS, assemble, build_xy, evaluate
-    finally:
-        sys.path.remove(str(source))
-    return SimpleNamespace(data=data_adapters, context_cap=CONTEXT_CAP, subsample=subsample_context,
-                           models=MODELS, assemble=assemble, build_xy=build_xy, evaluate=evaluate)
 
 
 def configs():

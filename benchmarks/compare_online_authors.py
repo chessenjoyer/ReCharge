@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import LIU_COHORTS, TABLE71_BLENDS_NAMES
 
 ONLINE_MODEL = "new_cell_bagged"

@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import assemble, summarize
+from soh.architecture_search import assemble
+from soh.metrics import summarize
 from soh.constants import (
     BENCHMARK_THREADS,
     DEFAULT_SEED,

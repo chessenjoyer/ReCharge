@@ -1,7 +1,6 @@
 """Train-only scaled regressors and causal filters on six prespecified Peng cohorts."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
@@ -15,15 +14,24 @@ from sklearn.linear_model import Ridge
 from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.cell_similarity import CONFIGS as DONOR_CONFIGS, predict_by_similarity
 from soh.constants import XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
-from soh.peng.data import (WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity,
-                           read_cells, source_folds, split_paths, targets)
+from soh.peng.data import (
+    WANG_DATA_COMMIT,
+    article_archive,
+    author_api,
+    cell_rows,
+    nominal_capacity,
+    read_cells,
+    source_folds,
+    split_paths,
+    targets,
+    training_context,
+)
 from soh.peng.history import KEY, align, ema, segments_for, smoothed
 from soh.peng.evaluation import paired_intervals
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 UNITS = ("XJTU-2C", "XJTU-3C", "XJTU-RW", "TJU-1", "TJU-3", "MIT")
 # View, kernel bandwidth multiplier, ridge penalty. All candidates use the same label budget.
@@ -52,10 +60,7 @@ def features(cells, view):
 
 def forecasts(source, query, nominal, author, seed, names, expected, *, equal_donors=False):
     y = targets(source, nominal)
-    ids, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
-    digest = hashlib.sha256(np.asarray(ids, dtype="<i8").tobytes()).hexdigest()
-    if (digest, len(ids)) != (expected["sample_sha256"], expected["rows"]):
-        raise ValueError("Training context differs from the released run")
+    ids, _ = training_context(author, y, seed, expected)
     donors = sorted(set(names).intersection(DONOR_CONFIGS))
     output = predict_by_similarity(source, query, ids, y[ids], donors, equal_donors=equal_donors) if donors else {}
     trend_names = sorted(n for n in names if n.startswith("trend_"))

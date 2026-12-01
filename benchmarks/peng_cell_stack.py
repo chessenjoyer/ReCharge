@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.blend_selection import cell_bagged_weights
 from soh.constants import MAX_ENSEMBLE_MODELS
 from soh.peng.evaluation import paired_intervals

@@ -1,85 +1,33 @@
 """Source-battery validation of wider KANs and sequence encoders on XJTU-2C."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import torch
-from torch import nn
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.causal_capacity import charge_views
 from soh.blend_selection import cell_bagged_weights
-from soh.constants import PROCESSED_RESULTS, SOH_SEARCH_BATCH_SIZE, SOH_SEARCH_LR, SoHArchitecture
-from soh.peng.data import article_archive, cell_rows, read_cells, source_bounds, source_folds, split_paths, targets
-from soh.soh_models import battery_weights, fit_model, pinned_kan, predict_model
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
+from soh.constants import PROCESSED_RESULTS, SoHArchitecture
+from soh.peng.data import (
+    article_archive,
+    author_api,
+    cell_rows,
+    read_cells,
+    source_bounds,
+    source_folds,
+    split_paths,
+    targets,
+    training_context,
+)
+from soh.sequence_models import EPOCHS, WINDOW, SequenceRegressor, fit_sequence, trailing_windows
+from soh.soh_models import fit_model, pinned_kan, predict_model
 
 
-EPOCHS = 35
-WINDOW = 10
 SEED = 0
-
-
-def trailing_windows(x, cell_ids):
-    # Repeat the first available observation for short prefixes, independently per cell.
-    rows = np.arange(len(x))
-    starts = np.r_[True, cell_ids[1:] != cell_ids[:-1]]
-    first = np.maximum.accumulate(np.where(starts, rows, 0))
-    indices = np.maximum(first[:, None], rows[:, None] - np.arange(WINDOW - 1, -1, -1))
-    return x[indices]
-
-
-class SequenceRegressor(nn.Module):
-    def __init__(self, family, features, width):
-        super().__init__()
-        self.project = nn.Identity()
-        if family == "transformer":
-            self.project = nn.Linear(features, width)
-            self.position = nn.Parameter(torch.zeros(WINDOW, width))
-            nn.init.normal_(self.position, std=.02)
-            self.encoder = nn.TransformerEncoderLayer(width, 4, width * 2, dropout=.1, batch_first=True)
-        else:
-            self.position = None
-            recurrent = {"lstm": nn.LSTM, "gru": nn.GRU}[family]
-            self.encoder = recurrent(features, width, batch_first=True)
-        self.output = nn.Linear(width, 1)
-        nn.init.normal_(self.output.weight, std=.01)
-        nn.init.zeros_(self.output.bias)
-
-    def forward(self, x):
-        if self.position is None:
-            sequence, _ = self.encoder(x)
-        else:
-            # Only the last token is read. Every token is at or before the prediction time.
-            sequence = self.encoder(self.project(x) + self.position)
-        return 1 + self.output(sequence[:, -1]).squeeze(-1)
-
-
-def fit_sequence(family, width, x, y, cells, indices, query, device, seed):
-    torch.manual_seed(seed)
-    network = SequenceRegressor(family, x.shape[-1], width).to(device)
-    optimizer = torch.optim.AdamW(network.parameters(), lr=SOH_SEARCH_LR)
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, EPOCHS)
-    generator = torch.Generator(device=device).manual_seed(seed)
-    values, labels, weights = [torch.as_tensor(a, device=device, dtype=torch.float32)
-                               for a in (x[indices], y[indices], battery_weights(cells[indices]))]
-    for _ in range(EPOCHS):
-        for batch in torch.randperm(len(labels), device=device, generator=generator).split(SOH_SEARCH_BATCH_SIZE):
-            loss = (weights[batch] * (network(values[batch]) - labels[batch]).square()).mean()
-            optimizer.zero_grad(set_to_none=True)
-            loss.backward()
-            nn.utils.clip_grad_norm_(network.parameters(), 1.)
-            optimizer.step()
-        schedule.step()
-    network.eval()
-    with torch.inference_mode():
-        prediction = np.concatenate([network(torch.as_tensor(query[i:i+512], dtype=torch.float32, device=device)).cpu().numpy()
-                                     for i in range(0, len(query), 512)])
-    return prediction, sum(p.numel() for p in network.parameters())
 
 
 def candidates(x, cells, cycles, labels, indices, query, query_ids, device, kan, seed):
@@ -127,8 +75,7 @@ def evaluate_test(args, train, test_paths, archive, author, kan, locked, ref):
     reference_test = pd.read_csv(args.reference / "test_predictions.csv.gz")
     results, by_cell = [], []
     for seed in range(5):
-        indices, _ = author.subsample(np.arange(len(x)), labels, author.context_cap, seed)
-        assert hashlib.sha256(np.asarray(indices, dtype="<i8").tobytes()).hexdigest() == contexts[str(seed)]["sample_sha256"]
+        indices, _ = training_context(author, labels, seed, contexts[str(seed)])
         frame = reference_test.loc[reference_test.seed == seed].copy()
         np.testing.assert_array_equal(frame.cell, query_ids)
         np.testing.assert_array_equal(frame.original_row, query_rows)
@@ -192,8 +139,7 @@ def main():
         mask = np.isin(ids, valid_ids)
         np.testing.assert_array_equal(ids[mask], valid_ids)
         labels = targets(source, 2.)
-        indices, _ = author.subsample(np.arange(len(x)), labels, author.context_cap, SEED)
-        assert hashlib.sha256(np.asarray(indices, dtype="<i8").tobytes()).hexdigest() == expected["sample_sha256"]
+        indices, _ = training_context(author, labels, SEED, expected)
         for key, predictions, count in candidates(x, cells, cycles, labels, indices, query, valid_ids, args.device, kan, SEED):
             parameters[key] = count
             pred.loc[mask, key] = predictions

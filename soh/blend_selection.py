@@ -3,6 +3,7 @@
 import numpy as np
 from scipy.optimize import minimize, minimize_scalar
 
+from soh.metrics import summarize
 from soh.constants import MAX_ENSEMBLE_MODELS
 
 
@@ -103,3 +104,47 @@ def select_blend(predictions, target, cells, best_model):
         combined = (1 - w) * combined + w * errors[name]
         cost = next_cost
     return chosen, cost
+
+
+def validation_score(ids, target, prediction):
+    metrics, _ = summarize(ids, target, np.asarray(prediction))
+    return np.sqrt(metrics["macro_rmse_pp"] * metrics["macro_mape_pct"])
+
+
+def mix(frame, weights):
+    return sum(frame[name].to_numpy() * weight for name, weight in weights.items())
+
+
+def freeze_blend(frame, pool, old, neural, tabm):
+    """Choose among the incumbent, neural and mixed Peng ensembles on validation cells."""
+    cells, target = frame.cell.to_numpy(), frame.target.to_numpy()
+    weights = cell_bagged_weights(frame[pool], target, cells)
+    mixed = {name: float(w) for name, w in zip(pool, weights, strict=True) if w > 0}
+    options = {"incumbent": old, "neural": neural}
+    if tabm in mixed and len(mixed) == MAX_ENSEMBLE_MODELS:
+        # TabM uses two heads. Drop one other component to stay within the budget.
+        for name in mixed:
+            if name != tabm:
+                options["mixed_without_" + name] = {
+                    k: w / (1 - mixed[name]) for k, w in mixed.items() if k != name
+                }
+    else:
+        options["mixed"] = mixed
+    costs = {name: float(validation_score(cells, target, mix(frame, w))) for name, w in options.items()}
+    winner = min(options, key=costs.get)
+    return options[winner], winner, costs
+
+
+def blend_with_incumbent(frame, families, incumbent):
+    """Compare a validation-selected extension with the existing Liu, Zhao or Yohannes blend."""
+    target, cells = frame.target.to_numpy(), frame.cell.to_numpy()
+    # select_blend measures improvement relative to its "ridge" column.
+    anchor = "ridge" if "ridge" in families else next(iter(incumbent))
+    lookup = {("ridge" if name == anchor else name): name for name in families}
+    predictions = {key: frame[name].to_numpy()[None, :] for key, name in lookup.items()}
+    best = min(lookup, key=lambda key: validation_score(cells, target, predictions[key][0]))
+    fitted, _ = select_blend(predictions, target, cells, best)
+    extended = {lookup[key]: weight for key, weight in fitted.items()}
+    options = {"incumbent": incumbent, "extended": extended}
+    choice = min(options, key=lambda key: validation_score(cells, target, mix(frame, options[key])))
+    return options[choice], choice

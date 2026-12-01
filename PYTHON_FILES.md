@@ -92,6 +92,8 @@
 | [cell_similarity.py](soh/cell_similarity.py) | Online ridge regression and residual transfer conditioned on early charge measurements. |
 | [constants.py](soh/constants.py) | Paths, data protocols, seeds and experiment settings for ReCharge SoH. |
 | [cycle_data.py](soh/cycle_data.py) | Battery splits and features for the historical and causal SoH protocols. |
+| [metrics.py](soh/metrics.py) | RMSE и MAPE по каждой батарее и в среднем по группе. |
+| [sequence_models.py](soh/sequence_models.py) | Окна по батареям, обучение LSTM, GRU, Transformer и KAN, выбор ширины по валидации. |
 | [soh_models.py](soh/soh_models.py) | Comparable per-cycle regressors with paired physics ablations. |
 | [trend_constraint.py](soh/trend_constraint.py) | Two-branch charge-history network with matched growth-penalty controls. |
 

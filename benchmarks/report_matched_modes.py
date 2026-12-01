@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from benchmarks.compare_articles import compare_blends
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import MAX_ENSEMBLE_MODELS, SOH_SEARCH_MODES, TABLE71_BLENDS_NAMES
 
 

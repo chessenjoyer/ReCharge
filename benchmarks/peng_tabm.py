@@ -1,7 +1,6 @@
 """Evaluate the official TabM on Peng's fixed battery splits with source-only selection."""
 
 import argparse
-import hashlib
 from importlib.metadata import version
 import json
 from pathlib import Path
@@ -12,15 +11,26 @@ import torch
 from sklearn.linear_model import Ridge
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.blend_selection import cell_bagged_weights
 from soh.causal_capacity import charge_views
 from soh.constants import XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
-from soh.peng.data import (WANG_DATA_COMMIT, article_archive, build_features, cell_rows, nominal_capacity,
-                           read_cells, source_bounds, source_folds, split_paths, targets)
+from soh.peng.data import (
+    WANG_DATA_COMMIT,
+    article_archive,
+    author_api,
+    build_features,
+    cell_rows,
+    nominal_capacity,
+    read_cells,
+    source_bounds,
+    source_folds,
+    split_paths,
+    targets,
+    training_context,
+)
 from soh.peng.evaluation import rank_source_predictions
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 
 CONFIGS = {"tabm_raw": ("raw", 48), "tabm_history": ("history", 64)}
@@ -102,9 +112,8 @@ def oof_unit(folder, train, q, author):
 
 def sampled(source, q, author, seed):
     y = targets(source, q)
-    ids, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
-    digest = hashlib.sha256(np.asarray(ids, dtype="<i8").tobytes()).hexdigest()
-    return y, ids, {"rows": len(ids), "sample_sha256": digest}
+    ids, manifest = training_context(author, y, seed)
+    return y, ids, manifest
 
 
 def select_tabm(frame):

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import PROCESSED_RESULTS
 from soh.peng.challengers import new_predictions
 from soh.peng.history import KEY, segments_for, smoothed

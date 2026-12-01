@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import (
     SOH_SEARCH_MODES,
     XJTU_PENG2026_BENCHMARK_SEEDS,

@@ -10,7 +10,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.peng.challengers import FOLLOWUP_GROUPS
 from soh.peng.data import context_features
 from soh.peng.run_data import load_groups

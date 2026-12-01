@@ -2,7 +2,6 @@
 
 import argparse
 from dataclasses import asdict
-import hashlib
 from importlib import import_module
 from importlib.metadata import version
 import json
@@ -14,16 +13,27 @@ import torch
 from filelock import FileLock
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import sha256, summarize
+from soh.cycle_data import sha256, verify_commit
+from soh.metrics import summarize
 from soh.causal_capacity import charge_views
 from soh.constants import SOH_SEARCH_FOLDS, TABPFN_V3_SHA256, XJTU_PENG2026_BENCHMARK_SEEDS, XJTU_PENG2026_COMMIT
-from soh.cycle_data import verify_commit
-from soh.peng.data import (WANG_DATA_COMMIT, article_archive, build_features, cell_rows, nominal_capacity,
-                           read_cells, source_bounds, source_folds, split_paths, targets)
+from soh.peng.data import (
+    WANG_DATA_COMMIT,
+    article_archive,
+    author_api,
+    build_features,
+    cell_rows,
+    nominal_capacity,
+    read_cells,
+    source_bounds,
+    source_folds,
+    split_paths,
+    targets,
+    training_context,
+)
 from soh.peng.evaluation import MEASURES, rank_source_predictions
 from soh.peng.tuned_models import candidate_grid, predict_trial
 from soh.soh_models import pinned_kan
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 
 def save_json(path, values):
@@ -49,10 +59,10 @@ def fit_predict(train, query, nominal, author, trials, seed, args, kan):
     x, query_x = views(train, bounds, author, trials), views(query, bounds, author, trials)
     y = targets(train, nominal)
     cells, rows = cell_rows(train)
-    ids, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
+    ids, manifest = training_context(author, y, seed)
     output = {trial.name: predict_trial(trial, x[trial.view][ids], y[ids], cells[ids], rows[ids],
                                         query_x[trial.view], seed, args, kan) for trial in trials}
-    return output, {"rows": len(ids), "sample_sha256": hashlib.sha256(np.asarray(ids, dtype='<i8').tobytes()).hexdigest()}
+    return output, manifest
 
 
 def select(train, nominal, author, grid, args, kan, folder):

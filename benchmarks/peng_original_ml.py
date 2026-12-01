@@ -9,11 +9,10 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
-from soh.peng.data import WANG_DATA_COMMIT
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
+from soh.peng.data import WANG_DATA_COMMIT, author_api
 
 
 def run(source, data, output):

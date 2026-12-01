@@ -23,51 +23,14 @@ def mark_lowest(*cells):
     return [" / ".join(row) for row in parts]
 
 
-def latest_online():
-    folder = PROCESSED_RESULTS / "online_neural_blends"
-    data = pd.read_csv(folder / "comparisons.csv")
-    curves = pd.read_csv(folder / "capacity_curves.csv")
-    shared = (curves.protocol == "Liu (архив)") & curves.group.isin(["MIT", "HUST"])
-    distinct = curves.loc[~shared]
-    cases = len(distinct[["protocol", "group"]].drop_duplicates())
-    lines = [
-        f"Проверили {len(distinct)} конфигураций LSTM, GRU, Transformer, KAN и PI-KAN на {cases} разбиениях и вариантах входа. "
-        "Новые сети получают окно из десяти доступных наблюдений одной ячейки. Размер сети и веса ансамбля выбирали на валидационных батареях. "
-        "Бюджет удваивали с 20 тыс. параметров до двух шагов подряд без улучшения критерия на 2%. "
-        "Критерий — геометрическое среднее RMSE и MAPE.",
-        "", "Каждая точка на графике показывает ошибку на тестовых батареях одной группы. Для Peng мы повторили модель с наименьшей RMSE в таблице 10 статьи для этой группы. Размер сети и веса ReCharge выбраны по валидации. Публичный тест уже изучался в ходе разработки.",
-        "", "![Тестовые RMSE и MAPE ReCharge и моделей Peng по группам](processed_results/online_neural_blends/peng_current.png)",
-    ]
-    followup = data.loc[data.protocol == "Peng · с учётом сходства"]
-    r = followup.mean(numeric_only=True)
-    lines += ["", f"В отдельной проверке с подбором по сходству ячеек на {len(followup)} группах ReCharge получил {number(r.our_rmse)} п.п. RMSE и {number(r.our_mape)}% MAPE. Эти группы выбраны после анализа публичного теста. Основной результат Peng ниже охватывает все 11 групп.",
-              "", "[Метрики и составы ансамблей](processed_results/online_neural_blends/comparisons.csv) · [Одиночные модели](processed_results/online_neural_blends/models.csv)"]
-    return "\n".join(lines)
-
-
 def papers_overview():
     tables = article_tables(PROCESSED_RESULTS)
     blends = article_blends(tables, PROCESSED_RESULTS)
-    lines = ["Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. В сводке у каждой группы одинаковый вес. Состав модели выбирался отдельно для каждой группы. Последний столбец показывает пример для XJTU, а раскрываемые таблицы ниже — состав и веса для каждой строки с метриками."]
     def scores(row, prefix):
         return number(row[prefix + "_rmse"]) + " / " + number(row[prefix + "_mape"])
-    lines += ["", "В составе ReCharge суффикс указывает параметр дерева. У `catboost_d6` глубина дерева равна 6. У `histgb_l31` каждое дерево может иметь до 31 листа. Лист — конечный узел, который задаёт поправку к прогнозу. [Параметры в коде](soh/peng/tuned_models.py)"]
-    for mode, heading in [("online", "Online — оценка по доступной истории"), ("offline", "Offline — анализ полной записи батареи")]:
-        lines += ["", "### " + heading, "",
-                  ("Скейлер обучен на тренировочных батареях. После заряда доступны текущий и предыдущие циклы. В варианте Yohannes до заряда история заканчивается предыдущим циклом."
-                   if mode == "online" else "Обработка признаков может использовать будущие циклы тестовой батареи. Эти цифры относятся к ретроспективной оценке."),
-                  "", "| Исследование | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже | Пример состава ReCharge для XJTU |", "|---|---|---:|---:|---:|---|"]
-        for name, means, count in summary_rows(tables):
-            if f" · {mode}" in name:
-                metrics = " | ".join(mark_lowest(scores(means, "author"), scores(means, "our")))
-                group = next(g for g in ("XJTU-2C", "XJTU_B1", "XJTU", "NCM") if g in blends[name])
-                if name == "Peng · online":
-                    author_model = "GBDT или TabPFN по группе (табл. 10)"
-                elif name == "Liu PIKAN · offline":
-                    author_model = "Минимум по каждой метрике и группе (табл. 7.1)"
-                else:
-                    author_model = ", ".join(tables[name].author_model.unique())
-                lines.append(f"| {name.replace(' · ' + mode, '')} | {author_model} | {metrics} | {count} | {group}: {blends[name][group]} |")
+
+    # One comparison per author and input protocol. Archived checkpoints and
+    # averaging errors across individual networks are reported in BENCHMARKS.
     peng = peng_cohort()
     audit = pd.read_csv(PROCESSED_RESULTS / "full_suite/online_authors.csv")
     paired = audit[audit.author.isin(["liu", "wang"])]
@@ -79,6 +42,41 @@ def papers_overview():
     example = paired.set_index(["author", "group"]).loc["liu", "XJTU_B1"]
     peng_cycles = f"{peng.cycles.sum():,}".replace(",", " ")
     matched_cycles = f"{shared.liu.sum():,}".replace(",", " ")
+    sections = {
+        "Online": [
+            ("Peng · online", "Peng · GBDT / TabPFN"),
+            ("Liu PIKAN · online", "Liu · PIKAN"),
+            ("Wang PINN · online", "Wang · PINN4SOH"),
+            ("Zhao PGKAN · online", "Zhao · PGKAN"),
+            ("Yohannes · online · до заряда", "Yohannes · IAW-PI-EKAN, до заряда"),
+            ("Yohannes · online · после заряда", "Yohannes · IAW-PI-EKAN, после заряда"),
+        ],
+        "Offline": [
+            ("Liu PIKAN · offline", "Liu · минимумы таблицы 7.1"),
+            ("Wang PINN · offline", "Wang · PINN4SOH"),
+            ("Yohannes · offline · ансамбль", "Yohannes · ансамбль из 10 IAW-PI-EKAN"),
+        ],
+    }
+    summary = {name: (means, wins) for name, means, wins in summary_rows(tables)}
+    lines = []
+    for mode, comparisons in sections.items():
+        lines.extend([f"### {mode}", ""])
+        if mode == "Online":
+            lines.append("Скейлер использует статистику обучающих батарей. Для каждого прогноза доступна история ячейки к моменту оценки. Состав и веса ансамбля выбирались на валидации.")
+        else:
+            lines.append("Ретроспективная оценка допускает использование полной записи тестовой батареи. Для Liu ориентиром служит лучший опубликованный результат отдельно по группе и метрике.")
+        lines.extend(["", "| Исследование и модель авторов | Ориентир RMSE / MAPE | ReCharge RMSE / MAPE | Обе ошибки ниже |",
+                      "|---|---:|---:|---:|"])
+        for name, label in comparisons:
+            means, wins = summary[name]
+            ref, our = mark_lowest(scores(means, "author"), scores(means, "our"))
+            lines.append(f"| {label} | {ref} | {our} | {wins} |")
+        lines.append("")
+        if mode == "Online":
+            paper_rmse = number(summary["Peng · online"][0].paper_rmse)
+            lines.extend([f"В таблице 10 Peng опубликована RMSE (в среднем {paper_rmse} п.п.). Пара RMSE / MAPE в строке Peng получена при повторе авторских моделей. Тест Peng охватывает {peng_cycles} циклов. Число общих циклов в парных сравнениях с Liu и Wang — {matched_cycles}. Публичный тест изучался в ходе разработки.", ""])
+    overview = "\n".join(lines).strip()
+    lines = []
     lines += ["", "### Что совпадает с протоколами статей", "",
               "| Сравнение | Что совпадает | Что учитывать при чтении метрик |",
               "|---|---|---|",
@@ -105,7 +103,7 @@ def papers_overview():
             lines.append(f"| {row['group']} | {row.author_model} | {metrics} | {blends[name][row['group']]} |")
         lines += ["", "</details>"]
     lines += ["", "Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса online по всем группам](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
-    return "\n".join(lines)
+    return overview, "\n".join(lines).strip()
 
 
 def update_block(path, marker, body, check):
@@ -126,8 +124,9 @@ def main():
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
     base = peng_cohort()
-    update_block(PROJECT_ROOT / "README.md", "latest-online", latest_online(), args.check)
-    update_block(PROJECT_ROOT / "README.md", "article-comparison", papers_overview(), args.check)
+    overview, groups = papers_overview()
+    update_block(PROJECT_ROOT / "README.md", "article-comparison", overview, args.check)
+    update_block(PROJECT_ROOT / "BENCHMARKS.md", "article-groups", groups, args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_history(base), args.check)
 
 

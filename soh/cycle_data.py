@@ -1,6 +1,7 @@
 """Battery splits and features for the historical and causal SoH protocols."""
 
 import ast
+import hashlib
 from dataclasses import dataclass
 import subprocess
 
@@ -18,6 +19,11 @@ from soh.constants import (
     SOH_SEARCH_MODES,
     TABLE71_BLENDS_NAMES,
 )
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def verify_commit(repository, expected):

@@ -10,7 +10,7 @@ from threadpoolctl import threadpool_limits
 
 from soh.peng.history import KEY, segments_for, smoothed
 from soh.peng.challengers import FOLLOWUP_GROUPS as GROUPS, KERNEL_MODELS, new_predictions
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import PROCESSED_RESULTS
 from soh.peng.data import cell_rows, targets
 from soh.peng.run_data import load_groups

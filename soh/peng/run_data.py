@@ -7,10 +7,34 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from soh.peng.data import (article_archive, cell_rows, nominal_capacity, read_cells,
-                           source_folds, split_paths, targets)
+from soh.peng.data import (
+    article_archive,
+    author_api,
+    cell_rows,
+    nominal_capacity,
+    read_cells,
+    source_bounds,
+    source_folds,
+    split_paths,
+    targets,
+    training_context,
+)
 from soh.peng.history import KEY, align
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
+from soh.sequence_models import WindowFold, trailing_windows
+from soh.causal_capacity import charge_views
+
+
+def window_fold(source, query, author, seed, expected, nominal=2.):
+    source_ids, cycles = cell_rows(source)
+    query_ids, _ = cell_rows(query)
+    if set(source_ids) & set(query_ids):
+        raise ValueError("Battery overlap")
+    bounds = source_bounds(source)
+    x, q = [charge_views(group, *bounds)["raw"] for group in (source, query)]
+    y = targets(source, nominal)
+    indices, _ = training_context(author, y, seed, expected)
+    return WindowFold(trailing_windows(x, source_ids), y, source_ids, cycles, indices,
+                      trailing_windows(q, query_ids))
 
 
 def row_index(cells):

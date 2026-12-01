@@ -10,7 +10,8 @@ import pandas as pd
 import torch
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import run_group, summarize
+from soh.architecture_search import run_group
+from soh.metrics import summarize
 from soh.constants import AUTHOR_REFIT_COMMITS, DEFAULT_SEED, LIU_COHORTS, LIU_COMMIT, PGKAN_DATASETS, SOH_ARCHITECTURES
 from soh.cycle_data import verify_commit
 from soh.soh_models import pinned_kan

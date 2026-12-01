@@ -4,42 +4,24 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import torch
 
-from benchmarks.peng_capacity_plateau import FAMILIES, run, sweep
-from benchmarks.peng_online_neural_blends import mix, validation_score
-from benchmarks.peng_sequence_capacity import trailing_windows
-from soh.blend_selection import select_blend
+from soh.sequence_models import (
+    FAMILIES,
+    WindowFold,
+    fit_window_model,
+    indices_for_context,
+    search_widths,
+    trailing_windows,
+)
+from soh.blend_selection import blend_with_incumbent, mix
 from soh.constants import PROCESSED_RESULTS
 from soh.soh_models import pinned_kan
 from soh.yohannes.chemistry_data import FOLDERS, build_split
 from soh.yohannes.chemistry_models import scores
-
-
-def indices_for_context(y, seed=0):
-    rows = np.flatnonzero(np.isfinite(y) & (y > 0))
-    if len(rows) > 2048:
-        rows = np.sort(np.random.default_rng(seed).choice(rows, 2048, replace=False))
-    return rows
-
-
-def blend_with_incumbent(frame, families, incumbent):
-    y, ids = frame.target.to_numpy(), frame.cell.to_numpy()
-    # select_blend uses the "ridge" column as a normalizer; identify the real component afterward.
-    anchor = "ridge" if "ridge" in families else next(iter(incumbent))
-    lookup = {("ridge" if name == anchor else name): name for name in families}
-    forecasts = {key:frame[name].to_numpy()[None, :] for key,name in lookup.items()}
-    best = min(lookup, key=lambda k:validation_score(ids,y,forecasts[k][0]))
-    fitted,_ = select_blend(forecasts,y,ids,best)
-    fitted = {lookup[k]:w for k,w in fitted.items()}
-    options = {"incumbent":incumbent, "extended":fitted}
-    costs = {k:float(validation_score(ids,y,mix(frame,w))) for k,w in options.items()}
-    choice = min(options,key=costs.get)
-    return options[choice], choice
 
 
 def main():
@@ -72,7 +54,8 @@ def main():
                 y = train.target.to_numpy()
                 features = np.r_[np.arange(7), x["train"].shape[1]-1]
                 windows = [trailing_windows(x[k][:,features],meta[k].cell.to_numpy()) for k in ("train",part)]
-                return windows[0],y,train.cell.to_numpy(),train.cycle.to_numpy(),indices_for_context(y),windows[1]
+                return WindowFold(windows[0], y, train.cell.to_numpy(), train.cycle.to_numpy(),
+                                  indices_for_context(y), windows[1])
             def previous(part):
                 stem = args.reference/"blend_inputs"/f"{group}_{mode}_{part}"
                 frame = pd.read_csv(str(stem)+".csv.gz")
@@ -85,8 +68,9 @@ def main():
                 return frame
             valid = previous("valid")
             pool = [k for k in valid if k not in ("cell","cycle","target")]
-            shape = sweep(SimpleNamespace(output=folder,device=args.device),
-                          [(np.ones(len(valid),bool),assemble("valid"))],valid.cell.to_numpy(),valid.target.to_numpy(),kan)
+            validation_fold = (np.ones(len(valid), dtype=bool), assemble("valid"))
+            shape = search_widths([validation_fold], valid.cell.to_numpy(), valid.target.to_numpy(), kan,
+                                  output_dir=folder, device=args.device)
             for f in FAMILIES:
                 valid[f] = np.load(folder/f"{f}_{shape['widths'][f]}_oof.npy")
             ref = references.loc[group,mode]
@@ -97,7 +81,7 @@ def main():
             frame = previous("test")
             fold = assemble("test")
             for f in FAMILIES:
-                frame[f] = run(f,shape["widths"][f],fold,kan,args.device,0)
+                frame[f] = fit_window_model(f,shape["widths"][f],fold,kan,args.device,0)
             frame["selected"] = mix(frame,chosen)
             frame["incumbent"] = mix(frame,incumbent)
             prior = scores(frame.target,frame.incumbent)

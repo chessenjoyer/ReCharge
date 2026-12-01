@@ -1,18 +1,36 @@
 """Peng Table 10 battery splits, strict-online reader, and causal feature views."""
 
 from dataclasses import dataclass
+from functools import cache
 import hashlib
 import json
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupKFold
 
-from soh.constants import SOH_FEATURE_SETS, SOH_SEARCH_FOLDS
+from soh.constants import SOH_FEATURE_SETS, SOH_SEARCH_FOLDS, XJTU_PENG2026_BENCHMARK_AUTHOR
 
 FEATURE_VIEWS = SOH_FEATURE_SETS
 WANG_DATA_COMMIT = "cc3cc5053caf38f04e0665f7f88cb109144d035e"
+
+
+@cache
+def author_api(source=XJTU_PENG2026_BENCHMARK_AUTHOR):
+    if not (source / "battery_lab" / "data_adapters.py").is_file():
+        raise FileNotFoundError(f"Missing Peng source in {source}. See experiments/soh/README.md.")
+    sys.path.insert(0, str(source))
+    try:
+        from battery_lab import data_adapters
+        from battery_lab.protocols import CONTEXT_CAP, subsample_context
+        from experiments.bexp50_linear_baseline import MODELS, assemble, build_xy, evaluate
+    finally:
+        sys.path.remove(str(source))
+    return SimpleNamespace(data=data_adapters, context_cap=CONTEXT_CAP, subsample=subsample_context,
+                           models=MODELS, assemble=assemble, build_xy=build_xy, evaluate=evaluate)
 
 
 @dataclass
@@ -136,15 +154,23 @@ def build_features(cells, lower, span, views, author, *, age_last=True):
 def cell_rows(cells):
     return np.repeat([c.cell_id for c in cells], [len(c.rows) for c in cells]), np.concatenate([c.rows for c in cells])
 
+def training_context(author, labels, seed, expected=None):
+    """Sample training cycles and verify their identity against the published fold."""
+    indices, _ = author.subsample(np.arange(len(labels)), labels, author.context_cap, seed)
+    digest = hashlib.sha256(np.asarray(indices, dtype="<i8").tobytes()).hexdigest()
+    record = {"rows": len(indices), "sample_sha256": digest}
+    if expected is not None and (digest != expected["sample_sha256"]
+                                 or len(indices) != expected.get("rows", len(indices))):
+        raise ValueError("Training context differs from the published split")
+    return indices, record
+
+
 def context_features(source, query, author, seed, context, nominal, views):
     """Fit the scaler on source cells and match the archived subsample exactly."""
     if {c.cell_id for c in source} & {c.cell_id for c in query}:
         raise ValueError("Training and evaluation batteries overlap")
     y = targets(source, nominal)
-    indices, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
-    digest = hashlib.sha256(np.asarray(indices, dtype="<i8").tobytes()).hexdigest()
-    if digest != context["sample_sha256"]:
-        raise ValueError("Training context differs from the published split")
+    indices, _ = training_context(author, y, seed, context)
     bounds = source_bounds(source)
     train = build_features(source, *bounds, views, author, age_last=False)
     evaluation = build_features(query, *bounds, views, author, age_last=False)

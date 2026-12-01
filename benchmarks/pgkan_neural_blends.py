@@ -3,19 +3,24 @@
 import argparse
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import torch
 from threadpoolctl import threadpool_limits
 
-from benchmarks.peng_capacity_plateau import FAMILIES, run, sweep
-from benchmarks.peng_online_neural_blends import mix
-from benchmarks.peng_sequence_capacity import trailing_windows
+from soh.sequence_models import (
+    FAMILIES,
+    WindowFold,
+    fit_window_model,
+    indices_for_context,
+    search_widths,
+    trailing_windows,
+)
+from soh.blend_selection import blend_with_incumbent, mix
 from benchmarks.pgkan_online import protocol
-from benchmarks.yohannes_online_neural_blends import blend_with_incumbent, indices_for_context
-from soh.architecture_search import assemble, summarize
+from soh.architecture_search import assemble
+from soh.metrics import summarize
 from soh.constants import PGKAN_DATASETS, TABLE71_BLENDS_NAMES, SoHArchitecture
 from soh.cycle_data import InputScaler, cohort_files, read_sensors, targets
 from soh.soh_models import fit_model, load_model, pinned_kan, predict_model
@@ -32,7 +37,8 @@ def data_for(names, source, nominal):
 
 def window_fold(x, y, ids, cycles, q, query_ids):
     cols = np.r_[np.arange(16),x.shape[1]-1]
-    return (trailing_windows(x[:,cols],ids),y,ids,cycles,indices_for_context(y),trailing_windows(q[:,cols],query_ids))
+    return WindowFold(trailing_windows(x[:, cols], ids), y, ids, cycles, indices_for_context(y),
+                      trailing_windows(q[:, cols], query_ids))
 
 
 def evaluate(args, group, kan):
@@ -67,7 +73,7 @@ def evaluate(args, group, kan):
             model = fit_model(SoHArchitecture(**member["architecture"]),xf,y[fit],ids[fit],
                               epochs=plan["training_epochs"],seed=plan["refit_seed"],device="cpu",kan=kan)
             old.loc[val,name] = predict_model(model,xv)
-    neural = sweep(SimpleNamespace(output=folder,device=args.device),folds,ids,y,kan)
+    neural = search_widths(folds, ids, y, kan, output_dir=folder, device=args.device)
     del folds
     for f in FAMILIES:
         old[f] = np.load(folder/f"{f}_{neural['widths'][f]}_oof.npy")
@@ -85,7 +91,7 @@ def evaluate(args, group, kan):
         model = load_model(model_dir,member,query.shape[1],kan)
         frame[name] = predict_model(model,query)
     for f in FAMILIES:
-        frame[f] = run(f,neural["widths"][f],fold,kan,args.device,0)
+        frame[f] = fit_window_model(f,neural["widths"][f],fold,kan,args.device,0)
     frame["incumbent"] = mix(frame,incumbent)
     frame["selected"] = mix(frame,chosen)
     frame["equal_neural"] = frame[list(FAMILIES)].mean(axis=1)

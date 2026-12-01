@@ -2,8 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from benchmarks.peng_capacity_plateau import closest_width, parameter_count
-from benchmarks.peng_sequence_capacity import SequenceRegressor, trailing_windows
+from soh.sequence_models import SequenceRegressor, closest_width, parameter_count, trailing_windows
 
 
 def test_window_uses_only_same_cell_prefix():
@@ -27,3 +26,23 @@ def test_sequence_parameter_budget_matches_trainable_weights(family, features):
     assert count == parameter_count(family, width, features)
     with torch.inference_mode():
         assert model(torch.zeros(2, 10, features)).shape == (2,)
+
+
+def test_width_search_keeps_best_validation_score_when_plateau_stops(tmp_path, monkeypatch):
+    from soh import sequence_models as models
+
+    cells = np.array(["a", "b"])
+    target = np.ones(2)
+    windows = np.zeros((2, models.WINDOW, 3))
+    fold = models.WindowFold(windows, target, cells, np.zeros(2), np.arange(2), windows)
+    errors = iter([.2, .1, .099, .11])
+    monkeypatch.setattr(models, "FAMILIES", ("gru",))
+    monkeypatch.setattr(models, "fit_window_model", lambda *args: target + next(errors))
+
+    result = models.search_widths([(np.ones(2, dtype=bool), fold)], cells, target, None,
+                                  output_dir=tmp_path, device="cpu")
+    # The third width beats the second by 1%. It wins even though the plateau counter advances.
+    width = models.closest_width("gru", 4 * models.START, 3)
+    assert result["widths"] == {"gru": width}
+    assert result["weights"] == {"gru": 1.0}
+    np.testing.assert_array_equal(np.load(tmp_path / f"gru_{width}_oof.npy"), target + .099)

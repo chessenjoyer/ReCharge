@@ -8,9 +8,9 @@ import numpy as np
 import pandas as pd
 
 from benchmarks.compare_online_authors import ONLINE_MODEL, compare
-from benchmarks.peng_capacity_plateau import FAMILIES
+from soh.sequence_models import FAMILIES
 from benchmarks.update_blend_readme import blend_text, mark_lowest, number
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.constants import LIU_COHORTS, PROCESSED_RESULTS, TABLE71_BLENDS_NAMES
 from soh.yohannes.chemistry_data import FOLDERS
 

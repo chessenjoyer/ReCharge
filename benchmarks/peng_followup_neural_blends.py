@@ -8,14 +8,22 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from benchmarks.peng_capacity_plateau import FAMILIES
+from soh.sequence_models import FAMILIES
 from benchmarks.peng_online_challenge import forecasts
 from soh.peng.history import align, segments_for, smoothed
-from benchmarks.peng_online_neural_blends import freeze_blend, mix, validation_score
-from soh.architecture_search import summarize
+from soh.blend_selection import freeze_blend, mix, validation_score
+from soh.metrics import summarize
 from soh.constants import PROCESSED_RESULTS
-from soh.peng.data import article_archive, cell_rows, nominal_capacity, read_cells, source_folds, split_paths, targets
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
+from soh.peng.data import (
+    article_archive,
+    author_api,
+    cell_rows,
+    nominal_capacity,
+    read_cells,
+    source_folds,
+    split_paths,
+    targets,
+)
 
 
 def main():

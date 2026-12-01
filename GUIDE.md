@@ -10,13 +10,6 @@
 | Запустить основной пайплайн | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --device cuda` | Обучение, оценка, таблицы и логи отдельных этапов. Требуются локальные данные и веса авторов. |
 | Переобучить зафиксированные модели Liu и Yohannes | `python -m benchmarks.refit --output artifacts/full_refit` | Повторный расчёт для выбранных рецептов. [Требования к артефактам](benchmarks/README.md#полное-переобучение) |
 
-## Откуда начать читать
-
-1. В [Notebooks](Notebooks/README.md) выберите статью или откройте общий ноутбук сравнения.
-2. Посмотрите, какие батареи и циклы попадают в выборку. Источники описаны в [Data](Data/README.md), код Peng — в [soh/peng/data.py](soh/peng/data.py).
-3. Перейдите из каталога ноутбуков к обучению выбранной модели. Для общего запуска [stages.py](benchmarks/stages.py) задаёт порядок команд, [full_run.py](benchmarks/full_run.py) запускает их и записывает журналы.
-4. Сверьте тестовую метрику с [таблицей сравнения](README.md#recharge-и-результаты-статей). Для каждой строки указаны режим и модель автора.
-
 ## Структура репозитория
 
 | Каталог | Назначение |
@@ -32,14 +25,17 @@
 
 ## В каком порядке читать код
 
-| Файл | Что делает |
-|---|---|
-| [benchmarks/full_run.py](benchmarks/full_run.py) | Выбирает этапы из [stages.py](benchmarks/stages.py), запускает команды и сохраняет журналы. |
-| [soh/peng/data.py](soh/peng/data.py) | Читает батареи Peng, разделяет их по протоколу статьи, строит признаки с нормировкой по обучающим ячейкам. |
-| [benchmarks/peng_online_neural_blends.py](benchmarks/peng_online_neural_blends.py) | На прогнозах отложенных ячеек выбирает ансамбль, фиксирует веса и оценивает на тесте. |
-| [soh/architecture_search.py](soh/architecture_search.py) | В функции `summarize` считает RMSE и MAPE сначала для каждой батареи, затем усредняет по батареям. |
-| [results_analysis_code/article_tables.py](results_analysis_code/article_tables.py) | Собирает сопоставимые строки ReCharge и авторских моделей для README и отчёта. |
-| [results_analysis_code/supervisor_report.py](results_analysis_code/supervisor_report.py) | Формирует Word-отчёт из сохранённых результатов. |
+Возьмите один пример — оценку SoH на батареях Peng. В [ноутбуке с Ridge и бустингом](Notebooks/Peng_Ridge_boosting.ipynb) можно посмотреть исходные строки и пройти эксперимент по шагам.
+
+| Шаг | Файл и функция | Что искать |
+|---|---|---|
+| 1. Из CSV в признаки | [soh/peng/data.py](soh/peng/data.py) · `read_cells`, `source_bounds`, `build_features` | Какие циклы попадают в выборку, на каких батареях обучается скейлер и где отдельно читается целевая ёмкость. |
+| 2. Обучить кандидата | [soh/peng/tuned_models.py](soh/peng/tuned_models.py) · `predict_trial` | Как табличная модель получает признаки обучающих батарей и выдаёт прогноз для отложенных. |
+| 3. Обучить модель по окну | [soh/sequence_models.py](soh/sequence_models.py) · `trailing_windows`, `fit_window_model`, `search_widths` | Как формируются последние десять циклов и как валидация выбирает размер сети. Этот же код используют сравнения с Liu, Zhao и Yohannes. |
+| 4. Выбрать ансамбль | [soh/blend_selection.py](soh/blend_selection.py) · `freeze_blend` | Как подбираются веса на отложенных обучающих батареях. [Порядок обучения и оценки для Peng](benchmarks/peng_online_neural_blends.py) |
+| 5. Посчитать ошибку | [soh/metrics.py](soh/metrics.py) · `summarize` | Сначала RMSE и MAPE каждой батареи, затем среднее по батареям. [Результаты по группам](BENCHMARKS.md#результаты-по-группам) |
+
+Для полного запуска нужны [full_run.py](benchmarks/full_run.py) и [список этапов](benchmarks/stages.py). Для подготовки отчёта используются [сводные таблицы статей](results_analysis_code/article_tables.py) и [генератор Word](results_analysis_code/supervisor_report.py).
 
 ## Отдельные эксперименты
 

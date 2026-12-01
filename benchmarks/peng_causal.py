@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from soh.architecture_search import summarize
+from soh.metrics import summarize
 from soh.causal_capacity import CANDIDATES, charge_views, fit_candidate
 from soh.constants import (
     BENCHMARK_THREADS, SOH_SEARCH_FOLDS, XJTU_PENG2026_BENCHMARK_AUTHOR,
@@ -18,10 +18,18 @@ from soh.constants import (
 )
 from soh.cycle_data import verify_commit
 from soh.peng.data import (
-    WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity, read_cells, source_bounds, source_folds, split_paths, targets,
+    WANG_DATA_COMMIT,
+    article_archive,
+    author_api,
+    cell_rows,
+    nominal_capacity,
+    read_cells,
+    source_bounds,
+    source_folds,
+    split_paths,
+    targets,
 )
 from soh.peng.evaluation import MEASURES, rank_source_predictions
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 
 def predictions(train, validation, author, nominal, seed, choices):
