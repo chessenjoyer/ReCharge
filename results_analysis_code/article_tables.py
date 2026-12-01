@@ -29,7 +29,12 @@ def article_tables(root):
         ["author_rmse_pp", "author_mape_pct"], ["online_rmse_pp", "online_mape_pct"]).assign(author_model="PGKAN")
     liu = paired(read("full_refit/liu.csv"), "label",
         ["paper_rmse", "paper_mape"], ["recharge_rmse", "recharge_mape"])
-    paper = read("published_table71.csv")
+    table71 = root / "published_table71.csv"
+    if not table71.is_file():
+        # A fresh refit directory can contain only generated metrics; the article table is fixed.
+        from soh.constants import PROCESSED_RESULTS
+        table71 = PROCESSED_RESULTS / "published_table71.csv"
+    paper = pd.read_csv(table71)
     paper["label"] = [dataset if pd.isna(batch) else f"{dataset}_B{int(batch)}"
                       for dataset, batch in zip(paper.dataset, paper.batch, strict=True)]
     models = []
@@ -50,6 +55,19 @@ def article_tables(root):
     for title, base in [("среднее ошибок", "mean10_metrics"), ("ансамбль", "mean10_forecasts")]:
         results[f"Yohannes · offline · {title}"] = paired(y, "dataset",
             [base + "_rmse_pp", base + "_mape_pct"], ["rmse_pp", "mape_pct"]).assign(author_model="IAW-PI-EKAN × 10")
+    if not (root / "online_neural_blends/comparisons.csv").exists():
+        return results
+    extension = read("online_neural_blends/comparisons.csv")
+    for name, rows in extension.groupby("protocol", sort=False):
+        if " · online" not in name:
+            continue
+        if name in results and set(results[name].group) != set(rows.group):
+            raise ValueError(f"Online neural comparison lost groups in {name}")
+        data = paired(rows, "group", ["author_rmse", "author_mape"], ["our_rmse", "our_mape"])
+        data = data.assign(author_model=rows.author_model, weights=rows.weights)
+        if name == "Peng · online":
+            data["paper_rmse"] = rows.author_paper_rmse
+        results[name] = data
     return results
 
 
