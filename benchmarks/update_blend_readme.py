@@ -15,6 +15,19 @@ def number(x):
     return f"{x:.3f}".replace(".", ",")
 
 
+def mark_lowest(*cells):
+    """Compare displayed RMSE and MAPE separately; a lone RMSE has no MAPE."""
+    parts = [cell.split(" / ") for cell in cells]
+    for i in range(max(map(len, parts), default=0)):
+        values = {j: float(row[i].replace(",", ".")) for j, row in enumerate(parts) if i < len(row)}
+        if len(set(values.values())) > 1:
+            best = min(values.values())
+            for j, value in values.items():
+                if value == best:
+                    parts[j][i] = f"**{parts[j][i]}**"
+    return [" / ".join(row) for row in parts]
+
+
 def papers_overview():
     tables = article_tables(PROCESSED_RESULTS)
     lines = ["Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. Каждая группа имеет одинаковый вес. В последнем столбце посчитаны группы, где у ReCharge ниже обе ошибки."]
@@ -27,7 +40,8 @@ def papers_overview():
                   "", "| Исследование | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже |", "|---|---:|---:|---:|"]
         for name, means, count in summary_rows(tables):
             if f" · {mode}" in name:
-                lines.append(f"| {name.replace(' · ' + mode, '')} | {scores(means, 'author')} | {scores(means, 'our')} | {count} |")
+                metrics = " | ".join(mark_lowest(scores(means, "author"), scores(means, "our")))
+                lines.append(f"| {name.replace(' · ' + mode, '')} | {metrics} | {count} |")
     lines += ["", "**Online.** Для Peng приведён полный прогон на 11 группах с воспроизведением победителя таблицы 10. Опубликованная RMSE показана отдельно ниже. Для Liu и Wang использованы авторские сети, переобученные с seed 42, на общих тестовых циклах с совпадающими метками. Для PGKAN обучение повторено на разбиениях автора по четырём наборам. [Peng](processed_results/full_suite/peng_article_refit.csv) · [Liu и Wang](processed_results/full_suite/online_authors.csv) · [PGKAN](processed_results/author_refit/pgkan_online.csv)",
               "", "**Offline.** В таблице 7.1 Liu опубликованные минимумы берутся отдельно по каждой метрике. У Wang использовано среднее ошибок десяти архивных запусков. У Yohannes среднее ошибок десяти сетей и ошибка усреднённого прогноза служат двумя разными ориентирами на одних тестовых строках. ReCharge в этих опытах имеет доступ к полной записи батареи. [Liu](processed_results/full_refit/liu.csv) · [Wang](processed_results/author_refit/wang_archive.csv) · [Yohannes](processed_results/yohannes_chemistries/matched_offline.csv)",
               "", "Каждая строка сравнивает модели внутри одного протокола. Состав обучающих батарей, число циклов и порядок усреднения ошибок могут различаться между строками. Последующие опыты на шести выбранных группах Peng приведены отдельно в разделе результатов."]
@@ -37,8 +51,9 @@ def papers_overview():
                   "| Группа | " + ("Статья RMSE | " if peng else "") + "Автор RMSE / MAPE | ReCharge RMSE / MAPE |",
                   "|---|" + ("---:|" if peng else "") + "---:|---:|"]
         for _, row in data.iterrows():
-            article = number(row.paper_rmse) + " | " if peng else ""
-            lines.append(f"| {row['group']} | {article}{scores(row, 'author')} | {scores(row, 'our')} |")
+            cells = [number(row.paper_rmse)] if peng else []
+            metrics = " | ".join(mark_lowest(*cells, scores(row, "author"), scores(row, "our")))
+            lines.append(f"| {row['group']} | {metrics} |")
         lines += ["", "</details>"]
     return "\n".join(lines)
 
@@ -54,7 +69,7 @@ def comparisons():
     return src
 
 
-def scaling_comparison():
+def scaling_comparison(highlight=False):
     suite = PROCESSED_RESULTS / "full_suite"
     ablation = pd.read_csv(PROCESSED_RESULTS / "architecture_search/mode_ablation.csv")
     blends = pd.read_csv(suite / "matched_modes.csv").query("role == 'blend'")
@@ -91,7 +106,10 @@ def scaling_comparison():
             result = pair(group.mean(numeric_only=True), "macro")
         scale = "По тренировочным батареям" if sensors == "online" else "По полной записи каждой батареи"
         age_feature = "`t / 200`" if age == "online" else "`2t / t_last − 1`"
-        lines.append(f"| {scale} | {age_feature} | {pair(hist.mean(numeric_only=True), 'macro')} | {result} |")
+        h = pair(hist.mean(numeric_only=True), "macro")
+        if highlight and mode is not None:
+            h, result = mark_lowest(h, result)
+        lines.append(f"| {scale} | {age_feature} | {h} | {result} |")
     lines += ["", "При одинаковом доступном возрасте обе ошибки HistGB ниже при нормировке по тренировочным батареям. "
               "У ансамбля две первые строки близки по качеству. Полный offline дополнительно раскрывает последний индекс записи "
               "`t_last`. В обработке сигналов offline меняются также отбор строк для расчёта границ, ограничение диапазона "
@@ -331,13 +349,15 @@ def overview(base):
         np.testing.assert_allclose(scores["current_macro_"+key], prior.loc[scores.index,"new_macro_"+key], atol=1e-8, rtol=0)
     initial_means = initial.mean(numeric_only=True)
     previous = base.mean(numeric_only=True)
+    rmse = mark_lowest(number(previous.single_rmse_pp), number(previous.causal_rmse_pp), number(initial_means.macro_rmse_pp))
+    mape = mark_lowest(number(previous.single_mape_pct), number(previous.causal_mape_pct), number(initial_means.macro_mape_pct))
     lines = ["На 82 тестовых батареях Peng проверили 68 119 циклов. Для каждой батареи рассчитали RMSE и MAPE, "
              "усреднили по батареям внутри группы и взяли медиану пяти обучающих контекстов. В таблице у 11 групп равный вес.", "",
              "| Online-модель | RMSE, п.п. SoH ↓ | MAPE, % ↓ |",
              "|---|---:|---:|",
-             f"| Одиночная модель, выбранная на валидации | {number(previous.single_rmse_pp)} | {number(previous.single_mape_pct)} |",
-             f"| Предыдущий ансамбль с трендами | {number(previous.causal_rmse_pp)} | {number(previous.causal_mape_pct)} |",
-             f"| Текущий ансамбль, до пяти компонентов | **{number(initial_means.macro_rmse_pp)}** | **{number(initial_means.macro_mape_pct)}** |", "",
+             f"| Одиночная модель, выбранная на валидации | {rmse[0]} | {mape[0]} |",
+             f"| Предыдущий ансамбль с трендами | {rmse[1]} | {mape[1]} |",
+             f"| Текущий ансамбль, до пяти компонентов | {rmse[2]} | {mape[2]} |", "",
              "У текущего ансамбля RMSE ниже опубликованного минимума Peng в 5 из 11 групп. По сравнению с предыдущим ансамблем "
              "95%-й парный интервал изменения средней RMSE включает ноль. [Все 11 групп, составы и график](BENCHMARKS.md#результаты-полного-прогона)", "",
              "### Новый online-эксперимент на шести группах", "",
@@ -352,9 +372,11 @@ def overview(base):
     for (unit, row), delta in zip(scores.iterrows(), diff, strict=True):
         label = ("Обе ниже" if (delta < -tolerance).all() else "Обе выше" if (delta > tolerance).all()
                  else "Совпали" if (np.abs(delta) <= tolerance).all() else "Разнонаправленное")
-        lines.append(f"| {unit} | {counts.at[unit,'test_cells']} | {number(row.peng_rmse_pp)} | {pair(row,'current_macro')} | {pair(row,'new_macro')} | {label} |")
+        metrics_text = " | ".join(mark_lowest(number(row.peng_rmse_pp), pair(row,"current_macro"), pair(row,"new_macro")))
+        lines.append(f"| {unit} | {counts.at[unit,'test_cells']} | {metrics_text} | {label} |")
     means = scores.mean(numeric_only=True)
-    lines += [f"| **Среднее шести** | **{counts.test_cells.sum()} всего** | {number(means.peng_rmse_pp)} | **{pair(means,'current_macro')}** | **{pair(means,'new_macro')}** | |",
+    mean_metrics = " | ".join(mark_lowest(number(means.peng_rmse_pp), pair(means,"current_macro"), pair(means,"new_macro")))
+    lines += [f"| Среднее шести | {counts.test_cells.sum()} всего | {mean_metrics} | |",
               "", f"Обе ошибки снизились в **{(diff < -tolerance).all(axis=1).sum()} из 6** групп. "
               f"Новый вариант превзошёл опубликованную RMSE Peng в **{(scores.new_macro_rmse_pp < scores.peng_rmse_pp).sum()} из 6**. "
               "Группы выбраны после просмотра прежнего публичного теста. Для оценки переноса потребуется новая выборка батарей. "
@@ -388,6 +410,9 @@ def update_block(path, marker, body, check):
 def xjtu_gap():
     folder = "processed_results/peng_online_challenge/xjtu_2c"
     test_rows, valid_rows = result_rows(PROJECT_ROOT / folder)
+    test_rows = [row[:2] + mark_lowest(*row[2:]) for row in test_rows]
+    best_rmse, best_mape = [mark_lowest(*(row[i] for row in valid_rows)) for i in (1, 2)]
+    valid_rows = [[row[0], r, m] for row, r, m in zip(valid_rows, best_rmse, best_mape, strict=True)]
     def markdown_table(header, data):
         return ["| " + " | ".join(row) + " |" for row in
                 [header, ["---"] + ["---:"] * (len(header) - 1), *data]]
@@ -416,7 +441,7 @@ def main():
     update_block(PROJECT_ROOT / "README.md", "xjtu-2c", xjtu_gap(), args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_table(base), args.check)
     update_block(PROJECT_ROOT / "README.md", "overview", overview(base), args.check)
-    scaling = scaling_comparison()
+    scaling = scaling_comparison(highlight=True)
     start = next(i for i, line in enumerate(scaling) if line.startswith("| Масштабирование"))
     end = scaling.index("", start)
     update_block(PROJECT_ROOT / "README.md", "scaling-summary", "\n".join(
