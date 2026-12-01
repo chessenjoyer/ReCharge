@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
-plots = ["matplotlib>=3.8,<4"]
+plots = ["matplotlib>=3.8,<4", "SciencePlots==2.2.2"]
 ncm = ["psutil>=7,<8"]
 notebook = ["ipython>=8,<10", "nbformat>=5,<6"]
 tabpfn = ["tabpfn==10.0.0"]

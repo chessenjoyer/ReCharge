@@ -14,6 +14,7 @@ from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import pandas as pd
 
+from soh.release.plot_style import paper_style
 from soh.release.summary import (
     ncm_comparison,
     ncm_liu_reference_lines,
@@ -117,6 +118,7 @@ def metric_axis(ax, xlabel):
     ax.set_xlabel(xlabel, labelpad=12)
     ax.grid(axis="x", color=GRID, lw=.8)
     ax.set_axisbelow(True)
+    ax.minorticks_off()
     ax.tick_params(axis="both", length=0, pad=7)
     for spine in ax.spines.values():
         spine.set_visible(False)
@@ -157,12 +159,13 @@ def readme_liu_figure(table):
     for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
         cohort_axis(ax, table)
         maximum = table[[f"paper_{metric}", metric]].max().max()
-        for column, name, color, shift, digits in (
-            (f"paper_{metric}", "Минимум статьи Liu", "#a1b1c6", -.145, 2),
-            (metric, "ReCharge", TEAL, .145, 3),
+        for column, name, color, shift, digits, hatch in (
+            (f"paper_{metric}", "Минимум Liu", "#dce4ec", -.18, 2, "///"),
+            (metric, "ReCharge", TEAL, .18, 3, None),
         ):
             values = table[column]
-            bars = ax.barh(positions + shift, values, height=.235, color=color, label=name, zorder=2)
+            bars = ax.barh(positions + shift, values, height=.27, color=color, edgecolor="#405261",
+                           lw=.5, hatch=hatch, label=name, zorder=2)
             ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=4, fontsize=9)
         ax.set_xlim(0, maximum * 1.18)
         ax.xaxis.set_major_locator(MaxNLocator(6))
@@ -171,9 +174,9 @@ def readme_liu_figure(table):
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(.046, .869),
                frameon=False, ncols=2, fontsize=10.5)
     title(
-        fig, "PIKAN · таблица 7.1 Liu",
-        "11 групп, 82 тестовые батареи. Меньше — лучше.",
-        "ReCharge использует полную запись батареи. Ошибки рассчитаны по методике Liu на сопоставленных циклах.",
+        fig, "Оценка SoH на тесте Liu",
+        "Ретроспективная оценка на 82 тестовых батареях в 11 группах.",
+        "Расчёт offline использует полную запись батареи. Для каждой метрики взят отдельный минимум таблицы 7.1.",
     )
     return fig
 
@@ -216,27 +219,28 @@ def readme_ncm_regime_figure():
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.2), sharey=True)
     fig.subplots_adjust(left=.11, right=.96, top=.735, bottom=.19, wspace=.23)
     models = (
-        ("PI-EKAN", "IAW-PI-EKAN", "#a1b1c6", -.24),
-        ("ReCharge compact", "ReCharge, общая модель", "#5289bc", 0.),
-        ("ReCharge 3C specialist", "ReCharge с 3C-адаптацией", TEAL, .24),
+        ("PI-EKAN", "IAW-PI-EKAN", "#dce4ec", -.24, "///"),
+        ("ReCharge compact", "ReCharge, общая модель", "#72a4ce", 0., ".."),
+        ("ReCharge 3C specialist", "ReCharge с 3C-адаптацией", TEAL, .24, None),
     )
     for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
         maximum = 0
-        for key, name, color, offset in models:
+        for key, name, color, offset, hatch in models:
             values = [float(scores[key, regime][metric]) for regime in regimes]
             maximum = max(maximum, *values)
-            bars = ax.barh(positions + offset, values, height=.21, color=color, label=name, zorder=2)
+            bars = ax.barh(positions + offset, values, height=.21, color=color, edgecolor="#405261",
+                           lw=.5, hatch=hatch, label=name, zorder=2)
             ax.bar_label(bars, labels=[display(value, 3) for value in values], padding=4, fontsize=9)
-        ax.set_yticks(positions, ("2C", "3C", "R2.5", "NCM"))
+        ax.set_yticks(positions, ("2C", "3C", "R2.5", "Весь тест"))
         ax.set_ylim(len(regimes) - .5, -.5)
         ax.set_xlim(0, maximum * 1.20)
         ax.axhline(2.5, color=GRID, linewidth=1)
         ax.xaxis.set_major_locator(MaxNLocator(6))
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
         metric_axis(ax, unit)
-    title(fig, "XJTU/NCM · сравнение по режимам",
+    title(fig, "Оценка SoH по режимам XJTU/NCM",
           "Одинаковые батареи и циклы для всех моделей внутри каждого режима.",
-          "NCM объединяет все 2 536 тестовых циклов. 3C-адаптация проверена ретроспективно.", detail_y=.882)
+          "Весь тест объединяет 2 536 циклов шести ячеек. Адаптация к 3C проверена ретроспективно.", detail_y=.882)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(.052, .821),
                frameon=False, ncols=3)
     return fig
@@ -263,9 +267,9 @@ def readme_ncm_cell_figure():
         ax.xaxis.set_major_locator(MaxNLocator(6))
         metric_axis(ax, xlabel)
 
-    title(fig, "XJTU/NCM · результаты по каждой батарее",
-          "Итоговый ReCharge относительно архивного ансамбля IAW-PI-EKAN",
-          "Положительное значение означает снижение ошибки. Отрицательное означает рост ошибки.", detail_y=.875)
+    title(fig, "Изменение ошибки на каждой батарее XJTU/NCM",
+          "ReCharge с 3C-адаптацией в сравнении с архивным ансамблем IAW-PI-EKAN.",
+          "Справа от нуля ошибка ReCharge ниже, слева — выше. Проценты рассчитаны относительно IAW-PI-EKAN.", detail_y=.875)
     return fig
 
 
@@ -416,34 +420,45 @@ def write_report(table):
     (RESULTS / "benchmark_table71.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
+def write_readme_figures():
+    table = load_readme_comparison()
+    with paper_style():
+        figures = {
+            "readme_liu": readme_liu_figure(table),
+            "readme_ncm_regimes": readme_ncm_regime_figure(),
+            "readme_ncm_cells": readme_ncm_cell_figure(),
+        }
+        for name, figure in figures.items():
+            figure.savefig(FIGURES / f"{name}.png", facecolor="white")
+            plt.close(figure)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--traces-from", type=Path, help="Regenerate test traces from a local artifacts directory.")
     mode.add_argument("--readme", action="store_true", help="Refresh the README tables and benchmark figures.")
+    mode.add_argument("--readme-figures", action="store_true", help="Only render the current README benchmark figures.")
     mode.add_argument("--modes", action="store_true", help="Plot the fixed HistGB online/offline comparison.")
     mode.add_argument("--blend-modes", action="store_true", help="Plot the blend online/offline comparison.")
     args = parser.parse_args()
+    FIGURES.mkdir(exist_ok=True)
+    if args.modes or args.blend_modes:
+        with paper_style():
+            figure = input_availability_figure(blended=args.blend_modes)
+            name = "blend_modes" if args.blend_modes else "mode_ablation"
+            figure.savefig(FIGURES / f"{name}.png", facecolor="white", bbox_inches="tight")
+            plt.close(figure)
+        return
+    if args.readme or args.readme_figures:
+        if args.readme:
+            write_readme_comparison()
+        write_readme_figures()
+        return
+
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.3, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK,
                          "axes.titlecolor": INK, "svg.hashsalt": "recharge-soh"})
-    FIGURES.mkdir(exist_ok=True)
-    if args.modes or args.blend_modes:
-        figure = input_availability_figure(blended=args.blend_modes)
-        name = "blend_modes" if args.blend_modes else "mode_ablation"
-        figure.savefig(FIGURES / f"{name}.png", dpi=150, facecolor="white", bbox_inches="tight")
-        plt.close(figure)
-        return
-    if args.readme:
-        table = load_readme_comparison()
-        write_readme_comparison()
-        for name, figure in (("readme_liu", readme_liu_figure(table)),
-                             ("readme_ncm_regimes", readme_ncm_regime_figure()),
-                             ("readme_ncm_cells", readme_ncm_cell_figure())):
-            figure.savefig(FIGURES / f"{name}.png", dpi=150, facecolor="white")
-            plt.close(figure)
-        return
-
     table = load_comparison()
     if args.traces_from is not None:
         export_test_traces(args.traces_from, table)
@@ -483,14 +498,18 @@ def input_availability_figure(*, blended=False):
     fig, axes = plt.subplots(1, 2, figsize=(10, 6.4), sharey=True, layout="constrained")
     fig.suptitle(f"Изменение ошибки {model} относительно online, %", fontsize=15, fontweight="bold")
     palette = LinearSegmentedColormap.from_list("mode_ablation", ["#b44234", "#f7f7f7", "#087d76"])
-    for ax, column, title in zip(axes, ("macro_rmse_pp", "macro_mape_pct"), ("RMSE", "MAPE"), strict=True):
+    deltas = {}
+    for label, column in (("RMSE", "macro_rmse_pp"), ("MAPE", "macro_mape_pct")):
         values = scores.pivot(index="group", columns=["sensor_protocol", "age_protocol"], values=column).loc[groups]
-        delta = (100 * (1 - values[alternatives].div(values["online", "online"], axis=0))).to_numpy()
-        norm = TwoSlopeNorm(vcenter=0, vmin=min(-1, delta.min()), vmax=max(1, delta.max()))
+        deltas[label] = (100 * (1 - values[alternatives].div(values["online", "online"], axis=0))).to_numpy()
+    limit = max(1, *(np.abs(delta).max() for delta in deltas.values()))
+    norm = TwoSlopeNorm(vcenter=0, vmin=-limit, vmax=limit)
+    for ax, (title, delta) in zip(axes, deltas.items(), strict=True):
         ax.imshow(delta, cmap=palette, norm=norm, aspect="auto")
         ax.set_title(title, fontweight="bold")
         ax.set_xticks(range(len(labels)), labels)
         ax.set_yticks(range(len(groups)), groups.str.replace("_", " "))
+        ax.minorticks_off()
         ax.tick_params(length=0, pad=5)
         for (row, col), value in np.ndenumerate(delta):
             foreground = "white" if abs(norm(value) - 0.5) > 0.31 else INK

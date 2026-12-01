@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from soh.constants import XJTU_PENG2026_BENCHMARK_SEEDS
+from soh.release.plot_style import paper_style
 
 INDEX = ["seed", "cell", "original_row"]
 MODELS = ("original", "causal", "tabpfn")
@@ -70,24 +71,27 @@ def compare(original, causal, tabpfn):
 def plot_scores(table, path):
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(9.4, 5.6), layout="constrained")
-    y = np.arange(len(table))
-    for col, label, offset, marker, color in (
-        ("peng_rmse_pp", "Peng · минимум таблицы 10", -.21, "D", "#24292e"),
-        ("original_rmse_pp", "Исходный ансамбль", -.07, "x", "#92969b"),
-        ("causal_rmse_pp", "Ансамбль с трендами", .07, "o", "#00605c"),
-        ("tabpfn_rmse_pp", "TabPFN · три входа", .21, "^", "#bd6226"),
-    ):
-        ax.scatter(table[col], y + offset, label=label, marker=marker, color=color, s=43, zorder=3)
-    ax.set_yticks(y, table.unit)
-    ax.invert_yaxis()
-    ax.set_xlim(left=0)
-    ax.grid(axis="x", color="#dce3e4", linewidth=.7)
-    ax.spines[["top", "right", "left"]].set_visible(False)
-    ax.set_xlabel("RMSE, п.п. SoH   ·   левее — меньше ошибка")
-    ax.legend(ncol=2, loc="upper center", bbox_to_anchor=(.5, -.12), frameon=False)
-    fig.savefig(path, dpi=180)
-    plt.close(fig)
+    from matplotlib.ticker import NullLocator
+
+    with paper_style():
+        fig, ax = plt.subplots(figsize=(7.4, 4.35), layout="constrained")
+        y = np.arange(len(table))
+        for col, label, offset, marker, color in (
+            ("peng_rmse_pp", "Peng, минимум таблицы 10", -.21, "D", "#222222"),
+            ("original_rmse_pp", "Исходный ансамбль", -.07, "x", "#777777"),
+            ("causal_rmse_pp", "Ансамбль с трендами", .07, "o", "#00775c"),
+            ("tabpfn_rmse_pp", "TabPFN, три входа", .21, "^", "#aa5522"),
+        ):
+            ax.scatter(table[col], y + offset, label=label, marker=marker, color=color, s=30, zorder=3)
+        ax.set_yticks(y, table.unit)
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.invert_yaxis()
+        ax.set_xlim(left=0)
+        ax.grid(axis="x", which="major", color=".88", linewidth=.45)
+        ax.set_xlabel("RMSE, п.п. SoH")
+        ax.legend(ncol=2, loc="upper center", bbox_to_anchor=(.5, -.125), frameon=False)
+        fig.savefig(path)
+        plt.close(fig)
 
 
 def main():
