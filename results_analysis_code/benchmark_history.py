@@ -97,7 +97,7 @@ def format_history(table):
         f"[{number(interval.lower_95)}; {number(interval.upper_95)}] п.п. и включает ноль. "
         "[Парная проверка по батареям](processed_results/full_suite/tabm_paired_intervals.csv)",
         "", "В каждой паре приведены RMSE в процентных пунктах SoH и MAPE в процентах. У Peng в таблице 10 опубликована RMSE. "
-        "[Peng, таблица 10](https://www.mdpi.com/1996-1073/19/20/4805)",
+        "[Peng, таблица 10](https://doi.org/10.3390/en19204805)",
         "", "| Группа | Модель Peng | Peng RMSE | Одиночная из 24 | Прежняя смесь с трендами | Смесь по батареям с кандидатом TabM | Выигрыш RMSE к Peng |",
         "|---|---|---:|---:|---:|---:|---:|",
     ]

@@ -14,7 +14,7 @@ ReCharge оценивает **состояние батареи по ёмкос�
 
 **На 11 группах Peng** наименьшую среднюю ошибку дал ансамбль с подбором весов по батареям и TabM среди кандидатов — **0,846 п.п. RMSE / 0,755% MAPE**. Предыдущий ансамбль с трендами дал 0,855 / 0,761. RMSE нового варианта ниже опубликованного минимума Peng в 5 из 11 групп. 95%-й парный интервал изменения RMSE относительно предыдущего ансамбля составил [-0,068; 0,048] п.п. и включает ноль. [Парная проверка по батареям](processed_results/full_suite/tabm_paired_intervals.csv)
 
-В каждой паре приведены RMSE в процентных пунктах SoH и MAPE в процентах. У Peng в таблице 10 опубликована RMSE. [Peng, таблица 10](https://www.mdpi.com/1996-1073/19/20/4805)
+В каждой паре приведены RMSE в процентных пунктах SoH и MAPE в процентах. У Peng в таблице 10 опубликована RMSE. [Peng, таблица 10](https://doi.org/10.3390/en19204805)
 
 | Группа | Модель Peng | Peng RMSE | Одиночная из 24 | Прежняя смесь с трендами | Смесь по батареям с кандидатом TabM | Выигрыш RMSE к Peng |
 |---|---|---:|---:|---:|---:|---:|
@@ -351,4 +351,4 @@ python -m benchmarks.check_release
 - **Zekariyas Yohannes et al.**, *Cross-chemistry battery state-of-health estimation from adaptive partial charging using interpretable physics-informed Efficient Kolmogorov–Arnold networks*, Energy and AI, 2026. [Статья](https://doi.org/10.1016/j.egyai.2026.100928) · [Зафиксированный код и прогнозы](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/tree/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa)
 - **Peng, Wang и Zhang**, *Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation: Randomized Pairing Controls and Benchmarking*, Energies, 2026. [Статья](https://doi.org/10.3390/en19204805) · [Код и архив](https://github.com/13927/srl-battery-soh/tree/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b)
 - **Wang et al.**, *Physics-informed neural network for lithium-ion battery degradation stable modeling and prognosis*, Nature Communications, 2024. [Статья](https://doi.org/10.1038/s41467-024-48779-z) · [Код PINN4SOH](https://github.com/wang-fujin/PINN4SOH/tree/cc3cc5053caf38f04e0665f7f88cb109144d035e)
-- **PGKAN**, *Interpretable physics-guided neural networks for state of health estimation of lithium-ion battery*, Journal of Energy Storage, 2026. [Статья](https://www.sciencedirect.com/science/article/pii/S2352152X26044324) · [Код](https://github.com/USTC-AI4EEE/PGKAN)
+- **PGKAN**, *Interpretable physics-guided neural networks for state of health estimation of lithium-ion battery*, Journal of Energy Storage, 2026. [Статья](https://doi.org/10.1016/j.est.2026.124768) · [Код](https://github.com/USTC-AI4EEE/PGKAN)

@@ -117,7 +117,7 @@ def peng_results(doc, files, peng):
 
 def discussion(doc):
     studies = [
-        ("Peng", "Energies, 2026. Признаки, доступные на момент оценки, и сравнение GBDT и TabPFN, таблица 10.", "https://www.mdpi.com/1996-1073/19/20/4805"),
+        ("Peng", "Energies, 2026. Признаки, доступные на момент оценки, и сравнение GBDT и TabPFN, таблица 10.", "https://doi.org/10.3390/en19204805"),
         ("Liu", "Journal of Energy Storage, 2026. Физически информированная сеть PIKAN, таблица 7.1.", "https://doi.org/10.1016/j.est.2026.120860"),
         ("Wang", "Nature Communications, 2024. PINN4SOH и признаки зарядной кривой.", "https://doi.org/10.1038/s41467-024-48779-z"),
         ("Zhao", "Journal of Energy Storage, 2026. PGKAN на четырёх коллекциях ячеек.", "https://doi.org/10.1016/j.est.2026.124768"),
