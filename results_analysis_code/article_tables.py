@@ -19,21 +19,37 @@ def article_tables(root):
     results = {}
     # The publication provides RMSE. The paired MAPE comparison uses our author-code refit.
     data = paired(p, "unit", ["refit_rmse_pp", "refit_mape_pct"], ["tabm_stack_rmse_pp", "tabm_stack_mape_pct"])
-    results["Peng · online"] = data.assign(paper_rmse=p.paper_rmse_pp)
+    results["Peng · online"] = data.assign(paper_rmse=p.paper_rmse_pp, author_model=p.paper_model)
     authors = read("full_suite/online_authors.csv")
     for key, title in [("liu", "Liu PIKAN · online"), ("wang", "Wang PINN · online")]:
         rows = authors.loc[(authors.author == key) & authors.scored]
-        results[title] = paired(rows, "group", ["author_rmse_pp", "author_mape_pct"], ["online_rmse_pp", "online_mape_pct"])
+        model = "PIKAN (opt)" if key == "liu" else "PINN4SOH"
+        results[title] = paired(rows, "group", ["author_rmse_pp", "author_mape_pct"], ["online_rmse_pp", "online_mape_pct"]).assign(author_model=model)
     results["Zhao PGKAN · online"] = paired(read("author_refit/pgkan_online.csv"), "group",
-        ["author_rmse_pp", "author_mape_pct"], ["online_rmse_pp", "online_mape_pct"])
-    results["Liu PIKAN · offline"] = paired(read("full_refit/liu.csv"), "label",
+        ["author_rmse_pp", "author_mape_pct"], ["online_rmse_pp", "online_mape_pct"]).assign(author_model="PGKAN")
+    liu = paired(read("full_refit/liu.csv"), "label",
         ["paper_rmse", "paper_mape"], ["recharge_rmse", "recharge_mape"])
+    paper = read("published_table71.csv")
+    paper["label"] = [dataset if pd.isna(batch) else f"{dataset}_B{int(batch)}"
+                      for dataset, batch in zip(paper.dataset, paper.batch, strict=True)]
+    models = []
+    for row in liu.itertuples():
+        winners = []
+        for metric in ("RMSE", "MAPE"):
+            group = paper[(paper.label == row.group) & (paper.metric == metric)]
+            # table_value is the precision printed by Liu. Keep all ties at that precision.
+            best = group.loc[group.table_value == group.table_value.min()]
+            if best.empty or not best.converted_value.sub(getattr(row, "author_" + metric.lower())).abs().lt(1e-10).all():
+                raise ValueError(f"Liu table 7.1 disagrees with {row.group} {metric}")
+            winners.append(", ".join(best.model))
+        models.append(winners[0] if winners[0] == winners[1] else f"RMSE — {winners[0]}<br>MAPE — {winners[1]}")
+    results["Liu PIKAN · offline"] = liu.assign(author_model=models)
     results["Wang PINN · offline"] = paired(read("author_refit/wang_archive.csv"), "group",
-        ["wang_rmse_pp", "wang_mape_pct"], ["recharge_rmse_pp", "recharge_mape_pct"])
+        ["wang_rmse_pp", "wang_mape_pct"], ["recharge_rmse_pp", "recharge_mape_pct"]).assign(author_model="PINN4SOH")
     y = read("yohannes_chemistries/matched_offline.csv")
     for title, base in [("среднее ошибок", "mean10_metrics"), ("ансамбль", "mean10_forecasts")]:
         results[f"Yohannes · offline · {title}"] = paired(y, "dataset",
-            [base + "_rmse_pp", base + "_mape_pct"], ["rmse_pp", "mape_pct"])
+            [base + "_rmse_pp", base + "_mape_pct"], ["rmse_pp", "mape_pct"]).assign(author_model="IAW-PI-EKAN × 10")
     return results
 
 

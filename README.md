@@ -14,27 +14,29 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. В сводке у каждой группы одинаковый вес. Состав модели выбирался отдельно для каждой группы. Последний столбец показывает пример для XJTU, а раскрываемые таблицы ниже — состав и веса для каждой строки с метриками.
 
+В составе ReCharge суффикс указывает параметр дерева. У `catboost_d6` глубина дерева равна 6. У `histgb_l31` каждое дерево может иметь до 31 листа. Лист — конечный узел, который задаёт поправку к прогнозу. [Параметры в коде](soh/peng_tuned_models.py)
+
 ### Online — оценка после текущего заряда
 
 Скейлер обучен на тренировочных батареях. Для новой ячейки доступны текущий заряд и предыдущие циклы.
 
-| Исследование | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже | Пример состава ReCharge для XJTU |
-|---|---:|---:|---:|---|
-| Peng | 0,866 / **0,753** | **0,846** / 0,755 | 4/11 | XJTU-2C: `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
-| Liu PIKAN | 0,895 / 0,788 | **0,812** / **0,738** | 6/11 | XJTU_B1: `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
-| Wang PINN | 1,119 / 0,981 | **0,812** / **0,738** | 7/11 | XJTU_B1: `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
-| Zhao PGKAN | 0,976 / 0,841 | **0,961** / **0,831** | 2/4 | XJTU: `histgb` 83,3% + `kan_24x2_data` 14,7% + `wang_32x2` 2% |
+| Исследование | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже | Пример состава ReCharge для XJTU |
+|---|---|---:|---:|---:|---|
+| Peng | GBDT или TabPFN по группе (табл. 10) | 0,866 / **0,753** | **0,846** / 0,755 | 4/11 | XJTU-2C: `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| Liu PIKAN | PIKAN (opt) | 0,895 / 0,788 | **0,812** / **0,738** | 6/11 | XJTU_B1: `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| Wang PINN | PINN4SOH | 1,119 / 0,981 | **0,812** / **0,738** | 7/11 | XJTU_B1: `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| Zhao PGKAN | PGKAN | 0,976 / 0,841 | **0,961** / **0,831** | 2/4 | XJTU: `histgb` 83,3% + `kan_24x2_data` 14,7% + `wang_32x2` 2% |
 
 ### Offline — анализ полной записи батареи
 
 Обработка признаков может использовать будущие циклы тестовой батареи. Эти цифры относятся к ретроспективной оценке.
 
-| Исследование | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже | Пример состава ReCharge для XJTU |
-|---|---:|---:|---:|---|
-| Liu PIKAN | 0,755 / 0,662 | **0,433** / **0,391** | 11/11 | XJTU_B1: PIKAN · SmoothedMAPE |
-| Wang PINN | 1,111 / 0,958 | **0,448** / **0,401** | 11/11 | XJTU_B1: PIKAN · SmoothedMAPE |
-| Yohannes · среднее ошибок | **0,529** / **0,466** | 0,541 / 0,491 | 5/8 | NCM: `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
-| Yohannes · ансамбль | **0,477** / **0,422** | 0,541 / 0,491 | 3/8 | NCM: `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
+| Исследование | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже | Пример состава ReCharge для XJTU |
+|---|---|---:|---:|---:|---|
+| Liu PIKAN | Минимум по каждой метрике и группе (табл. 7.1) | 0,755 / 0,662 | **0,433** / **0,391** | 11/11 | XJTU_B1: PIKAN · SmoothedMAPE |
+| Wang PINN | PINN4SOH | 1,111 / 0,958 | **0,448** / **0,401** | 11/11 | XJTU_B1: PIKAN · SmoothedMAPE |
+| Yohannes · среднее ошибок | IAW-PI-EKAN × 10 | **0,529** / **0,466** | 0,541 / 0,491 | 5/8 | NCM: `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
+| Yohannes · ансамбль | IAW-PI-EKAN × 10 | **0,477** / **0,422** | 0,541 / 0,491 | 3/8 | NCM: `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
 
 **Online.** Для Peng приведён полный прогон на 11 группах с воспроизведением победителя таблицы 10. Опубликованная RMSE показана отдельно ниже. Для Liu и Wang использованы авторские сети, переобученные с seed 42, на общих тестовых циклах с совпадающими метками. Для PGKAN обучение повторено на разбиениях автора по четырём наборам. [Peng](processed_results/full_suite/peng_article_refit.csv) · [Liu и Wang](processed_results/full_suite/online_authors.csv) · [PGKAN](processed_results/author_refit/pgkan_online.csv)
 
@@ -45,139 +47,139 @@ ReCharge оценивает, какую долю номинальной ёмко
 <details>
 <summary>Peng · online — результаты по группам</summary>
 
-| Группа | Статья RMSE | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---:|---|
-| XJTU-2C | **0,830** | 0,834 / **0,644** | 1,029 / 0,894 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
-| XJTU-3C | 0,780 | **0,779** / **0,659** | 0,853 / 0,665 | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
-| XJTU-R2.5 | 0,841 | 0,847 / **0,690** | **0,824** / 0,706 | `tabm_history` 49,97% + `tabpfn_history` 17,13% + `catboost_d6` 16,5% + `rbf_trend` 16,41% |
-| XJTU-R3 | 1,177 | 1,159 / 1,028 | **1,067** / **0,963** | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
-| XJTU-RW | 0,607 | **0,602** / **0,528** | 0,732 / 0,681 | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
-| XJTU-satellite | 0,926 | 0,926 / 0,789 | **0,752** / **0,598** | `tabm_raw` 34,72% + `tabpfn_raw` 29,51% + `histgb_l7` 25,33% + `catboost_d4` 10,44% |
-| TJU-1 | 0,655 | **0,646** / **0,619** | 0,678 / 0,679 | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
-| TJU-2 | 0,363 | 0,360 / 0,389 | **0,329** / **0,346** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
-| TJU-3 | 1,119 | **1,110** / **1,284** | 1,190 / 1,384 | `tabpfn_history` 31,69% + `tabpfn_raw` 27,25% + `spline_raw` 15,41% + `kan_16x1_data` 15,38% + `wang_60x3_data` 10,28% |
-| HUST | 2,059 | 2,088 / 1,538 | **1,665** / **1,274** | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
-| MIT | **0,178** | **0,178** / 0,115 | 0,184 / **0,113** | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
+| Группа | Модель авторов | Статья RMSE | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---:|---|
+| XJTU-2C | GBDT history | **0,830** | 0,834 / **0,644** | 1,029 / 0,894 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| XJTU-3C | TabPFN raw | 0,780 | **0,779** / **0,659** | 0,853 / 0,665 | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
+| XJTU-R2.5 | GBDT raw | 0,841 | 0,847 / **0,690** | **0,824** / 0,706 | `tabm_history` 49,97% + `tabpfn_history` 17,13% + `catboost_d6` 16,5% + `rbf_trend` 16,41% |
+| XJTU-R3 | GBDT srl | 1,177 | 1,159 / 1,028 | **1,067** / **0,963** | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
+| XJTU-RW | TabPFN raw | 0,607 | **0,602** / **0,528** | 0,732 / 0,681 | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
+| XJTU-satellite | TabPFN history | 0,926 | 0,926 / 0,789 | **0,752** / **0,598** | `tabm_raw` 34,72% + `tabpfn_raw` 29,51% + `histgb_l7` 25,33% + `catboost_d4` 10,44% |
+| TJU-1 | TabPFN raw | 0,655 | **0,646** / **0,619** | 0,678 / 0,679 | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
+| TJU-2 | TabPFN srl | 0,363 | 0,360 / 0,389 | **0,329** / **0,346** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
+| TJU-3 | GBDT raw | 1,119 | **1,110** / **1,284** | 1,190 / 1,384 | `tabpfn_history` 31,69% + `tabpfn_raw` 27,25% + `spline_raw` 15,41% + `kan_16x1_data` 15,38% + `wang_60x3_data` 10,28% |
+| HUST | GBDT history | 2,059 | 2,088 / 1,538 | **1,665** / **1,274** | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
+| MIT | TabPFN history | **0,178** | **0,178** / 0,115 | 0,184 / **0,113** | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
 
 </details>
 
 <details>
 <summary>Liu PIKAN · online — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| XJTU_B1 | **0,404** / **0,317** | 1,022 / 0,884 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
-| XJTU_B2 | 1,247 / 1,238 | **0,675** / **0,583** | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
-| XJTU_B3 | 0,858 / 0,724 | **0,818** / **0,698** | `tabm_history` 49,97% + `tabpfn_history` 17,13% + `catboost_d6` 16,5% + `rbf_trend` 16,41% |
-| XJTU_B4 | **0,832** / **0,630** | 1,036 / 0,945 | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
-| XJTU_B5 | 1,106 / 0,905 | **0,687** / **0,645** | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
-| XJTU_B6 | 0,724 / **0,550** | **0,695** / 0,573 | `tabm_raw` 34,72% + `tabpfn_raw` 29,51% + `histgb_l7` 25,33% + `catboost_d4` 10,44% |
-| TJU_B1 | 1,631 / 1,483 | **0,663** / **0,671** | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
-| TJU_B2 | 1,045 / 0,920 | **0,329** / **0,349** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
-| TJU_B3 | **0,547** / **0,638** | 1,198 / 1,403 | `tabpfn_history` 31,69% + `tabpfn_raw` 27,25% + `spline_raw` 15,41% + `kan_16x1_data` 15,38% + `wang_60x3_data` 10,28% |
-| MIT | 0,722 / 0,634 | **0,158** / **0,106** | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
-| HUST | **0,733** / **0,634** | 1,647 / 1,264 | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| XJTU_B1 | PIKAN (opt) | **0,404** / **0,317** | 1,022 / 0,884 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| XJTU_B2 | PIKAN (opt) | 1,247 / 1,238 | **0,675** / **0,583** | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
+| XJTU_B3 | PIKAN (opt) | 0,858 / 0,724 | **0,818** / **0,698** | `tabm_history` 49,97% + `tabpfn_history` 17,13% + `catboost_d6` 16,5% + `rbf_trend` 16,41% |
+| XJTU_B4 | PIKAN (opt) | **0,832** / **0,630** | 1,036 / 0,945 | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
+| XJTU_B5 | PIKAN (opt) | 1,106 / 0,905 | **0,687** / **0,645** | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
+| XJTU_B6 | PIKAN (opt) | 0,724 / **0,550** | **0,695** / 0,573 | `tabm_raw` 34,72% + `tabpfn_raw` 29,51% + `histgb_l7` 25,33% + `catboost_d4` 10,44% |
+| TJU_B1 | PIKAN (opt) | 1,631 / 1,483 | **0,663** / **0,671** | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
+| TJU_B2 | PIKAN (opt) | 1,045 / 0,920 | **0,329** / **0,349** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
+| TJU_B3 | PIKAN (opt) | **0,547** / **0,638** | 1,198 / 1,403 | `tabpfn_history` 31,69% + `tabpfn_raw` 27,25% + `spline_raw` 15,41% + `kan_16x1_data` 15,38% + `wang_60x3_data` 10,28% |
+| MIT | PIKAN (opt) | 0,722 / 0,634 | **0,158** / **0,106** | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
+| HUST | PIKAN (opt) | **0,733** / **0,634** | 1,647 / 1,264 | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
 
 </details>
 
 <details>
 <summary>Wang PINN · online — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| XJTU_B1 | **0,815** / **0,672** | 1,022 / 0,884 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
-| XJTU_B2 | 1,175 / 1,110 | **0,675** / **0,583** | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
-| XJTU_B3 | 1,026 / 0,884 | **0,818** / **0,698** | `tabm_history` 49,97% + `tabpfn_history` 17,13% + `catboost_d6` 16,5% + `rbf_trend` 16,41% |
-| XJTU_B4 | **1,000** / **0,719** | 1,036 / 0,945 | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
-| XJTU_B5 | 1,158 / 0,992 | **0,687** / **0,645** | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
-| XJTU_B6 | 1,235 / 0,740 | **0,695** / **0,573** | `tabm_raw` 34,72% + `tabpfn_raw` 29,51% + `histgb_l7` 25,33% + `catboost_d4` 10,44% |
-| TJU_B1 | 1,835 / 1,918 | **0,663** / **0,671** | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
-| TJU_B2 | 1,346 / 1,204 | **0,329** / **0,349** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
-| TJU_B3 | **0,960** / **1,003** | 1,198 / 1,403 | `tabpfn_history` 31,69% + `tabpfn_raw` 27,25% + `spline_raw` 15,41% + `kan_16x1_data` 15,38% + `wang_60x3_data` 10,28% |
-| MIT | 0,775 / 0,685 | **0,158** / **0,106** | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
-| HUST | **0,981** / **0,868** | 1,647 / 1,264 | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| XJTU_B1 | PINN4SOH | **0,815** / **0,672** | 1,022 / 0,884 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| XJTU_B2 | PINN4SOH | 1,175 / 1,110 | **0,675** / **0,583** | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
+| XJTU_B3 | PINN4SOH | 1,026 / 0,884 | **0,818** / **0,698** | `tabm_history` 49,97% + `tabpfn_history` 17,13% + `catboost_d6` 16,5% + `rbf_trend` 16,41% |
+| XJTU_B4 | PINN4SOH | **1,000** / **0,719** | 1,036 / 0,945 | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
+| XJTU_B5 | PINN4SOH | 1,158 / 0,992 | **0,687** / **0,645** | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
+| XJTU_B6 | PINN4SOH | 1,235 / 0,740 | **0,695** / **0,573** | `tabm_raw` 34,72% + `tabpfn_raw` 29,51% + `histgb_l7` 25,33% + `catboost_d4` 10,44% |
+| TJU_B1 | PINN4SOH | 1,835 / 1,918 | **0,663** / **0,671** | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
+| TJU_B2 | PINN4SOH | 1,346 / 1,204 | **0,329** / **0,349** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
+| TJU_B3 | PINN4SOH | **0,960** / **1,003** | 1,198 / 1,403 | `tabpfn_history` 31,69% + `tabpfn_raw` 27,25% + `spline_raw` 15,41% + `kan_16x1_data` 15,38% + `wang_60x3_data` 10,28% |
+| MIT | PINN4SOH | 0,775 / 0,685 | **0,158** / **0,106** | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
+| HUST | PINN4SOH | **0,981** / **0,868** | 1,647 / 1,264 | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
 
 </details>
 
 <details>
 <summary>Zhao PGKAN · online — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| XJTU | 1,047 / **0,865** | **1,039** / 0,913 | `histgb` 83,3% + `kan_24x2_data` 14,7% + `wang_32x2` 2% |
-| TJU | 1,419 / 1,277 | **0,862** / **0,898** | `histgb` 86,24% + `ridge` 11,76% + `kan_24x2_data` 2% |
-| MIT | 0,723 / 0,632 | **0,247** / **0,199** | `histgb` 85,54% + `wang_60x3` 9% + `ridge` 5,46% |
-| HUST | **0,716** / **0,589** | 1,696 / 1,315 | `histgb` 50,25% + `kan_24x2` 25% + `ridge` 24,75% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| XJTU | PGKAN | 1,047 / **0,865** | **1,039** / 0,913 | `histgb` 83,3% + `kan_24x2_data` 14,7% + `wang_32x2` 2% |
+| TJU | PGKAN | 1,419 / 1,277 | **0,862** / **0,898** | `histgb` 86,24% + `ridge` 11,76% + `kan_24x2_data` 2% |
+| MIT | PGKAN | 0,723 / 0,632 | **0,247** / **0,199** | `histgb` 85,54% + `wang_60x3` 9% + `ridge` 5,46% |
+| HUST | PGKAN | **0,716** / **0,589** | 1,696 / 1,315 | `histgb` 50,25% + `kan_24x2` 25% + `ridge` 24,75% |
 
 </details>
 
 <details>
 <summary>Liu PIKAN · offline — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| XJTU_B1 | 0,390 / 0,310 | **0,331** / **0,295** | PIKAN · SmoothedMAPE |
-| XJTU_B2 | 0,930 / 0,850 | **0,632** / **0,549** | PhysicsKAN 50% + Профильный KNN-3 18% + NeuralFilter 12% + PIKAN Opt soft-age 14% + PIKAN Medium 6% |
-| XJTU_B3 | 0,800 / 0,660 | **0,728** / **0,601** | TrendKernel по полной записи |
-| XJTU_B4 | 0,590 / 0,500 | **0,403** / **0,395** | MLP по истории 46% + Профильный Ridge со сплайнами 19% + PIKAN Medium (авторы) 7% + ProfileExtraTrees 19% + TransferRidge 9% |
-| XJTU_B5 | 0,930 / 0,770 | **0,322** / **0,266** | TrendKernel по полной записи 45% + HistGB с физ. признаками 23% + NeuralFilter 16% + ExtraTrees по истории 16% + профильный корректор |
-| XJTU_B6 | 0,660 / 0,430 | **0,506** / **0,334** | PhysicsKAN 23% + PIKAN Medium (авторы) 52% + HistGB по профилю 25% |
-| TJU_B1 | 0,970 / 0,880 | **0,561** / **0,589** | PhysicsKAN 55% + Профильный Ridge со сплайнами 15% + CatBoost по циклу 12% + CatBoost по истории 10% + HistGB с физ. признаками 8% |
-| TJU_B2 | 1,200 / 1,180 | **0,323** / **0,330** | ProfileExtraTrees 51% + Профильный KNN-3 49% |
-| TJU_B3 | 0,510 / 0,540 | **0,340** / **0,400** | Профильный Ridge со сплайнами 53% + Сплайн по возрасту 4% + Профильный KNN-1 43% |
-| MIT | 0,670 / 0,590 | **0,152** / **0,123** | ExtraTrees по истории |
-| HUST | 0,660 / 0,570 | **0,470** / **0,421** | ProfileCatBoost 29% + ProfileExtraTrees 14% + Профильный KNN-3 21% + Профильный KNN-1 15% + Профильный Ridge со сплайнами 21% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| XJTU_B1 | RMSE — PIKAN (medium)<br>MAPE — PIKAN (ours) | 0,390 / 0,310 | **0,331** / **0,295** | PIKAN · SmoothedMAPE |
+| XJTU_B2 | PIKAN (medium) | 0,930 / 0,850 | **0,632** / **0,549** | PhysicsKAN 50% + Профильный KNN-3 18% + NeuralFilter 12% + PIKAN Opt soft-age 14% + PIKAN Medium 6% |
+| XJTU_B3 | PIKAN (medium), PINN | 0,800 / 0,660 | **0,728** / **0,601** | TrendKernel по полной записи |
+| XJTU_B4 | PIKAN (medium) | 0,590 / 0,500 | **0,403** / **0,395** | MLP по истории 46% + Профильный Ridge со сплайнами 19% + PIKAN Medium (авторы) 7% + ProfileExtraTrees 19% + TransferRidge 9% |
+| XJTU_B5 | PIKAN (medium) | 0,930 / 0,770 | **0,322** / **0,266** | TrendKernel по полной записи 45% + HistGB с физ. признаками 23% + NeuralFilter 16% + ExtraTrees по истории 16% + профильный корректор |
+| XJTU_B6 | PIKAN (medium) | 0,660 / 0,430 | **0,506** / **0,334** | PhysicsKAN 23% + PIKAN Medium (авторы) 52% + HistGB по профилю 25% |
+| TJU_B1 | PIKAN (ours) | 0,970 / 0,880 | **0,561** / **0,589** | PhysicsKAN 55% + Профильный Ridge со сплайнами 15% + CatBoost по циклу 12% + CatBoost по истории 10% + HistGB с физ. признаками 8% |
+| TJU_B2 | PIKAN (ours) | 1,200 / 1,180 | **0,323** / **0,330** | ProfileExtraTrees 51% + Профильный KNN-3 49% |
+| TJU_B3 | PIKAN (ours) | 0,510 / 0,540 | **0,340** / **0,400** | Профильный Ridge со сплайнами 53% + Сплайн по возрасту 4% + Профильный KNN-1 43% |
+| MIT | PIKAN (medium) | 0,670 / 0,590 | **0,152** / **0,123** | ExtraTrees по истории |
+| HUST | PIKAN (ours) | 0,660 / 0,570 | **0,470** / **0,421** | ProfileCatBoost 29% + ProfileExtraTrees 14% + Профильный KNN-3 21% + Профильный KNN-1 15% + Профильный Ridge со сплайнами 21% |
 
 </details>
 
 <details>
 <summary>Wang PINN · offline — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| XJTU_B1 | 0,950 / 0,720 | **0,331** / **0,295** | PIKAN · SmoothedMAPE |
-| XJTU_B2 | 1,226 / 1,142 | **0,636** / **0,553** | PhysicsKAN 50% + Профильный KNN-3 18% + NeuralFilter 12% + PIKAN Opt soft-age 14% + PIKAN Medium 6% |
-| XJTU_B3 | 1,000 / 0,852 | **0,730** / **0,601** | TrendKernel по полной записи |
-| XJTU_B4 | 1,060 / 0,729 | **0,402** / **0,392** | MLP по истории 46% + Профильный Ridge со сплайнами 19% + PIKAN Medium (авторы) 7% + ProfileExtraTrees 19% + TransferRidge 9% |
-| XJTU_B5 | 1,353 / 1,056 | **0,329** / **0,269** | TrendKernel по полной записи 45% + HistGB с физ. признаками 23% + NeuralFilter 16% + ExtraTrees по истории 16% + профильный корректор |
-| XJTU_B6 | 0,973 / 0,647 | **0,511** / **0,337** | PhysicsKAN 23% + PIKAN Medium (авторы) 52% + HistGB по профилю 25% |
-| TJU_B1 | 1,881 / 1,926 | **0,685** / **0,685** | PhysicsKAN 55% + Профильный Ridge со сплайнами 15% + CatBoost по циклу 12% + CatBoost по истории 10% + HistGB с физ. признаками 8% |
-| TJU_B2 | 1,333 / 1,182 | **0,325** / **0,333** | ProfileExtraTrees 51% + Профильный KNN-3 49% |
-| TJU_B3 | 0,789 / 0,802 | **0,340** / **0,401** | Профильный Ridge со сплайнами 53% + Сплайн по возрасту 4% + Профильный KNN-1 43% |
-| MIT | 0,791 / 0,701 | **0,169** / **0,126** | ExtraTrees по истории |
-| HUST | 0,869 / 0,778 | **0,470** / **0,422** | ProfileCatBoost 29% + ProfileExtraTrees 14% + Профильный KNN-3 21% + Профильный KNN-1 15% + Профильный Ridge со сплайнами 21% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| XJTU_B1 | PINN4SOH | 0,950 / 0,720 | **0,331** / **0,295** | PIKAN · SmoothedMAPE |
+| XJTU_B2 | PINN4SOH | 1,226 / 1,142 | **0,636** / **0,553** | PhysicsKAN 50% + Профильный KNN-3 18% + NeuralFilter 12% + PIKAN Opt soft-age 14% + PIKAN Medium 6% |
+| XJTU_B3 | PINN4SOH | 1,000 / 0,852 | **0,730** / **0,601** | TrendKernel по полной записи |
+| XJTU_B4 | PINN4SOH | 1,060 / 0,729 | **0,402** / **0,392** | MLP по истории 46% + Профильный Ridge со сплайнами 19% + PIKAN Medium (авторы) 7% + ProfileExtraTrees 19% + TransferRidge 9% |
+| XJTU_B5 | PINN4SOH | 1,353 / 1,056 | **0,329** / **0,269** | TrendKernel по полной записи 45% + HistGB с физ. признаками 23% + NeuralFilter 16% + ExtraTrees по истории 16% + профильный корректор |
+| XJTU_B6 | PINN4SOH | 0,973 / 0,647 | **0,511** / **0,337** | PhysicsKAN 23% + PIKAN Medium (авторы) 52% + HistGB по профилю 25% |
+| TJU_B1 | PINN4SOH | 1,881 / 1,926 | **0,685** / **0,685** | PhysicsKAN 55% + Профильный Ridge со сплайнами 15% + CatBoost по циклу 12% + CatBoost по истории 10% + HistGB с физ. признаками 8% |
+| TJU_B2 | PINN4SOH | 1,333 / 1,182 | **0,325** / **0,333** | ProfileExtraTrees 51% + Профильный KNN-3 49% |
+| TJU_B3 | PINN4SOH | 0,789 / 0,802 | **0,340** / **0,401** | Профильный Ridge со сплайнами 53% + Сплайн по возрасту 4% + Профильный KNN-1 43% |
+| MIT | PINN4SOH | 0,791 / 0,701 | **0,169** / **0,126** | ExtraTrees по истории |
+| HUST | PINN4SOH | 0,869 / 0,778 | **0,470** / **0,422** | ProfileCatBoost 29% + ProfileExtraTrees 14% + Профильный KNN-3 21% + Профильный KNN-1 15% + Профильный Ridge со сплайнами 21% |
 
 </details>
 
 <details>
 <summary>Yohannes · offline · среднее ошибок — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| NCM | **0,715** / **0,594** | 1,488 / 1,259 | `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
-| NCA | 0,337 / 0,280 | **0,201** / **0,193** | `PLS + сплайны` 38,58% + `MLP` 37,07% + `квадратичный Ridge` 13,35% + `PLS + RBF` 11% |
-| NCM_NCA | 0,387 / 0,389 | **0,371** / **0,379** | `PLS + сплайны` 42,33% + `MLP` 40,67% + `IAW-PI-EKAN` 17% |
-| LCO | 0,597 / 0,532 | **0,444** / **0,401** | `MLP` 44,66% + `квадратичный Ridge` 32,34% + `CatBoost` 23% |
-| NCM_LCO | 0,536 / **0,450** | **0,438** / 0,468 | `квадратичный Ridge` 49,76% + `CatBoost` 26,8% + `PLS + сплайны` 12% + `PLS + RBF` 11,44% |
-| LFP | 0,743 / 0,671 | **0,715** / **0,623** | `IAW-PI-EKAN` 100% |
-| NA-ion | **0,176** / **0,161** | 0,249 / 0,239 | `PLS + сплайны` 62,87% + `MLP` 19,85% + `PLS + RBF` 11,28% + `PI-MLP` 6% |
-| Stanford | 0,746 / 0,649 | **0,419** / **0,369** | `MLP` 58,34% + `CatBoost` 26,21% + `PI-MLP` 11% + `квадратичный Ridge` 4,45% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| NCM | IAW-PI-EKAN × 10 | **0,715** / **0,594** | 1,488 / 1,259 | `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
+| NCA | IAW-PI-EKAN × 10 | 0,337 / 0,280 | **0,201** / **0,193** | `PLS + сплайны` 38,58% + `MLP` 37,07% + `квадратичный Ridge` 13,35% + `PLS + RBF` 11% |
+| NCM_NCA | IAW-PI-EKAN × 10 | 0,387 / 0,389 | **0,371** / **0,379** | `PLS + сплайны` 42,33% + `MLP` 40,67% + `IAW-PI-EKAN` 17% |
+| LCO | IAW-PI-EKAN × 10 | 0,597 / 0,532 | **0,444** / **0,401** | `MLP` 44,66% + `квадратичный Ridge` 32,34% + `CatBoost` 23% |
+| NCM_LCO | IAW-PI-EKAN × 10 | 0,536 / **0,450** | **0,438** / 0,468 | `квадратичный Ridge` 49,76% + `CatBoost` 26,8% + `PLS + сплайны` 12% + `PLS + RBF` 11,44% |
+| LFP | IAW-PI-EKAN × 10 | 0,743 / 0,671 | **0,715** / **0,623** | `IAW-PI-EKAN` 100% |
+| NA-ion | IAW-PI-EKAN × 10 | **0,176** / **0,161** | 0,249 / 0,239 | `PLS + сплайны` 62,87% + `MLP` 19,85% + `PLS + RBF` 11,28% + `PI-MLP` 6% |
+| Stanford | IAW-PI-EKAN × 10 | 0,746 / 0,649 | **0,419** / **0,369** | `MLP` 58,34% + `CatBoost` 26,21% + `PI-MLP` 11% + `квадратичный Ridge` 4,45% |
 
 </details>
 
 <details>
 <summary>Yohannes · offline · ансамбль — результаты по группам</summary>
 
-| Группа | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
-|---|---:|---:|---|
-| NCM | **0,678** / **0,567** | 1,488 / 1,259 | `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
-| NCA | 0,316 / 0,260 | **0,201** / **0,193** | `PLS + сплайны` 38,58% + `MLP` 37,07% + `квадратичный Ridge` 13,35% + `PLS + RBF` 11% |
-| NCM_NCA | **0,369** / **0,372** | 0,371 / 0,379 | `PLS + сплайны` 42,33% + `MLP` 40,67% + `IAW-PI-EKAN` 17% |
-| LCO | 0,572 / 0,513 | **0,444** / **0,401** | `MLP` 44,66% + `квадратичный Ridge` 32,34% + `CatBoost` 23% |
-| NCM_LCO | 0,473 / **0,422** | **0,438** / 0,468 | `квадратичный Ridge` 49,76% + `CatBoost` 26,8% + `PLS + сплайны` 12% + `PLS + RBF` 11,44% |
-| LFP | **0,667** / **0,613** | 0,715 / 0,623 | `IAW-PI-EKAN` 100% |
-| NA-ion | **0,120** / **0,110** | 0,249 / 0,239 | `PLS + сплайны` 62,87% + `MLP` 19,85% + `PLS + RBF` 11,28% + `PI-MLP` 6% |
-| Stanford | 0,621 / 0,517 | **0,419** / **0,369** | `MLP` 58,34% + `CatBoost` 26,21% + `PI-MLP` 11% + `квадратичный Ridge` 4,45% |
+| Группа | Модель авторов | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
+|---|---|---:|---:|---|
+| NCM | IAW-PI-EKAN × 10 | **0,678** / **0,567** | 1,488 / 1,259 | `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
+| NCA | IAW-PI-EKAN × 10 | 0,316 / 0,260 | **0,201** / **0,193** | `PLS + сплайны` 38,58% + `MLP` 37,07% + `квадратичный Ridge` 13,35% + `PLS + RBF` 11% |
+| NCM_NCA | IAW-PI-EKAN × 10 | **0,369** / **0,372** | 0,371 / 0,379 | `PLS + сплайны` 42,33% + `MLP` 40,67% + `IAW-PI-EKAN` 17% |
+| LCO | IAW-PI-EKAN × 10 | 0,572 / 0,513 | **0,444** / **0,401** | `MLP` 44,66% + `квадратичный Ridge` 32,34% + `CatBoost` 23% |
+| NCM_LCO | IAW-PI-EKAN × 10 | 0,473 / **0,422** | **0,438** / 0,468 | `квадратичный Ridge` 49,76% + `CatBoost` 26,8% + `PLS + сплайны` 12% + `PLS + RBF` 11,44% |
+| LFP | IAW-PI-EKAN × 10 | **0,667** / **0,613** | 0,715 / 0,623 | `IAW-PI-EKAN` 100% |
+| NA-ion | IAW-PI-EKAN × 10 | **0,120** / **0,110** | 0,249 / 0,239 | `PLS + сплайны` 62,87% + `MLP` 19,85% + `PLS + RBF` 11,28% + `PI-MLP` 6% |
+| Stanford | IAW-PI-EKAN × 10 | 0,621 / 0,517 | **0,419** / **0,369** | `MLP` 58,34% + `CatBoost` 26,21% + `PI-MLP` 11% + `квадратичный Ridge` 4,45% |
 
 </details>
 
@@ -203,15 +205,15 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 На шести группах первого эксперимента проверили, помогает ли новой батарее опыт похожих тренировочных ячеек. Сходство определяли по медиане зарядных признаков за первые восемь доступных циклов. До восьмого цикла использовалась только уже наблюдаемая часть. Новые скейлеры обучены на тренировочном контексте. Каждая пара в таблице — **RMSE в п.п. SoH / MAPE в %**. В статье Peng для этого сравнения опубликована RMSE.
 
-| Группа | Батарей в тесте | Peng RMSE | Прошлый эксперимент | Подбор с учётом сходства | Изменение на тесте | Состав ReCharge после подбора |
-|---|---:|---:|---:|---:|---|---|
-| XJTU-2C | 2 | **0,830** | 1,084 / 0,977 | 1,084 / 0,977 | Совпали | `tabpfn_history` 42,92% + `tabpfn_raw` 18,66% + `krr_local` 15% + `pi_rbf_trend` 13,28% + `catboost_d6` 10,14%. Сглаживание EMA, span 5, с поправкой на запаздывание |
-| XJTU-3C | 3 | **0,780** | 0,853 / 0,665 | 0,853 / 0,665 | Совпали | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
-| XJTU-RW | 2 | 0,607 | 0,594 / 0,532 | **0,513** / **0,414** | Обе ниже | `quadratic_raw` 36,06% + `tabm_raw` 27,43% + `ridge_0.1` 21,52% + `donor_local_ridge` 15%. Сглаживание EMA, span 5, с поправкой на запаздывание |
-| TJU-1 | 13 | 0,655 | 0,677 / 0,627 | **0,650** / **0,619** | Обе ниже | `donor_local_ridge` 35% + `krr_raw` 25,57% + `tabpfn_raw` 17,99% + `histgb_l31` 13,1% + `spline_trend` 8,34% |
-| TJU-3 | 2 | **1,119** | 1,186 / 1,394 | 1,186 / 1,394 | Совпали | `gbdt_raw` 35% + `tabpfn_history` 22,96% + `tabpfn_raw` 19,74% + `spline_raw` 11,16% + `kan_16x1_data` 11,14%. Сглаживание EMA, span 5, с поправкой на запаздывание |
-| MIT | 23 | **0,178** | 0,184 / 0,113 | 0,184 / 0,113 | Совпали | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
-| Среднее шести | 45 всего | **0,695** | 0,763 / 0,718 | 0,745 / **0,697** | | Свой состав для каждой группы |
+| Группа | Батарей в тесте | Модель Peng | Peng RMSE | Прошлый эксперимент | Подбор с учётом сходства | Изменение на тесте | Состав ReCharge после подбора |
+|---|---:|---|---:|---:|---:|---|---|
+| XJTU-2C | 2 | GBDT history | **0,830** | 1,084 / 0,977 | 1,084 / 0,977 | Совпали | `tabpfn_history` 42,92% + `tabpfn_raw` 18,66% + `krr_local` 15% + `pi_rbf_trend` 13,28% + `catboost_d6` 10,14%. Сглаживание EMA, span 5, с поправкой на запаздывание |
+| XJTU-3C | 3 | TabPFN raw | **0,780** | 0,853 / 0,665 | 0,853 / 0,665 | Совпали | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
+| XJTU-RW | 2 | TabPFN raw | 0,607 | 0,594 / 0,532 | **0,513** / **0,414** | Обе ниже | `quadratic_raw` 36,06% + `tabm_raw` 27,43% + `ridge_0.1` 21,52% + `donor_local_ridge` 15%. Сглаживание EMA, span 5, с поправкой на запаздывание |
+| TJU-1 | 13 | TabPFN raw | 0,655 | 0,677 / 0,627 | **0,650** / **0,619** | Обе ниже | `donor_local_ridge` 35% + `krr_raw` 25,57% + `tabpfn_raw` 17,99% + `histgb_l31` 13,1% + `spline_trend` 8,34% |
+| TJU-3 | 2 | GBDT raw | **1,119** | 1,186 / 1,394 | 1,186 / 1,394 | Совпали | `gbdt_raw` 35% + `tabpfn_history` 22,96% + `tabpfn_raw` 19,74% + `spline_raw` 11,16% + `kan_16x1_data` 11,14%. Сглаживание EMA, span 5, с поправкой на запаздывание |
+| MIT | 23 | TabPFN history | **0,178** | 0,184 / 0,113 | 0,184 / 0,113 | Совпали | `tabpfn_raw` 58,67% + `tabpfn_history` 33,19% + `spline_trend` 6,71% + `histgb_trend` 0,82% + `ridge_10` 0,62% |
+| Среднее шести | 45 всего | По группе | **0,695** | 0,763 / 0,718 | 0,745 / **0,697** | | Свой состав для каждой группы |
 
 Обе ошибки снизились в **2 из 6** групп. Новый вариант превзошёл опубликованную RMSE Peng в **2 из 6**. Группы выбраны после просмотра прежнего публичного теста. Для оценки переноса потребуется новая выборка батарей. [Контроль с равными весами батарей, предыдущие опыты и результаты по seed](processed_results/peng_online_challenge/README.md)
 
