@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from benchmarks.peng_online_challenge import KEY, align, ema, features, mixture, segments_for, smoothed
+from benchmarks.peng_online_challenge import KEY, align, ema, features, mixture, robust_mix, segments_for, smoothed
 from soh.cell_similarity import CONFIGS, predict_by_similarity
 
 
@@ -48,3 +48,32 @@ def test_similarity_uses_only_available_prefix_and_is_independent_of_query_order
         for key in CONFIGS:
             np.testing.assert_allclose(full[key][:length], shortened[key][len(other.X):], atol=1e-12)
             np.testing.assert_allclose(full[key][len(first.X):], shortened[key][:len(other.X)], atol=1e-12)
+
+
+def test_disagreement_weighting_preserves_agreement_and_limits_outliers():
+    data = pd.DataFrame({"a":[.9, .8], "b":[.9, .81], "c":[.9, 1.]})
+    weights = {"a":.25, "b":.25, "c":.5}
+    fixed = robust_mix(data, weights, 0)
+    adaptive = robust_mix(data, weights, .75)
+    assert adaptive[0] == pytest.approx(.9)
+    assert .8 < adaptive[1] < fixed[1]
+    np.testing.assert_allclose(robust_mix(data.iloc[::-1], weights, .75)[::-1], adaptive)
+
+
+def test_trend_inputs_are_prefix_invariant_and_restart_per_cell():
+    pytest.importorskip("torch")
+    from sklearn.preprocessing import MinMaxScaler
+    from soh.trend_constraint import design
+
+    rng = np.random.default_rng(19)
+    scaler = MinMaxScaler((-1, 1)).fit(rng.normal(size=(35, 4)))
+    def cell(n):
+        return SimpleNamespace(X=rng.normal(size=(n, 4)), rows=np.arange(n))
+    first, other = cell(24), cell(10)
+    full = design([first, other], scaler)
+    for n in (1, 5, 8, 17):
+        short = SimpleNamespace(X=first.X[:n], rows=first.rows[:n])
+        partial = design([other, short], scaler)
+        for original, reordered in zip(full, partial, strict=True):
+            np.testing.assert_array_equal(original[:n], reordered[10:])
+            np.testing.assert_array_equal(original[24:], reordered[:10])

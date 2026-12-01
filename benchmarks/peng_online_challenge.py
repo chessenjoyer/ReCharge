@@ -64,6 +64,10 @@ def forecasts(source, query, nominal, author, seed, names, expected, *, equal_do
         raise ValueError("Training context differs from the released run")
     donors = sorted(set(names).intersection(DONOR_CONFIGS))
     output = predict_by_similarity(source, query, ids, y[ids], donors, equal_donors=equal_donors) if donors else {}
+    trend_names = sorted(n for n in names if n.startswith("trend_"))
+    if trend_names:
+        from soh.trend_constraint import fit_predictions
+        output.update(fit_predictions(source, query, ids, y[ids], seed, trend_names))
     paper_models = sorted(set(names) & set(EXTENDED))
     if paper_models:
         raw = np.concatenate([c.X for c in source])
@@ -167,7 +171,18 @@ def mixture(weights, candidate, fraction):
     return {**{k: v * (1-fraction) / total for k,v in kept.items()}, candidate: fraction}
 
 
-def select_unit(unit, source, nominal, author, base, tabm, weights, models, prior_span=1):
+def robust_mix(table, weights, threshold_pp):
+    """Downweight extreme component forecasts at this cycle only."""
+    values = table[list(weights)].to_numpy()
+    if not threshold_pp:
+        return values @ np.array(list(weights.values()))
+    distance = np.abs(values - np.median(values, axis=1, keepdims=True))
+    reliability = np.clip((threshold_pp / 100) / np.maximum(distance, 1e-12), .15, 1.)
+    adjusted = reliability * np.array(list(weights.values()))
+    return (adjusted * values).sum(axis=1) / adjusted.sum(axis=1)
+
+
+def select_unit(unit, source, nominal, author, base, tabm, weights, models, prior_span=1, robust=False):
     ids, rows = cell_rows(source)
     index = pd.MultiIndex.from_arrays([ids, rows], names=KEY)
     y = targets(source, nominal)
@@ -195,6 +210,25 @@ def select_unit(unit, source, nominal, author, base, tabm, weights, models, prio
     reference = loss(smoothed(baseline, segments, prior_span))
     best = dict(unit=unit, weights=weights, span=prior_span, source_objective=1.)
     trials = []
+    if robust:
+        original = smoothed(baseline, segments, prior_span)
+        def fold_losses(pred):
+            errors = pred - y
+            rmse = np.array([np.sqrt(np.mean(errors[s] ** 2)) for s in segments])
+            mape = np.array([np.mean(np.abs(errors[s]) / y[s]) for s in segments])
+            names = [ids[s.start] for s in segments]
+            return np.array([[np.mean(metric[np.isin(names, fold["valid"])]) for metric in (rmse, mape)]
+                             for fold in folds])
+        old_folds = fold_losses(original)
+        for threshold in (.25, .75, 1.5):
+            pred = smoothed(robust_mix(table, weights, threshold), segments, prior_span)
+            ratio = loss(pred) / reference
+            wins = int(np.all(fold_losses(pred) <= old_folds, axis=1).sum())
+            trials.append(dict(unit=unit, threshold_pp=threshold, folds_both_better=wins,
+                               oof_rmse_ratio=ratio[0], oof_mape_ratio=ratio[1]))
+            if wins >= 2 and np.all(ratio <= 1.) and ratio.mean() < best["source_objective"] - 1e-8:
+                best.update(threshold_pp=threshold, source_objective=float(ratio.mean()))
+        return best, trials
     for name in models:
         for fraction in FRACTIONS:
             if not fraction and name != models[0]:
@@ -212,7 +246,7 @@ def select_unit(unit, source, nominal, author, base, tabm, weights, models, prio
 
 
 def evaluate(plan, source, test, nominal, author, base, tabm, oldplan, prior, ablate_similarity=False,
-             per_cell=None):
+             per_cell=None, controls=()):
     cells, rows = cell_rows(test)
     index = pd.MultiIndex.from_arrays([cells, rows], names=KEY)
     segments = segments_for(cells, rows)
@@ -228,13 +262,16 @@ def evaluate(plan, source, test, nominal, author, base, tabm, oldplan, prior, ab
         original = sum(table[k].to_numpy()*w for k,w in oldplan["cell_bagged"].items())
         np.testing.assert_allclose(original, ref.new_cell_bagged, atol=3e-8, rtol=0)
         w = plan["weights"]
-        required = (set(w) | set(prior["weights"])).difference(table.columns)
+        required = (set(w) | set(prior["weights"]) | set(controls)).difference(table.columns)
         for k,v in forecasts(source, test, nominal, author, seed, required,
                              contexts[str(seed)]).items():
             table[k] = v
         incumbent = smoothed(sum(table[k].to_numpy()*v for k,v in prior["weights"].items()), segments, prior["span"])
         new = smoothed(sum(table[k].to_numpy()*v for k,v in w.items()), segments, plan["span"])
+        if plan.get("threshold_pp"):
+            new = smoothed(robust_mix(table, w, plan["threshold_pp"]), segments, plan["span"])
         predictions = {"current": incumbent, "challenger": new}
+        predictions.update({name: table[name].to_numpy() for name in controls})
         if ablate_similarity:
             uniform = forecasts(source, test, nominal, author, seed, set(w).intersection(DONOR_CONFIGS),
                                 contexts[str(seed)], equal_donors=True)
@@ -252,8 +289,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("author", "data", "base", "tabm", "output"):
         p.add_argument("--"+key, type=Path, required=True)
-    p.add_argument("--grid", choices=("kernel", "extended", "similarity", "similarity_latent"), default="extended")
-    p.add_argument("--previous-run", type=Path, help="Extended challenge output required for similarity")
+    p.add_argument("--grid", choices=("kernel", "extended", "similarity", "similarity_latent", "trend", "robust"), default="extended")
+    p.add_argument("--previous-run", type=Path, help="Prior frozen challenge output for follow-up studies")
     args = p.parse_args()
     verify_commit(args.author, XJTU_PENG2026_COMMIT)
     verify_commit(args.data.parent, WANG_DATA_COMMIT)
@@ -262,22 +299,33 @@ def main():
     units = {u:(d,b) for u,d,b in author.data.FIT_UNITS}
     previous = {x["unit"]:x for x in json.loads((args.tabm/"selection.json").read_bytes())}
     priors = {u: dict(weights=x["cell_bagged"], span=1) for u,x in previous.items()}
-    followup = args.grid in ("similarity", "similarity_latent")
+    trend = args.grid == "trend"
+    controls = ()
+    if trend:
+        import torch
+        from soh.trend_constraint import MODES
+        torch.set_num_threads(2)
+        controls = MODES
+    cohorts = ("XJTU-2C", "XJTU-3C") if trend else UNITS
+    robust = args.grid == "robust"
+    if robust:
+        cohorts = ("XJTU-2C", "XJTU-3C", "TJU-3", "MIT")
+    followup = args.grid in ("similarity", "similarity_latent", "trend", "robust")
     if followup:
         if args.previous_run is None:
-            p.error("Pass the extended run to --previous-run for similarity")
+            p.error("Pass the prior run to --previous-run")
         priors = {x["unit"]: x for x in json.loads((args.previous_run/"selection.json").read_bytes())}
     args.output.mkdir(parents=True, exist_ok=False)
     plans, trials, inputs = [], [], {}
-    for unit in UNITS:
+    for unit in cohorts:
         dataset, batch = units[unit]
         train, test = split_paths(args.data, dataset, batch, archive[unit], author)
         source = read_cells(train, archive[unit], author)
         q = nominal_capacity(dataset, batch, author)
         models = {"kernel": MODELS, "extended": (*MODELS, *EXTENDED), "similarity": tuple(DONOR_CONFIGS),
-                  "similarity_latent": (*DONOR_CONFIGS, *LATENT)}[args.grid]
+                  "similarity_latent": (*DONOR_CONFIGS, *LATENT), "trend": controls, "robust": ()}[args.grid]
         plan, scores = select_unit(unit, source, q, author, args.base/unit, args.tabm/unit,
-                                   priors[unit]["weights"], models, priors[unit]["span"])
+                                   priors[unit]["weights"], models, priors[unit]["span"], robust)
         plans.append(plan)
         trials.extend(scores)
         inputs[unit] = source, test, q
@@ -290,13 +338,15 @@ def main():
         unit = plan["unit"]
         source, paths, q = inputs[unit]
         scores.extend(evaluate(plan, source, read_cells(paths, archive[unit], author), q, author,
-                               args.base/unit, args.tabm/unit, previous[unit], priors[unit], followup, per_cell))
+                               args.base/unit, args.tabm/unit, previous[unit], priors[unit],
+                               args.grid in ("similarity", "similarity_latent"), per_cell, controls))
         print("Evaluated", unit, flush=True)
     frame = pd.DataFrame(scores)
     if followup:
         def paired(data, role):
             return data[data.model == role].set_index(["unit", "seed"], verify_integrity=True)[MEASURES].sort_index()
-        expected = paired(pd.read_csv(args.previous_run / "by_seed.csv"), "challenger")
+        prior_frame = pd.read_csv(args.previous_run / "by_seed.csv")
+        expected = paired(prior_frame[prior_frame.unit.isin(cohorts)], "challenger")
         actual = paired(frame, "current")
         if not actual.index.equals(expected.index):
             raise ValueError("Previous run used different groups or seeds")
@@ -306,7 +356,7 @@ def main():
         paired_intervals(cells, models=["challenger"], reference="current").to_csv(args.output / "intervals.csv", index=False)
     frame.to_csv(args.output/"by_seed.csv", index=False)
     current, new = [frame[frame.model == role].groupby("unit")[MEASURES].median() for role in ("current", "challenger")]
-    summary = current.add_prefix("current_").join(new.add_prefix("new_")).loc[list(UNITS)]
+    summary = current.add_prefix("current_").join(new.add_prefix("new_")).loc[list(cohorts)]
     for m in MEASURES:
         summary["gain_pct_"+m] = 100 * (1-new[m]/current[m])
     summary["peng_rmse_pp"] = [paper[u]["peng_best_rmse_pp"] for u in summary.index]
