@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
+from soh.release.summary import read_best_observed
 from results_analysis_code.article_tables import article_tables, summary_rows
 from results_analysis_code.xjtu_2c_report import SELECTION, TEST_HEADER, VALID_HEADER, result_rows
 
@@ -28,33 +29,71 @@ def mark_lowest(*cells):
     return [" / ".join(row) for row in parts]
 
 
+def blend_text(weights):
+    if not weights or any(v <= 0 for v in weights.values()) or not np.isclose(sum(weights.values()), 1, rtol=0, atol=1e-5):
+        raise ValueError("Expected positive model weights summing to one")
+    parts = []
+    for name, weight in sorted(weights.items(), key=lambda item: -item[1]):
+        percent = f"{100 * weight:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+        parts.append(f"`{name}` {percent}%")
+    return " + ".join(parts)
+
+
+def article_blends(tables):
+    root = PROCESSED_RESULTS
+    peng = json.loads((root / "peng_tabm/weights.json").read_bytes())
+    recipes = {row["label"]: row["components"] for row in read_best_observed()}
+    # Wang's archive comparison scores the same liu_test_predictions on Wang's matched rows.
+    blends = {"Liu PIKAN · offline": recipes, "Wang PINN · offline": recipes,
+              "Peng · online": {row["unit"]: blend_text(row["cell_bagged"]) for row in peng}}
+    author_rows = pd.read_csv(root / "full_suite/online_authors.csv").query("scored")
+    for author, title in [("liu", "Liu PIKAN · online"), ("wang", "Wang PINN · online")]:
+        blends[title] = {r.group: blend_text(json.loads(r.online_weights))
+                         for r in author_rows[author_rows.author == author].itertuples()}
+    pgkan = pd.read_csv(root / "author_refit/pgkan_online.csv")
+    blends["Zhao PGKAN · online"] = {r.group: blend_text(json.loads(r.weights)) for r in pgkan.itertuples()}
+    yohannes = pd.read_csv(root / "yohannes_chemistries/matched_offline.csv")
+    labels = {"spline": "PLS + сплайны", "ridge": "квадратичный Ridge", "rbf": "PLS + RBF"}
+    chemistries = {r.dataset: blend_text({labels.get(k, k): v["weight"] for k, v in json.loads(r.composition).items()})
+                   for r in yohannes.itertuples()}
+    for ref in ("среднее ошибок", "ансамбль"):
+        blends[f"Yohannes · offline · {ref}"] = chemistries
+    for title, frame in tables.items():
+        if set(frame.group) != set(blends[title]):
+            raise ValueError(f"Model composition does not match the evaluated groups for {title}")
+    return blends
+
+
 def papers_overview():
     tables = article_tables(PROCESSED_RESULTS)
-    lines = ["Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. Каждая группа имеет одинаковый вес. В последнем столбце посчитаны группы, где у ReCharge ниже обе ошибки."]
+    blends = article_blends(tables)
+    lines = ["Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. В сводке у каждой группы одинаковый вес. Состав модели выбирался отдельно для каждой группы. Последний столбец показывает пример для XJTU, а раскрываемые таблицы ниже — состав и веса для каждой строки с метриками."]
     def scores(row, prefix):
         return number(row[prefix + "_rmse"]) + " / " + number(row[prefix + "_mape"])
     for mode, heading in [("online", "Online — оценка после текущего заряда"), ("offline", "Offline — анализ полной записи батареи")]:
         lines += ["", "### " + heading, "",
                   ("Скейлер обучен на тренировочных батареях. Для новой ячейки доступны текущий заряд и предыдущие циклы."
                    if mode == "online" else "Обработка признаков может использовать будущие циклы тестовой батареи. Эти цифры относятся к ретроспективной оценке."),
-                  "", "| Исследование | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже |", "|---|---:|---:|---:|"]
+                  "", "| Исследование | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже | Пример состава ReCharge для XJTU |", "|---|---:|---:|---:|---|"]
         for name, means, count in summary_rows(tables):
             if f" · {mode}" in name:
                 metrics = " | ".join(mark_lowest(scores(means, "author"), scores(means, "our")))
-                lines.append(f"| {name.replace(' · ' + mode, '')} | {metrics} | {count} |")
+                group = next(g for g in ("XJTU-2C", "XJTU_B1", "XJTU", "NCM") if g in blends[name])
+                lines.append(f"| {name.replace(' · ' + mode, '')} | {metrics} | {count} | {group}: {blends[name][group]} |")
     lines += ["", "**Online.** Для Peng приведён полный прогон на 11 группах с воспроизведением победителя таблицы 10. Опубликованная RMSE показана отдельно ниже. Для Liu и Wang использованы авторские сети, переобученные с seed 42, на общих тестовых циклах с совпадающими метками. Для PGKAN обучение повторено на разбиениях автора по четырём наборам. [Peng](processed_results/full_suite/peng_article_refit.csv) · [Liu и Wang](processed_results/full_suite/online_authors.csv) · [PGKAN](processed_results/author_refit/pgkan_online.csv)",
               "", "**Offline.** В таблице 7.1 Liu опубликованные минимумы берутся отдельно по каждой метрике. У Wang использовано среднее ошибок десяти архивных запусков. У Yohannes среднее ошибок десяти сетей и ошибка усреднённого прогноза служат двумя разными ориентирами на одних тестовых строках. ReCharge в этих опытах имеет доступ к полной записи батареи. [Liu](processed_results/full_refit/liu.csv) · [Wang](processed_results/author_refit/wang_archive.csv) · [Yohannes](processed_results/yohannes_chemistries/matched_offline.csv)",
               "", "Каждая строка сравнивает модели внутри одного протокола. Состав обучающих батарей, число циклов и порядок усреднения ошибок могут различаться между строками. Последующие опыты на шести выбранных группах Peng приведены отдельно в разделе результатов."]
     for name, data in tables.items():
         peng = "paper_rmse" in data
         lines += ["", "<details>", f"<summary>{name} — результаты по группам</summary>", "",
-                  "| Группа | " + ("Статья RMSE | " if peng else "") + "Автор RMSE / MAPE | ReCharge RMSE / MAPE |",
-                  "|---|" + ("---:|" if peng else "") + "---:|---:|"]
+                  "| Группа | " + ("Статья RMSE | " if peng else "") + "Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |",
+                  "|---|" + ("---:|" if peng else "") + "---:|---:|---|"]
         for _, row in data.iterrows():
             cells = [number(row.paper_rmse)] if peng else []
             metrics = " | ".join(mark_lowest(*cells, scores(row, "author"), scores(row, "our")))
-            lines.append(f"| {row['group']} | {metrics} |")
+            lines.append(f"| {row['group']} | {metrics} | {blends[name][row['group']]} |")
         lines += ["", "</details>"]
+    lines += ["", "Вес показывает долю прогноза компонента в смеси и округлён до сотых процента. Один компонент означает одиночную модель. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Для Yohannes обе строки используют одну и ту же смесь ReCharge и разные авторские ориентиры. [Конфигурации компонентов Yohannes](processed_results/yohannes_chemistries/matched_offline.csv) · [Веса Peng](processed_results/peng_tabm/weights.json) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
     return "\n".join(lines)
 
 
@@ -92,6 +131,10 @@ def scaling_comparison(highlight=False):
              "Для ансамбля в каждом режиме заново выбраны модели и веса по валидации.", "",
              "| Масштабирование зарядных признаков | Возраст | HistGB | Ансамбль |",
              "|---|---|---:|---:|"]
+    if highlight:
+        weights = pd.read_csv(suite / "matched_weights.csv").query("group == 'XJTU_B1'").set_index(["mode", "model"], verify_integrity=True)
+        lines[-2] += " Пример состава ансамбля для XJTU_B1 |"
+        lines[-1] += "---|"
     cases = [("online", "online", "online"), ("offline", "online", "offline_scaling"),
              ("online", "offline", None), ("offline", "offline", "offline")]
     for sensors, age, mode in cases:
@@ -109,7 +152,11 @@ def scaling_comparison(highlight=False):
         h = pair(hist.mean(numeric_only=True), "macro")
         if highlight and mode is not None:
             h, result = mark_lowest(h, result)
-        lines.append(f"| {scale} | {age_feature} | {h} | {result} |")
+        row = f"| {scale} | {age_feature} | {h} | {result} |"
+        if highlight:
+            example = blend_text(weights.loc[mode, "weight"].to_dict()) if mode else "—"
+            row += f" {example} |"
+        lines.append(row)
     lines += ["", "При одинаковом доступном возрасте обе ошибки HistGB ниже при нормировке по тренировочным батареям. "
               "У ансамбля две первые строки близки по качеству. Полный offline дополнительно раскрывает последний индекс записи "
               "`t_last`. В обработке сигналов offline меняются также отбор строк для расчёта границ, ограничение диапазона "
@@ -365,32 +412,28 @@ def overview(base):
              "Сходство определяли по медиане зарядных признаков за первые восемь доступных циклов. До восьмого цикла "
              "использовалась только уже наблюдаемая часть. Новые скейлеры обучены на тренировочном контексте. "
              "Каждая пара в таблице — **RMSE в п.п. SoH / MAPE в %**. В статье Peng для этого сравнения опубликована RMSE.", "",
-             "| Группа | Батарей в тесте | Peng RMSE | Прошлый эксперимент | Подбор с учётом сходства | Изменение на тесте |",
-             "|---|---:|---:|---:|---:|---|"]
+             "| Группа | Батарей в тесте | Peng RMSE | Прошлый эксперимент | Подбор с учётом сходства | Изменение на тесте | Состав ReCharge после подбора |",
+             "|---|---:|---:|---:|---:|---|---|"]
+    plans = {p["unit"]: p for p in json.loads((folder / "similarity_selection.json").read_bytes())}
     diff = scores[["new_macro_rmse_pp", "new_macro_mape_pct"]].to_numpy() - scores[["current_macro_rmse_pp","current_macro_mape_pct"]].to_numpy()
     tolerance = 1e-7
     for (unit, row), delta in zip(scores.iterrows(), diff, strict=True):
         label = ("Обе ниже" if (delta < -tolerance).all() else "Обе выше" if (delta > tolerance).all()
                  else "Совпали" if (np.abs(delta) <= tolerance).all() else "Разнонаправленное")
         metrics_text = " | ".join(mark_lowest(number(row.peng_rmse_pp), pair(row,"current_macro"), pair(row,"new_macro")))
-        lines.append(f"| {unit} | {counts.at[unit,'test_cells']} | {metrics_text} | {label} |")
+        plan = plans[unit]
+        models = blend_text(plan["weights"])
+        if plan["span"] > 1:
+            models += f". Сглаживание EMA, span {plan['span']}, с поправкой на запаздывание"
+        lines.append(f"| {unit} | {counts.at[unit,'test_cells']} | {metrics_text} | {label} | {models} |")
     means = scores.mean(numeric_only=True)
     mean_metrics = " | ".join(mark_lowest(number(means.peng_rmse_pp), pair(means,"current_macro"), pair(means,"new_macro")))
-    lines += [f"| Среднее шести | {counts.test_cells.sum()} всего | {mean_metrics} | |",
+    lines += [f"| Среднее шести | {counts.test_cells.sum()} всего | {mean_metrics} | | Свой состав для каждой группы |",
               "", f"Обе ошибки снизились в **{(diff < -tolerance).all(axis=1).sum()} из 6** групп. "
               f"Новый вариант превзошёл опубликованную RMSE Peng в **{(scores.new_macro_rmse_pp < scores.peng_rmse_pp).sum()} из 6**. "
               "Группы выбраны после просмотра прежнего публичного теста. Для оценки переноса потребуется новая выборка батарей. "
               "[Контроль с равными весами батарей, предыдущие опыты и результаты по seed](processed_results/peng_online_challenge/README.md)",
               "", "![Изменение RMSE и MAPE по шести группам. Справа от нуля ошибка уменьшилась.](Figures/online_challenge.png)"]
-    plans = json.loads((folder / "similarity_selection.json").read_bytes())
-    lines += ["", "<details>", "<summary>Модели, веса и сглаживание по группам</summary>", "",
-              "| Группа | Компоненты и веса по валидации | Сглаживание |", "|---|---|---|"]
-    for plan in plans:
-        weights = sorted(plan["weights"].items(), key=lambda item: -item[1])
-        components = ", ".join(f"`{model}` " + f"{weight:.1%}".replace(".", ",") for model, weight in weights)
-        span = plan["span"]
-        lines.append(f"| {plan['unit']} | {components} | " + ("Нет" if span == 1 else f"EMA, span {span} с поправкой на запаздывание") + " |")
-    lines += ["", "</details>"]
     return "\n".join(lines)
 
 
@@ -445,7 +488,7 @@ def main():
     start = next(i for i, line in enumerate(scaling) if line.startswith("| Масштабирование"))
     end = scaling.index("", start)
     update_block(PROJECT_ROOT / "README.md", "scaling-summary", "\n".join(
-        ["Результаты на 68 158 общих циклах Liu. В каждой паре приведены RMSE / MAPE.", "", *scaling[start:end]]), args.check)
+        ["Результаты на 68 158 общих циклах Liu. В каждой паре приведены RMSE / MAPE. Числа усреднены по 11 группам. Для каждой группы веса подбирались заново в каждом режиме. [Составы всех групп по режимам](processed_results/full_suite/matched_weights.csv)", "", *scaling[start:end]]), args.check)
 
 
 if __name__ == "__main__":
