@@ -101,7 +101,7 @@ def export_test_traces(artifacts, table):
         for key in ("measured", "previous", "current"):
             example[key] *= 100
         examples.append(example.assign(label=label, cell=Path(cell).stem))
-    pd.concat(examples, ignore_index=True).to_csv(RESULTS / "test_traces.csv", index=False, float_format="%.8f")
+    pd.concat(examples, ignore_index=True).to_csv(RESULTS / "test_traces.csv.gz", index=False, float_format="%.8f", compression={"method": "gzip", "mtime": 0})
 
 
 def display(value, digits=3):
@@ -397,7 +397,7 @@ def write_report(table):
         f"Обе метрики ниже опубликованных минимумов в **{int(table.both_below_table.sum())} из 11 групп**. "
         "Минимумы берутся отдельно по каждой метрике. В авторском расчёте MAPE используется прогноз в знаменателе.",
         "",
-        "![Метрики на сопоставленных тестовых циклах](../Figures/table71_comparison.png)",
+        "![Метрики на сопоставленных тестовых циклах](../Figures/table71_comparison.webp)",
         "",
         "## Прежний и новый ансамбли на всех тестовых циклах",
         "",
@@ -411,11 +411,11 @@ def write_report(table):
                     f"{pair(row, 'full')} | {row['test_cells']} | {row['full_rows']} |")
     rows.extend([
         "",
-        "![Изменение ошибок по всем тестовым циклам](../Figures/test_error_change.png)",
+        "![Изменение ошибок по всем тестовым циклам](../Figures/test_error_change.webp)",
         "",
-        "![Оценки SoH и измерения на двух тестовых батареях](../Figures/test_soh_traces.png)",
+        "![Оценки SoH и измерения на двух тестовых батареях](../Figures/test_soh_traces.webp)",
         "",
-        "[Сводная таблица CSV](benchmark_table71.csv) · [Данные для графиков SoH](test_traces.csv)",
+        "[Сводная таблица CSV](benchmark_table71.csv) · [Данные для графиков SoH](test_traces.csv.gz)",
     ])
     (RESULTS / "benchmark_table71.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
@@ -462,7 +462,7 @@ def main():
     table = load_comparison()
     if args.traces_from is not None:
         export_test_traces(args.traces_from, table)
-    traces = pd.read_csv(RESULTS / "test_traces.csv")
+    traces = pd.read_csv(RESULTS / "test_traces.csv.gz")
     assert set(traces.label) == set(TRACE_COHORTS) and np.isfinite(traces[["measured", "previous", "current"]]).all().all()
     columns = ["label", "test_cells", "matched_rows", "full_rows", "author_rmse", "author_mape",
                "paper_opt_rmse", "paper_opt_mape", "paper_min_rmse", "paper_min_mape", "both_below_table",
@@ -472,6 +472,8 @@ def main():
     for name, figure in (("table71_comparison", article_figure(table)),
                          ("test_error_change", improvement_figure(table)), ("test_soh_traces", traces_figure(traces))):
         figure.savefig(FIGURES / f"{name}.png", dpi=230, facecolor="white")
+        figure.savefig(FIGURES / f"{name}.webp", dpi=230, facecolor="white",
+                       pil_kwargs={"lossless": True, "exact": True, "method": 6})
         vector = StringIO()
         figure.savefig(vector, format="svg", metadata={"Date": None})
         svg = "\n".join(line.rstrip() for line in vector.getvalue().splitlines()) + "\n"

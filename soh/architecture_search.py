@@ -154,8 +154,8 @@ def audit_prefixes(sensors, cell, feature_set):
     return rows
 
 
-def run_group(label, source, output, args, configs, device, kan):
-    train_paths, test_paths, nominal = cohort_files(label, source)
+def run_group(label, source, output, args, configs, device, kan, *, cohort=None):
+    train_paths, test_paths, nominal = cohort_files(label, source) if cohort is None else cohort
     train_names = [p.relative_to(source / "Data").as_posix() for p in train_paths]
     test_names = [p.relative_to(source / "Data").as_posix() for p in test_paths]
     if not set(train_names).isdisjoint(test_names):
@@ -314,7 +314,8 @@ def main():
     verify_commit(source, LIU_COMMIT)
     kan = None
     if not args.audit_only and any(config.family == "kan" for config in cfg):
-        kan = pinned_kan(artifacts / LIU_SNAPSHOT)
+        snapshot = artifacts / LIU_SNAPSHOT
+        kan = pinned_kan(snapshot if snapshot.is_dir() else source)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     run = {"groups": args.groups, "mode": args.mode, "features": args.features, "seeds": args.seeds, "blend": args.blend,

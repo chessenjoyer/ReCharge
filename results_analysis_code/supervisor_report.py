@@ -1,0 +1,304 @@
+"""Generate the supervisor's Word report from the published benchmark tables."""
+
+import argparse
+import json
+from pathlib import Path
+
+import pandas as pd
+from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.opc.constants import RELATIONSHIP_TYPE
+from docx.shared import Inches, Pt, RGBColor
+
+
+def fmt(v):
+    return f"{v:.3f}".replace(".", ",")
+
+
+def pair(r, name):
+    return f"{fmt(r[name + '_rmse_pp'])} / {fmt(r[name + '_mape_pct'])}"
+
+
+def table(doc, headers, records, widths):
+    tbl = doc.add_table(rows=1, cols=len(headers))
+    tbl.autofit = False
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for col, width in zip(tbl.columns, widths, strict=True):
+        col.width = Inches(width)
+    for i, row in enumerate([headers, *records]):
+        cells = tbl.rows[0].cells if i == 0 else tbl.add_row().cells
+        for j, (cell, value, width) in enumerate(zip(cells, row, widths, strict=True)):
+            cell.width = Inches(width)
+            p = cell.paragraphs[0]
+            p.paragraph_format.space_after = Pt(3)
+            p.paragraph_format.space_before = Pt(3)
+            if j and i:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if width < 1.8 else WD_ALIGN_PARAGRAPH.LEFT
+            run = p.add_run(str(value))
+            run.font.size = Pt(10)
+            run.bold = i == 0
+            if i == 0 or i % 2 == 0:
+                fill = OxmlElement("w:shd")
+                fill.set(qn("w:fill"), "D6E3E8" if i == 0 else "F1F5F6")
+                cell._tc.get_or_add_tcPr().append(fill)
+        if i == 0:
+            tbl.rows[i]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+        tbl.rows[i]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+
+
+def page(doc, title):
+    heading = doc.add_heading(title, level=1)
+    heading.paragraph_format.page_break_before = True
+
+
+def source_link(paragraph, url):
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+    run = OxmlElement("w:r")
+    properties = OxmlElement("w:rPr")
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "185571")
+    properties.append(color)
+    run.append(properties)
+    label = OxmlElement("w:t")
+    label.text = "Источник"
+    run.append(label)
+    link.append(run)
+    paragraph.add_run(" ")
+    paragraph._p.append(link)
+
+
+def create(files, figures, physics, out):
+    suite = files / "full_suite"
+    tuned = pd.read_csv(files / "architecture_search/peng_tuned_comparison.csv").set_index("unit")
+    cell_stack = pd.read_csv(suite / "peng_cell_medians.csv").query("model == 'cell_stack'").set_index("unit")
+    tuned = tuned.join(cell_stack[["macro_rmse_pp", "macro_mape_pct"]].rename(columns={
+        "macro_rmse_pp": "stack_rmse_pp", "macro_mape_pct": "stack_mape_pct"}))
+    tabm = pd.read_csv(files / "peng_tabm/summary.csv").set_index(["model", "unit"])
+    proposed = tabm.loc["new_cell_bagged"]
+    tuned = tuned.join(proposed[["macro_rmse_pp", "macro_mape_pct"]].rename(columns={
+        "macro_rmse_pp": "expanded_rmse_pp", "macro_mape_pct": "expanded_mape_pct"}))
+    yoh = pd.read_csv(files / "yohannes_chemistries/summary.csv")
+    hybrid = pd.read_csv(files / "yohannes_chemistries/refit_blend.csv")
+    author = pd.read_csv(suite / "online_authors.csv")
+    pooled = pd.read_csv(files / "author_refit/pgkan_online.csv")
+    if (author.groupby("author").group.nunique().to_dict() != {"liu": 11, "pgkan": 11, "wang": 11}
+            or len(author) != 33 or len(pooled) != 4 or set(pooled.group) != {"HUST", "MIT", "TJU", "XJTU"}):
+        raise ValueError("The report requires 33 author comparisons and four pooled PGKAN datasets")
+    matched = pd.read_csv(suite / "matched_modes.csv").query("role == 'blend'")
+    doc = Document()
+    section = doc.sections[0]
+    section.page_width, section.page_height = Inches(8.5), Inches(11)
+    section.left_margin, section.right_margin = Inches(.88), Inches(.88)
+    section.top_margin, section.bottom_margin = Inches(.78), Inches(.72)
+    normal = doc.styles["Normal"]
+    normal.font.name, normal.font.size = "Calibri", Pt(11.5)
+    normal.paragraph_format.space_after = Pt(7)
+    normal.paragraph_format.line_spacing = 1.1
+    for name, size in (("Title", 25), ("Heading 1", 20), ("Heading 2", 14)):
+        style = doc.styles[name]
+        style.font.name, style.font.size = "Calibri", Pt(size)
+        style.font.color.rgb = RGBColor.from_string("191F22")
+    footer = section.footer.paragraphs[0]
+    footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    footer.add_run("ReCharge  ·  исследование SoH  ·  ").font.size = Pt(9)
+    field = OxmlElement("w:fldSimple")
+    field.set(qn("w:instr"), "PAGE")
+    footer._p.append(field)
+    doc.core_properties.title = "Оценка SoH по истории зарядки"
+    doc.core_properties.author = "ReCharge"
+    doc.add_heading("Оценка SoH по истории зарядки", level=0)
+    doc.add_paragraph("Отчёт научному руководителю  ·  1 декабря 2026 года")
+    both = (tuned.expanded_rmse_pp.lt(tuned.single_rmse_pp) & tuned.expanded_mape_pct.lt(tuned.single_mape_pct)).sum()
+    beats = tuned.expanded_rmse_pp.lt(tuned.peng_rmse_pp).sum()
+    doc.add_paragraph(f"У смеси с TabM среди кандидатов средняя ошибка {fmt(tuned.expanded_rmse_pp.mean())} п.п. RMSE и {fmt(tuned.expanded_mape_pct.mean())}% MAPE. Обе метрики ниже одиночной модели из основной сетки на {both} из 11 групп. На {beats} группах RMSE ниже минимальной опубликованной ошибки Peng. Веса определены по батареям разработки.")
+    doc.add_heading("Задача и момент оценки", level=2)
+    doc.add_paragraph("К концу зарядного участка оцениваем отношение измеренной разрядной ёмкости к номинальной ёмкости ячейки. Разрядная ёмкость нужна как метка для обучения и проверки. При выдаче оценки доступны характеристики заряда и история до этого цикла. Уровень заряда SoC и срок службы RUL в этом эксперименте не оцениваются.")
+    doc.add_paragraph("Для Peng использованы 305 батарей разработки, 82 тестовые батареи и 68 119 тестовых циклов. На трёх фолдах целиком исключали батареи, подбирали архитектуру, гиперпараметры и коэффициенты ансамбля. Каждый финалист оценён на пяти зафиксированных обучающих контекстах размером до 2 048 строк. В пять запусков входят seed от 0 до 4.")
+    doc.add_heading("Что добавляет смешивание моделей", level=2)
+    rows = []
+    for k, name in (("causal","Контроль с трендами"), ("single","Одиночная по валидации"),
+                    ("blend","Последовательный подбор весов"), ("stack","Веса с исключением батарей"), ("expanded","Тот же подбор, в пуле есть TabM")):
+        rows.append([name, fmt(tuned[k+"_rmse_pp"].mean()), fmt(tuned[k+"_mape_pct"].mean()),
+                     str(int((tuned[k+"_rmse_pp"] < tuned.peng_rmse_pp).sum())) + " / 11"])
+    table(doc, ["Метод", "RMSE, п.п.", "MAPE, %", "Ниже Peng"], rows, [3.25,1.15,1.1,1.15])
+    doc.add_paragraph("У 11 групп одинаковый вес. Внутри группы сначала рассчитаны ошибки тестовых батарей, затем их среднее для каждого seed и медиана пяти запусков. RMSE измеряет среднеквадратическое отклонение в процентных пунктах SoH. MAPE показывает среднее абсолютное отклонение относительно измеренного SoH в процентах.")
+    ci = pd.read_csv(suite / "tabm_paired_intervals.csv").query("model == 'new_cell_bagged' and reference == 'prior_causal' and metric == 'rmse_pp'").iloc[0]
+    doc.add_paragraph(f"По сравнению с прежней смесью с трендами средняя RMSE изменилась на {fmt(ci.change)} п.п. При 2 000 повторных выборках целых тестовых батарей внутри каждой группы 95%-й интервал составил от {fmt(ci.lower_95)} до {fmt(ci.upper_95)} п.п. Нулевая разница входит в интервал.")
+
+    page(doc, "Online на разбиениях Peng")
+    doc.add_paragraph("Для каждой строки приведены RMSE и MAPE. В статье Peng опубликована только RMSE. Авторский ориентир — наименьшая ошибка среди восьми конфигураций в группе. Он зависит от группы и может соответствовать разным моделям.")
+    rows = [[g, fmt(r.peng_rmse_pp), pair(r,"single"), pair(r,"causal"), pair(r,"expanded")] for g,r in tuned.iterrows()]
+    table(doc, ["Группа","Peng RMSE","Одиночная","С трендами","С кандидатом TabM"], rows, [1.40,1.05,1.35,1.40,1.50])
+    doc.add_heading("Как читать разницу", level=2)
+    g = tuned.gain_vs_peng_pct.idxmax()
+    r = tuned.loc[g]
+    doc.add_paragraph(f"Наибольшее относительное снижение RMSE последовательной смеси к статье получено на {g}. На {int(r.test_cells)} тестовых батареях смесь дала {fmt(r.blend_rmse_pp)} п.п., ориентир Peng — {fmt(r.peng_rmse_pp)} п.п. ({r.gain_vs_peng_pct:.1f}%). Для некоторых режимов XJTU в тесте только две батареи. Пять обучающих контекстов не увеличивают число независимых тестовых батарей.")
+    batteries = pd.read_csv(suite / "peng_battery_effect.csv")
+    count = (batteries.blend_rmse_pp.lt(batteries.single_rmse_pp) & batteries.blend_mape_pct.lt(batteries.single_mape_pct)).sum()
+    doc.add_paragraph(f"Если рассматривать батареи по отдельности, смесь улучшила обе медианные ошибки у {count} из {len(batteries)} батарей относительно одиночной модели. Публичные тесты уже использовались командой. Проверка на новых ячейках нужна, чтобы оценить перенос.")
+    authors = pd.read_csv(suite / "peng_article_refit.csv")
+    fixed_wins = authors.tabm_stack_rmse_gain_pct.gt(0) & authors.tabm_stack_mape_gain_pct.gt(0)
+    doc.add_paragraph(f"Для MAPE повторили 275 обучений GBDT/Ridge исходным кодом Peng и 165 оценок TabPFN. Если брать победителя таблицы 10 в каждой группе, смесь по батареям с кандидатом TabM точнее по обеим метрикам в {fixed_wins.sum()} группах. Это сравнение с пересчётом авторской модели. У статьи сохранено её исходное значение RMSE.")
+
+    page(doc, "Что входит в ансамбли")
+    doc.add_paragraph("Для каждой группы взяли прогнозы на отложенных батареях разработки. Повторяли подбор весов, каждый раз исключая одну батарею. Веса усреднили, оставили до пяти компонентов и оценили их доли повторно. В таблице указаны веса смеси, результаты которой приведены на предыдущей странице.")
+    names = {"histgb_trend":"HistGB Trend", "histgb_l7":"HistGB 7 листьев", "histgb_l31":"HistGB 31 лист",
+             "rbf_trend":"RBF Trend", "pi_rbf_trend":"PI-RBF Trend", "rbf_raw":"RBF Raw",
+             "tabpfn_raw":"TabPFN Raw", "tabpfn_history":"TabPFN History", "tabm_history":"TabM History",
+             "tabm_raw":"TabM Raw", "catboost_d4":"CatBoost d4", "catboost_d6":"CatBoost d6",
+             "spline_raw":"Сплайн Raw", "spline_trend":"Сплайн Trend", "ridge_0.1":"Ridge α=0,1",
+             "ridge_10":"Ridge α=10", "kan_16x1_data":"KAN 16×1", "wang_60x3_data":"MLP Wang 60×3"}
+    plans = json.loads((files / "peng_tabm/weights.json").read_bytes())
+    compositions = {p["unit"]: p["cell_bagged"] for p in plans}
+    rows = []
+    for group in tuned.index:
+        weights = sorted(compositions[group].items(), key=lambda item: -item[1])
+        rows.append([group, " · ".join(f"{names[k]} {v:.1%}".replace(".", ",") for k, v in weights)])
+    table(doc, ["Группа","Компоненты и вес в итоговой смеси"], rows, [1.30,5.40])
+    pi_groups = [r["unit"] for r in plans if "pi_rbf_trend" in r["cell_bagged"]]
+    doc.add_paragraph(f"TabPFN вошёл в {sum(any(k.startswith('tabpfn_') for k in w) for w in compositions.values())} смесей, TabM — в {sum(r['tabm'] in r['cell_bagged'] for r in plans)}. Модель PI-RBF с физическим штрафом получила положительный вес в группах {', '.join(pi_groups)}.")
+    penalty = pd.read_csv(physics).pivot(
+        index="unit", columns="model", values=["macro_rmse_pp","macro_mape_pct"])
+    helped = (penalty["macro_rmse_pp","pi_rbf_trend"] < penalty["macro_rmse_pp","rbf_trend"]) & (
+        penalty["macro_mape_pct","pi_rbf_trend"] < penalty["macro_mape_pct","rbf_trend"])
+    doc.add_paragraph(f"При одинаковых RBF-признаках и контекстах мягкий штраф за рост оценки между обучающими циклами снизил обе ошибки в {int(helped.sum())} из {len(helped)} групп. Исключения — {', '.join(helped.index[~helped])}. Наблюдаемая ёмкость иногда восстанавливается, поэтому штраф допускает локальный рост.")
+    p = tuned.adjacent_training_pairs_median
+    doc.add_paragraph(f"Ограничение Peng в 2 048 строк меняет число пар, доступных для физической регуляризации сети. В медианном контексте XJTU-2C остаются {int(p['XJTU-2C'])} соседних пар, в HUST — {int(p['HUST'])}, в MIT — {int(p['MIT'])}. На большой когорте разреженная выборка реже включает два соседних цикла одной ячейки.")
+
+    page(doc, "Цена доступа к будущей истории")
+    doc.add_paragraph("На разбиениях Liu повторили подбор для десяти конфигураций в каждом из трёх режимов. Фолды, 81 входной признак, 18 эпох нейросетей, seed 42 и 68 158 тестовых циклов общие. Веса и гиперпараметры выбирались заново для каждого режима.")
+    modes = ("online","offline_scaling","offline")
+    def get_pair(r):
+        return fmt(r.macro_rmse_pp) + " / " + fmt(r.macro_mape_pct)
+    rows = []
+    for g,frame in matched.groupby("group", sort=False):
+        modescores = frame.set_index("mode")
+        rows.append([g.replace("_"," "), *(get_pair(modescores.loc[m]) for m in modes)])
+    table(doc, ["Группа","Online","Полный скейлер","Скейлер и возраст"], rows, [1.25,1.6,1.9,1.95])
+    doc.add_paragraph("В online параметры масштаба получены на тренировочных батареях, возраст равен номеру цикла, делённому на 200. В среднем столбце границы масштаба и заполнение пропусков зависят от полной записи тестовой батареи. В последнем добавлен возраст, нормированный на длину этой записи. Для применения в эксплуатации эти две операции раскрывают будущую информацию.")
+    incidence = matched.pivot(index="group", columns="mode", values=["macro_rmse_pp", "macro_mape_pct"])
+    wins = ((incidence["macro_rmse_pp","offline"] < incidence["macro_rmse_pp","online"]) &
+            (incidence["macro_mape_pct","offline"] < incidence["macro_mape_pct","online"])).sum()
+    doc.add_paragraph(f"Полная история снизила обе тестовые ошибки в {wins} из 11 групп. Различия отражают также смену выбранного ансамбля. В отдельном контрольном опыте модель HistGB зафиксирована для всех вариантов нормировки.")
+
+    page(doc, "Ошибки на тестовых батареях")
+    doc.add_paragraph("Верхний график показывает ошибку нескольких правил выбора модели в строгом протоколе Peng. Нижний — эффект доступности истории при одинаковой процедуре подбора на разбиениях Liu. Чем левее точка, тем ниже ошибка.")
+    for filename, caption in (("online_blend_refit.png", "Разбиения Peng. У статьи доступна только RMSE."),
+                              ("matched_modes_refit.png", "Разбиения Liu. Каждая строка сравнивает одни и те же циклы.")):
+        doc.add_picture(str(figures / filename), width=Inches(5.85))
+        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        doc.add_paragraph(caption, style="Caption")
+
+    page(doc, "Помогает ли добавить TabM")
+    doc.add_paragraph("TabM — нейросеть для табличных данных. Две внутренние ветви делят основные матрицы весов и обучаются одновременно. Мы усредняем их прогноз и включаем его в общий подбор весов. При включении TabM оставляем максимум три другие модели.")
+    doc.add_paragraph("Обучили две конфигурации на одинаковых трёх фолдах по исходным батареям и повторно обучили победителя для каждого из пяти контекстов. Первая получает 17 признаков одного заряда, вторая — 81 признак с учётом истории. Архитектура и веса смеси выбраны до оценки на тесте.")
+    rows = []
+    for method, label in (("tabm","TabM отдельно"), ("old_greedy","Последовательная смесь"), ("new_greedy","Та же смесь с кандидатом TabM"),
+                          ("old_cell_bagged","Веса по батареям"), ("new_cell_bagged","Веса по батареям с кандидатом TabM")):
+        result = tabm.loc[method]
+        rows.append([label, fmt(result.macro_rmse_pp.mean()), fmt(result.macro_mape_pct.mean())])
+    table(doc, ["Метод", "RMSE, п.п.", "MAPE, %"], rows, [4.10,1.30,1.30])
+    for newer, older, title in (("new_greedy", "old_greedy", "последовательного подбора"),
+                                ("new_cell_bagged", "old_cell_bagged", "подбора с исключением батарей")):
+        change = tabm.loc[newer][["macro_rmse_pp", "macro_mape_pct"]] - tabm.loc[older][["macro_rmse_pp", "macro_mape_pct"]]
+        better = change.lt(-1e-7).all(axis=1)
+        unchanged = change.abs().le(1e-7).all(axis=1)
+        doc.add_paragraph(f"Для {title} добавление TabM в пул уменьшило обе ошибки в {better.sum()} группах из 11. В {unchanged.sum()} результаты совпали в пределах точности расчёта.")
+    example = compositions["XJTU-R2.5"]
+    description = ", ".join(f"{name} {weight:.1%}" for name, weight in sorted(example.items(), key=lambda item:-item[1]))
+    doc.add_paragraph(f"На XJTU-R2.5 в смесь вошли {description}. RMSE после добавления TabM снизилась "
+                      f"с {fmt(tabm.loc[('old_cell_bagged','XJTU-R2.5'),'macro_rmse_pp'])} до "
+                      f"{fmt(tabm.loc[('new_cell_bagged','XJTU-R2.5'),'macro_rmse_pp'])} п.п. На HUST тот же алгоритм дал рост ошибки.")
+    source_link(doc.add_paragraph("Gorishniy и др. TabM: Advancing Tabular Deep Learning with Parameter-Efficient Ensembling. ICLR, 2025."), "https://github.com/yandex-research/tabm")
+    locks = {r["unit"]: r for r in json.loads((suite / "peng_cell_weights.json").read_bytes())}
+    pair_err = locks["TJU-2"]["oof_top_pair"]
+    doc.add_paragraph(f"Пример дополняющих моделей на TJU-2: ошибки {pair_err['models'][0]} и {pair_err['models'][1]} "
+                      f"имели разный знак в {pair_err['opposite_sign_fraction']:.0%} наблюдений валидации, корреляция ошибок равна "
+                      f"{fmt(pair_err['correlation'])}. В расчёте каждой батарее дали одинаковый вес. Это объясняет, почему у смешивания есть запас для снижения ошибки.")
+
+    page(doc, "Восемь наборов Yohannes")
+    doc.add_paragraph("На каждом авторском разбиении проверены три момента оценки. Для строки t доступны зарядки до t−1, либо весь завершённый заряд t. В авторском ретроспективном варианте дополнительно используется фильтрация по всей жизни батареи. Границы участка внутри текущего заряда для семи наборов зависят от полной зарядки.")
+    rows = []
+    for dataset, df in yoh.groupby("dataset", sort=False):
+        df = df.set_index("mode")
+        r = df.loc["offline"]
+        rows.append([dataset, str(int(r.common_rows)), fmt(r.checkpoint_common_rmse_pp),
+                     *(fmt(df.loc[m,"common_rmse_pp"]) for m in ("online","after_charge","offline"))])
+    table(doc, ["Набор","Циклы","PI-EKAN ×10","До заряда","После","Offline"], rows, [1.28,.82,1.32,1.22,1.02,1.04])
+    doc.add_paragraph("Показана RMSE на пересечении строк по идентификатору батареи и цикла. Для PI-EKAN усреднены прогнозы десяти авторских сетей. В статье усреднены ошибки отдельных сетей. Пересчёт архива воспроизвёл опубликованные средние по восьми химиям — 0,529 п.п. RMSE и 0,466% MAPE.")
+    r = hybrid.query("dataset == 'LFP' and mode == 'offline'").iloc[0]
+    if json.loads(r.weights) != {"IAW-PI-EKAN": 1.0}:
+        raise ValueError("The SNL/LFP illustration must match validation selection")
+    doc.add_paragraph(f"Дополнительно обучили авторскую PI-EKAN с seed 43 и разрешили включить её в ансамбль. На SNL/LFP в offline валидация выбрала одну PI-EKAN. RMSE составила {fmt(r.rmse_pp)} п.п. против {fmt(r.base_rmse_pp)} у табличной смеси.")
+    hnei = pd.read_csv(files / "yohannes_chemistries/hnei_matched.csv").set_index("mode").loc["offline"]
+    doc.add_paragraph(f"У HNEI конфигурация PS-BO даёт 1 199 меток. На фиксированном окне 30–70% воспроизвелись все 1 202 архивные метки и прогнозы десяти сетей. На этих циклах у смеси в offline {pair(hnei, 'shared')}, у среднего прогноза десяти авторских сетей {pair(hnei, 'shared_author_ensemble')}. RMSE снизилась, MAPE выросла.")
+    doc.add_paragraph("На XJTU/NCM воспроизвелась и прежняя специализированная модель ReCharge, 0,494 п.п. RMSE и 0,416% MAPE на 2 536 циклах. Отдельную поправку для режима 3C команда ввела после просмотра ошибок открытого теста. На следующей странице приведена общая процедура для всех восьми наборов.")
+
+    page(doc, "Смеси на восьми архивных тестах")
+    matched_y = pd.read_csv(files / "yohannes_chemistries/matched_offline.csv")
+    rows = []
+    for _, record in matched_y.iterrows():
+        rows.append([record.dataset, str(int(record.rows)), pair(record, "mean10_metrics"),
+                     pair(record, "mean10_forecasts"), f"{fmt(record.rmse_pp)} / {fmt(record.mape_pct)}"])
+    table(doc, ["Набор", "Циклы", "Среднее ошибок статьи", "Ансамбль авторов", "ReCharge"], rows,
+          [1.20,.78,1.54,1.54,1.64])
+    doc.add_picture(str(figures / "yohannes_matched_gain.png"), width=Inches(6.45))
+    doc.paragraphs[-1].paragraph_format.space_before = Pt(6)
+    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    doc.add_paragraph("Справа от нуля ошибка ReCharge ниже авторского ориентира.", style="Caption")
+    wins = matched_y.rmse_pp.lt(matched_y.mean10_metrics_rmse_pp) & matched_y.mape_pct.lt(matched_y.mean10_metrics_mape_pct)
+    doc.add_paragraph(f"Обе ошибки смеси ниже опубликованного среднего по десяти сетям для {wins.sum()} из восьми наборов. Для каждого прогноза здесь используется тот же тест, что в архиве авторов. Исходные веса Yohannes доступны по десяти seed, новый PI-EKAN обучен с seed 43.")
+    doc.add_heading("Как выбраны компоненты", level=2)
+    doc.add_paragraph("На валидационных ячейках сначала выбрали конфигурацию каждого семейства, затем проверили смесь и добавление заново обученного PI-EKAN. Эксперимент ограничивал размер ансамбля пятью моделями. Каждая химия имеет свой состав. Слабая прибавка на одной валидационной ячейке может исчезнуть на тестовых батареях.")
+
+    page(doc, "Что можно сравнить со статьями")
+    doc.add_paragraph("Заново обучены Wang PINN4SOH, Liu PIKAN и Zhao PGKAN с seed 42. Эти запуски дают сравнение конкретных реализаций. Средний результат статьи за десять запусков и ошибка отдельного обученного экземпляра отвечают на разные вопросы.")
+    rows = []
+    for name, stats in author.groupby("author"):
+        rated = stats[stats.scored]
+        won = rated.online_rmse_pp.lt(rated.author_rmse_pp) & rated.online_mape_pct.lt(rated.author_mape_pct)
+        rows.append([name, str(len(rated))+" / "+str(len(stats)), str(int(won.sum())), str(int(stats.same_development_cells.sum()))])
+    table(doc, ["Метод","Группы со сверкой меток","Online лучше по двум","Тот же состав разработки"], rows,[1.35,1.7,1.6,2.05])
+    doc.add_paragraph("Ошибку считали при совпадении состава тестовых батарей, на общих циклах с одинаковой меткой. Допуск округления — 0,000025 п.п. Состав и объём обучения проверяются отдельно. В объединённом TJU одинаковые имена встречаются у разных ячеек. Полный идентификатор включает каталог химии и имя файла. Для PGKAN сводное сравнение по четырём наборам приведено на следующей странице.")
+    mit = author[(author.author == "liu") & (author.group == "MIT")].iloc[0]
+    cycle_count = f"{int(mit.shared_rows):,}".replace(",", " ")
+    doc.add_paragraph(f"Пример MIT. На {cycle_count} общих циклах у итоговой смеси ReCharge в протоколе Peng {pair(mit, 'online')}, у PIKAN с seed 42 — {pair(mit, 'author')} (RMSE / MAPE). На следующей странице для PGKAN приведён отдельный опыт на его обучающем разбиении.")
+    wang = pd.read_csv(files / "author_refit/wang_archive.csv")
+    common_wins = wang.recharge_rmse_pp.lt(wang.wang_rmse_pp) & wang.recharge_mape_pct.lt(wang.wang_mape_pct)
+    doc.add_paragraph(f"Отдельно сверили 110 архивных запусков Wang. Во всех совпали батареи и целевые значения. Ретроспективный ансамбль ReCharge улучшил обе ошибки относительно среднего по десяти сетям Wang в {common_wins.sum()} из {len(wang)} групп. В этом опыте известна полная история тестовой батареи.")
+    doc.add_heading("Источники и воспроизведение", level=2)
+    for line, url in (
+        ("Peng. Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation. Energies, 2026, таблица 10.", "https://doi.org/10.3390/en19204805"),
+        ("Wang и др. Physics-informed neural network for lithium-ion battery degradation stable modeling and prognosis. Nature Communications, 2024.", "https://doi.org/10.1038/s41467-024-48779-z"),
+        ("Liu и др. PIKAN, пакет USTC-AI4EEE/PIKAN, таблица 7.1.", "https://github.com/USTC-AI4EEE/PIKAN#71-results-of-regular-experiments-on-four-datasets"),
+        ("Zhao и др. Interpretable physics-guided neural networks for state of health estimation of lithium-ion battery. Journal of Energy Storage, 2026.", "https://doi.org/10.1016/j.est.2026.124768"),
+        ("Yohannes и др. Cross-chemistry battery state-of-health estimation from adaptive partial charging. Energy and AI, 2026.", "https://doi.org/10.1016/j.egyai.2026.100928"),
+        ("ReCharge. Команда benchmarks.full_run воспроизводит обучение. В processed_results находятся таблицы с весами по группам.", "https://github.com/chessenjoyer/ReCharge")):
+        source_link(doc.add_paragraph(line), url)
+
+    page(doc, "Wang и PGKAN на сопоставимых разбиениях")
+    rows = [[r.group, f"{int(r.dev_cells)} / {int(r.test_cells)}", int(r.matched_cycles), pair(r, "author"), pair(r, "online")]
+            for _, r in pooled.iterrows()]
+    table(doc, ["Набор","Разработка / тест","Общие циклы","PGKAN","Online ReCharge"], rows, [.87,1.36,1.2,1.57,1.70])
+    doc.add_paragraph("Для TJU воспроизведён общий номинал PGKAN 3,5 А·ч и отдельный список тестовых батарей. На XJTU и TJU заново подбирали одну общую модель на датасет. Метрики рассчитаны по измеренному SoH для обоих методов.")
+    doc.add_picture(str(figures / "wang_pgkan_comparison.png"), width=Inches(5.45))
+    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    doc.add_paragraph("У Wang показаны среднее и стандартное отклонение десяти исходных запусков. Нижние панели сравнивают PGKAN и online ReCharge при общем разбиении.", style="Caption")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(out)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    repo = Path(__file__).resolve().parents[1]
+    p.add_argument("--results", type=Path, default=repo / "processed_results")
+    p.add_argument("--figures", type=Path, default=repo / "Figures")
+    p.add_argument("--physics", type=Path, help="Summary of the fixed RBF ablation")
+    p.add_argument("--output", type=Path, required=True)
+    args = p.parse_args()
+    physics = args.physics or args.results / "architecture_search/peng_causal_physics.csv"
+    create(args.results, args.figures, physics, args.output)

@@ -1,0 +1,165 @@
+"""Reproduce the SoH benchmark suite from local author checkouts."""
+
+import argparse
+import csv
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from soh.constants import LIU_CHECKOUT, LIU_SNAPSHOT, PROCESSED_RESULTS, PROJECT_ROOT, TABPFN_V3_CHECKPOINT, YOHANNES_CHECKOUT
+
+
+def commands(workspace, output, device, pgkan, author_device="release", include_author_training=True):
+    artifacts = workspace / "artifacts"
+    sources = artifacts / "article_sources"
+    peng = sources / "peng_srl_soh"
+    wang = sources / "wang_pinn4soh_full"
+    kan = artifacts / LIU_SNAPSHOT
+    if not kan.is_dir():
+        kan = artifacts / LIU_CHECKOUT
+    checkpoint = sources / "tabpfn_v3" / TABPFN_V3_CHECKPOINT
+    yohannes = artifacts / YOHANNES_CHECKOUT
+    chemistry = output / "yohannes"
+    published = output / "published"
+    arch, suite, ypub = (published / key for key in ("architecture_search", "full_suite", "yohannes_chemistries"))
+    data = ["--author", peng, "--data", wang / "data"]
+    jobs = {
+        "peng_original_ml": ["benchmarks.peng_original_ml", *data, "--output", suite],
+        "peng": ["benchmarks.peng_tuned", *data, "--kan-source", kan, "--checkpoint", checkpoint,
+                 "--device", device, "--output", output / "peng"],
+        "stack": ["benchmarks.peng_cell_stack", "--run", output / "peng", "--output", suite],
+        **{f"tabm_{phase}": ["benchmarks.peng_tabm", phase, *data, "--base", output / "peng",
+                             "--output", output / "tabm", "--report", published / "peng_tabm"]
+           for phase in ("oof", "fit", "freeze", "test", "report")},
+        "matched": ["benchmarks.search", "--workspace", workspace, "--mode", "all", "--blend", "--features", "history",
+                    "--seeds", 42, "--epochs", 18, "--device", device, "--output", output / "matched"],
+        "yohannes": ["soh.yohannes.all_chemistries", "--author", yohannes, "--out", chemistry / "tables",
+                     "--artifacts", chemistry / "predictions"],
+        "after_charge": ["soh.yohannes.all_chemistries", "--author", yohannes, "--after-charge-only",
+                         "--out", chemistry / "tables", "--artifacts", chemistry / "predictions"],
+        "checkpoints": ["soh.yohannes.verify_chemistry_checkpoints", "--author", yohannes,
+                        "--out", ypub / "checkpoints.csv", "--artifacts", chemistry / "predictions"],
+        "pi_ekan": ["soh.yohannes.refit_chemistry_checkpoints", "--author", yohannes, "--artifacts", output / "pi_ekan",
+                    "--out", ypub / "author_refit.csv", "--seed", 43, "--device", "cpu"],
+        "hybrid_inputs": ["soh.yohannes.refit_blend", "--prepare", "--author", yohannes, "--source", chemistry],
+        "hybrid": ["soh.yohannes.refit_blend", "--author", yohannes, "--source", chemistry,
+                   "--refit", output / "pi_ekan", "--out", ypub / "refit_blend.csv"],
+        "chemistry_report": ["soh.yohannes.chemistry_summary", "--source", chemistry, "--out", ypub],
+        "hnei_archive": ["soh.yohannes.hnei_window_audit", "--author", yohannes,
+                         "--work", output / "hnei_matched", "--out", ypub],
+        "refit": ["benchmarks.refit", "--workspace", workspace, "--device", device, "--output", output / "refit"],
+    }
+    devices = {}
+    if include_author_training and author_device == "release":
+        with (PROCESSED_RESULTS / "author_refit/metrics.csv").open(encoding="utf8") as stream:
+            for row in csv.DictReader(stream):
+                if row["device"] not in {"cpu", "cuda"}:
+                    raise ValueError(f"Unexpected training device for {row['author']} {row['group']}")
+                devices.setdefault(row["author"], {}).setdefault(row["device"], []).append(row["group"])
+        for author, size in (("liu", 11), ("wang", 11), ("pgkan", 4)):
+            groups = [g for portion in devices[author].values() for g in portion]
+            if len(groups) != size or len(set(groups)) != size:
+                raise ValueError(f"Incomplete training manifest for {author}")
+    for name, source in (("liu", artifacts / LIU_CHECKOUT), ("wang", wang), ("pgkan", pgkan)):
+        if not include_author_training:
+            continue
+        for hardware, groups in devices.get(name, {author_device: []}).items():
+            key = f"{name}_{hardware}" if len(devices.get(name, {})) > 1 else name
+            jobs[key] = ["benchmarks.train_author_soh", "--author", name, "--source", source,
+                         "--seed", 42, "--device", hardware, "--output", output / "originals"]
+            if groups:
+                jobs[key] += ["--groups", *groups]
+            if name == "pgkan":
+                jobs[key] += ["--data-checkout", artifacts / LIU_CHECKOUT]
+    jobs.update({
+        "scaler": ["benchmarks.compare_modes", "--workspace", workspace, "--output", output / "scaler"],
+        "causal": ["benchmarks.peng_causal", *data, "--output", output / "causal"],
+        "penalty": ["benchmarks.peng_causal", *data, "--physics-ablation", "--output", output / "penalty"],
+        "original_blend": ["benchmarks.peng_pipeline", *data, "--kan-source", kan,
+                           "--device", device, "--output", output / "original_blend"],
+        "three_views": ["benchmarks.peng_tabpfn_views", *data, "--checkpoint", checkpoint,
+                        "--device", device, "--output", output / "three_views"],
+        "baselines": ["benchmarks.compare_peng_online", "--original", output / "original_blend",
+                      "--causal", output / "causal", "--tabpfn", output / "three_views", "--output", arch],
+        "tabm_intervals": ["benchmarks.peng_cell_stack", "--run", output / "peng", "--compare-tabm", output / "tabm",
+                           "--previous", output / "causal", "--output", suite],
+        "comparison": ["benchmarks.report_peng_tuned", *data, "--run", output / "peng", "--previous", output / "causal",
+                       "--comparisons", arch / "peng_online_comparison.csv", "--output", arch],
+        "paper_winners": ["benchmarks.peng_original_ml", "--output", suite, "--views", output / "three_views/by_seed.csv",
+                          "--tuned", arch / "peng_tuned_comparison.csv", "--tabm", published / "peng_tabm/summary.csv"],
+        "matched_report": ["benchmarks.report_matched_modes", "--run", output / "matched",
+                           "--liu", output / "refit/liu_test_predictions.csv", "--output", suite],
+        "author_report": ["benchmarks.report_author_refits", "--runs", output / "originals", "--refit", output / "refit",
+                          "--output", output / "published/author_refit"],
+        "pgkan_online_fit": ["benchmarks.pgkan_online", "fit", "--source", artifacts / LIU_CHECKOUT,
+                             "--originals", output / "originals", "--run", output / "pgkan_online", "--device", "cpu"],
+        "pgkan_online_report": ["benchmarks.pgkan_online", "report", "--originals", output / "originals",
+                                "--run", output / "pgkan_online", "--shared-run", output / "matched",
+                                "--output", published / "author_refit/pgkan_online.csv"],
+        "wang_archive": ["benchmarks.wang_archive", "--source", wang, "--refit", output / "refit",
+                         "--output", published / "author_refit"],
+        "online_authors": ["benchmarks.compare_online_authors", "--liu", output / "originals/liu",
+                           "--wang", output / "originals/wang", "--pgkan", output / "originals/pgkan",
+                           "--peng", output / "peng", "--tabm", output / "tabm", "--output", suite / "online_authors.csv"],
+        "controls": ["benchmarks.verify_controls", "--scaler", output / "scaler", "--original", output / "original_blend",
+                     "--causal", output / "causal", "--penalty", output / "penalty", "--views", output / "three_views",
+                     "--liu", output / "refit", "--yohannes", output / "refit", "--output", suite / "controls.csv"],
+        "plots": ["benchmarks.plot_full_run", "--results", published, "--figures", output / "Figures"],
+        "author_plots": ["benchmarks.plot_full_run", "--authors-only", "--results", published, "--figures", output / "Figures"],
+        "supervisor": ["results_analysis_code.supervisor_report", "--results", published, "--figures", output / "Figures",
+                       "--physics", output / "penalty/summary.csv", "--output", output / "SoH_ensembles_supervisor.docx"],
+    })
+    return jobs
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", type=Path, default=PROJECT_ROOT, help="Directory containing artifacts/article_sources")
+    parser.add_argument("--output", type=Path, required=True, help="Working directory for new fits and their logs")
+    parser.add_argument("--pgkan-source", type=Path, help="PGKAN checkout if outside artifacts/article_sources/pgkan")
+    parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
+    parser.add_argument("--author-device", choices=["release","cpu","cuda"], default="release",
+                        help="Use the recorded device for each original network, or set an explicit device")
+    parser.add_argument("--steps", nargs="+", help="Run specific steps in the given order")
+    parser.add_argument("--resume-peng", action="store_true", help="Continue the Peng HPO stage using its stored protocol")
+    parser.add_argument("--list", action="store_true", help="Print the resolved commands without fitting")
+    args = parser.parse_args()
+    workspace, output = args.workspace.resolve(), args.output.resolve()
+    pgkan = args.pgkan_source.resolve() if args.pgkan_source else workspace / "artifacts/article_sources/pgkan"
+    training_keys = {name + suffix for name in ("liu", "wang", "pgkan") for suffix in ("", "_cpu", "_cuda")}
+    include_authors = not args.steps or bool(training_keys.intersection(args.steps))
+    jobs = commands(workspace, output, args.device, pgkan, args.author_device, include_authors)
+    if args.resume_peng:
+        jobs["peng"].append("--resume")
+    selected = []
+    for step in args.steps or list(jobs):
+        if step in ("liu", "wang", "pgkan") and step not in jobs:
+            selected.extend(key for key in jobs if key in (f"{step}_cpu", f"{step}_cuda"))
+        else:
+            selected.append(step)
+    if len(set(selected)) != len(selected) or set(selected) - jobs.keys():
+        parser.error("Use distinct steps from: " + ", ".join(jobs))
+    env = os.environ.copy()
+    # Historical scripts import recharge_baseline. Prefer this checkout to any neighbouring editable installation.
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PROJECT_ROOT), str(PROJECT_ROOT / "Model"),
+                                                     env.get("PYTHONPATH")]))
+    for name in selected:
+        command = [sys.executable, "-m", *map(str, jobs[name])]
+        if args.list:
+            print(name, json.dumps(command, ensure_ascii=False))
+            continue
+        output.mkdir(parents=True, exist_ok=True)
+        log = output / f"{name}.log"
+        if log.exists():
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            log = output / f"{name}.{stamp}.log"
+        print(f"{name} -> {log}", flush=True)
+        with log.open("x", encoding="utf-8") as stream:
+            subprocess.run(command, env=env, cwd=PROJECT_ROOT, stdout=stream, stderr=subprocess.STDOUT, check=True)
+
+
+if __name__ == "__main__":
+    main()

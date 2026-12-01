@@ -746,7 +746,7 @@ def benchmark_overview(table):
     values["worst_metric_ratio"] = np.maximum(values.author_rmse / required_r, values.author_mape / required_m)
     values["below_all_reference_minima"] = values.worst_metric_ratio.lt(1)
     ordered = values.sort_values(["label", "worst_metric_ratio", "author_rmse", "author_mape"])
-    ordered.to_csv(OUT / "article_candidates.csv", index=False)
+    ordered.to_csv(OUT / "article_candidates.csv.gz", index=False, compression={"method": "gzip", "mtime": 0})
     best = ordered.drop_duplicates("label")
     best.to_csv(OUT / "article_overview_by_batch.csv", index=False)
     return best
@@ -832,7 +832,7 @@ def report():
         name = f"{row.experiment} / {row.recipe}"
         lines.append(f"| {row.label} | {modes[row.track]} | {name} | {figures} | {reference} | {mark} |")
     lines.extend(["", "![Ошибки по отношению к минимумам авторов](xjtu_article_overview.png)",
-                  "", "Все конфигурации обзора доступны в `article_candidates.csv`."])
+                  "", "Все конфигурации обзора доступны в `article_candidates.csv.gz`."])
     for track, title in zip(TRACKS, ("Только текущие и предыдущие циклы", "Ретроспективный режим"), strict=True):
         rows = table.loc[table.track.eq(track)].set_index(["label", "recipe"])
         lines.extend([

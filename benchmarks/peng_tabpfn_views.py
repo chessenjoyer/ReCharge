@@ -16,25 +16,8 @@ from soh.peng_data import (
 from soh.architecture_search import sha256, summarize
 from soh.constants import BENCHMARK_THREADS, TABPFN_ESTIMATORS, XJTU_PENG2026_BENCHMARK_SEEDS, XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
+from soh.peng_evaluation import predict_fixed_batches
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
-
-
-def predict_fixed_batches(model, x, filler, audit):
-    """Use the same inference shape in batch and in a one-observation request."""
-    predictions = []
-    deltas = []
-    for start in range(0, len(x), len(filler)):
-        values = x[start:start + len(filler)]
-        batch = filler.copy()
-        batch[:len(values)] = values
-        pred = model.predict(batch)[:len(values)]
-        if audit and start == 0:
-            for pos in sorted({0, len(values) // 2, len(values) - 1}):
-                available = filler.copy()
-                available[pos] = values[pos]
-                deltas.append(abs(float(model.predict(available)[pos]) - float(pred[pos])))
-        predictions.append(pred)
-    return np.concatenate(predictions), max(deltas, default=0.0)
 
 
 def run_unit(unit, dataset, batch, archived, paper, args, author):

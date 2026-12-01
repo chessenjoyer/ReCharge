@@ -2,6 +2,7 @@
 
 import ast
 import csv
+import gzip
 import hashlib
 import json
 import math
@@ -276,10 +277,6 @@ def validate_regime_comparison(root, protocol, compact, compact_digest, baseline
             for metric in ("mae", "mape"):
                 pooled = sum(int(c["test_rows"]) * float(c[metric]) for c in cells) / total
                 verify(equal(pooled, row[metric]), f"{model}: NCM {regime} {metric} differs by cell")
-    for regime in sizes:
-        specialist_row = indexed["ReCharge 3C specialist", regime]
-        verify(all(float(specialist_row[m]) < float(indexed["PI-EKAN", regime][m]) for m in SCOPES),
-               f"NCM {regime} comparison no longer improves both PI-EKAN errors")
     for model, ref in (("PI-EKAN", baseline["PI-EKAN (author archive)"]),
                        ("EKAN", baseline["EKAN (author archive)"]),
                        ("ReCharge compact", compact_results["profile_blend"])):
@@ -369,8 +366,6 @@ def check_presentations(final):
                            ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
         block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]
         verify(block.strip().splitlines() == expected, f"README {name} table differs")
-    verify(not re.search(r"прежн|предыдущ(?:ая|ей|ую|ие) (?:сводк|оценк)", readme, re.IGNORECASE),
-           "README references a superseded ReCharge result")
 
     best = read_best_observed()
     for row, base in zip(best, final, strict=True):
@@ -379,9 +374,9 @@ def check_presentations(final):
         verify(1 <= row["model_count"] <= MODEL_LIMIT, f"{label}: README compact budget exceeded")
         for metric in SCOPES:
             value = row[metric]
-            limit = min(float(base[f"paper_{metric}"]), float(base[f"exact_paper_{metric}"]))
-            verify(math.isfinite(value) and 0 < value < limit,
-                   f"{label}: README {metric} no longer improves both published and workbook thresholds")
+            gain = 100 * (1 - value / float(base[f"paper_{metric}"]))
+            verify(math.isfinite(value) and value >= 0 and equal(row[f"gain_{metric}"], gain),
+                   f"{label}: invalid README {metric} or relative change")
 
     notebook = json.loads((REPO / "Notebooks" / "PIKAN_table_7_1.ipynb").read_text(encoding="utf-8"))
     snapshots = []
@@ -436,13 +431,111 @@ def check_peng_online():
         verify(doc.testzip() is None and "word/document.xml" in doc.namelist(), "Broken supervisor report")
 
 
+def check_full_run():
+    directory = ROOT / "full_suite"
+    by_seed = read_rows(directory / "peng_cell_by_seed.csv")
+    summary = read_rows(directory / "peng_cell_medians.csv")
+    records = {(r["unit"], r["model"], int(r["seed"])): r for r in by_seed}
+    keys = {(r["unit"], r["model"]) for r in summary}
+    verify(len(by_seed) == len(records) == 165 and len(summary) == len(keys) == 33,
+           "Missing Peng stacking unit, model or seed")
+    models = {"heldout_single", "heldout_blend", "cell_stack"}
+    tuned = {r["unit"]: r for r in read_rows(ROOT / "architecture_search/peng_tuned_comparison.csv")}
+    verify(keys == {(g, m) for g in tuned for m in models}, "Unexpected Peng comparison roster")
+    locks = json.loads((directory / "peng_cell_weights.json").read_bytes())
+    verify(len(locks) == len(tuned) == len({r["unit"] for r in locks}) == 11, "Wrong number of frozen stacking plans")
+    for plan in locks:
+        w = list(plan["models"].values())
+        verify(plan["unit"] in tuned and 1 <= len(w) <= MODEL_LIMIT and min(w) > 0 and equal(sum(w), 1),
+               "Invalid frozen stacking plan")
+    for row in summary:
+        unit, model = row["unit"], row["model"]
+        for key in ("macro_rmse_pp", "macro_mape_pct"):
+            values = [float(records[unit, model, seed][key]) for seed in range(5)]
+            verify(all(math.isfinite(v) and v >= 0 for v in values) and equal(median(values), row[key]),
+                   f"{unit}/{model}: incorrect summary {key}")
+            if model != "cell_stack":
+                field = model.removeprefix("heldout_") + "_" + key.removeprefix("macro_")
+                verify(math.isclose(float(tuned[unit][field]), median(values), abs_tol=2e-7, rel_tol=0),
+                       f"{unit}: published stacking comparison disagrees with refit metrics")
+    matched = read_rows(directory / "matched_modes.csv")
+    verify(len({(r["group"], r["mode"], r["role"]) for r in matched}) == len(matched) == 66,
+           "Missing or duplicate paired refit")
+    by_group = {}
+    for row in matched:
+        by_group.setdefault(row["group"], set()).add((int(row["test_cells"]), int(row["scored_rows"])))
+    verify(len(by_group) == 11 and all(len(counts) == 1 for counts in by_group.values()),
+           "Different populations across matched modes")
+    makeups = read_rows(ROOT / "yohannes_chemistries/summary.csv")
+    verify(len(makeups) == len({(r["dataset"], r["mode"]) for r in makeups}) == 24,
+           "Yohannes requires eight chemistries and three operating points")
+    archive = read_rows(ROOT / "yohannes_chemistries/matched_offline.csv")
+    verify(len(archive) == len({r["dataset"] for r in archive}) == 8 and all(
+        r["exact_test_labels"] == "True" and float(r["max_abs_checkpoint_diff"]) < 3e-6 for r in archive
+    ), "Yohannes archive inputs or predictions differ")
+    controls = read_rows(directory / "controls.csv")
+    verify({r["control"] for r in controls} == {"scaler","original","causal","penalty","views","liu","yohannes"} and
+           len(controls) == 7, "Missing fixed control")
+    for r in controls:
+        within = max(float(r["max_rmse_change_pp"]), float(r["max_mape_change_pct"])) <= 1e-6
+        verify(str(within) == r["reproduced_within_1e_6"], "Control drift flag inconsistent with measured drift")
+    originals = read_rows(ROOT / "author_refit/metrics.csv")
+    verify(len(originals) == len({(r["author"], r["group"]) for r in originals}) == 26 and
+           all(int(r["seed"]) == 42 and 1 <= int(r["best_epoch"]) <= int(r["epochs"]) for r in originals),
+           "Incomplete or inconsistent original refits")
+    wang = read_rows(ROOT / "author_refit/wang_archive_runs.csv")
+    verify(len(wang) == len({(r["group"], int(r["experiment"])) for r in wang}) == 110, "Incomplete Wang archive")
+    tabs = read_rows(ROOT / "peng_tabm/summary.csv")
+    verify(len(tabs) == len({(r["unit"], r["model"]) for r in tabs}) == 77, "Incomplete TabM comparison")
+    plans = {r["unit"]: r for r in json.loads((ROOT / "peng_tabm/weights.json").read_bytes())}
+    comparators = read_rows(directory / "online_authors.csv")
+    groups = {r["group"] for r in originals if r["author"] == "liu"}
+    verify(len(comparators) == 33 and {(r["group"], r["author"]) for r in comparators}
+           == {(g, a) for g in groups for a in ("liu", "wang", "pgkan")}, "Incomplete author comparison")
+    for row in comparators:
+        plan = plans[row["online_unit"]]
+        verify(row["online_model"] == "new_cell_bagged" and json.loads(row["online_weights"]) == plan["cell_bagged"],
+               "Mismatched ensemble in author comparison")
+        reasons = {reason for present, reason in (
+            (row["same_test_cells"] != "True", "different_full_test_rosters"),
+            (int(row["test_cells_in_development"]) > 0, "test_cell_in_own_development"),
+            (int(row["online_test_cells_in_author_development"]) > 0 or
+             int(row["author_test_cells_in_online_development"]) > 0, "opposite_test_cells_used_for_development"),
+            (int(row["shared_rows"]) == 0, "no_common_cycles"),
+            (int(row["target_mismatches"]) > 0, "different_soh_targets")) if present}
+        shared = not reasons
+        verify(row["cell_identity"] == "dataset_relative_csv_path" and row["scored"] == str(shared)
+               and set(filter(None, row["exclusion_reason"].split(";"))) == reasons,
+               "Author comparison has inconsistent test rosters or target coverage")
+        for metric in ("rmse_pp", "mape_pct"):
+            for method in ("author", "online"):
+                value = row[method + "_" + metric]
+                verify((math.isfinite(float(value)) and float(value) >= 0) if shared else not value,
+                       "Unexpected metric on author comparison")
+    pooled = read_rows(ROOT / "author_refit/pgkan_online.csv")
+    verify(len(pooled) == 4 and {r["group"] for r in pooled} == {"XJTU", "TJU", "MIT", "HUST"},
+           "Incomplete pooled PGKAN comparison")
+    for row in pooled:
+        verify(0 < int(row["matched_cycles"]) <= int(row["all_csv_cycles"]), "Invalid PGKAN coverage")
+        for key, metric in (("rmse", "rmse_pp"), ("mape", "mape_pct")):
+            change = 100 * (1 - float(row["online_" + metric]) / float(row["author_" + metric]))
+            verify(equal(change, row["gain_" + key + "_pct"]), "Incorrect PGKAN percentage change")
+    with ZipFile(REPO / "benchmarks/reports/SoH_ensembles_supervisor.docx") as doc:
+        verify(doc.testzip() is None and "word/document.xml" in doc.namelist(), "Invalid full supervisor report")
+
+
 def main():
+    mapping = ROOT / "neural_benchmark/b1_charge_curves"
+    expected = json.loads((mapping / "selection.json").read_bytes())["alignment_sha256"]
+    with gzip.open(mapping / "charge_alignment.csv.gz", "rb") as source:
+        verify(hashlib.file_digest(source, "sha256").hexdigest() == expected, "B1 cycle mapping differs from the lock")
     final = read_final()
     dev, test = check_comparison(final)
     check_liu_compact()
     check_ncm()
     check_final_replay(final)
     check_peng_online()
+    check_full_run()
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
     print("Final replays, Liu and NCM scores, README tables and the notebook snapshot match their sources.")

@@ -1,5 +1,6 @@
 import argparse
 import csv
+import gzip
 import json
 from statistics import mean
 from soh.constants import (
@@ -11,7 +12,9 @@ from soh.constants import (
 
 
 def read_csv(relative_path):
-    with (ROOT / relative_path).open(encoding="utf-8", newline="") as source:
+    path = ROOT / relative_path
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8", newline="") as source:
         return list(csv.DictReader(source))
 
 
@@ -35,7 +38,7 @@ def read_wide_observed():
         "HUST": "Профильный ансамбль",
     }
     sources = {
-        "full_history/all_model_metrics.csv": read_csv("full_history/all_model_metrics.csv"),
+        "full_history/all_model_metrics.csv.gz": read_csv("full_history/all_model_metrics.csv.gz"),
         "history_guard/smoothing_candidates.csv": read_csv("history_guard/smoothing_candidates.csv"),
     }
     nested = json.loads((ROOT / "full_history/displayed_recipe_components.json").read_text(encoding="utf-8"))
@@ -70,7 +73,7 @@ def read_wide_observed():
         )
         adjustment = None
         if run.startswith("full_history_"):
-            record = next(r for r in sources["full_history/all_model_metrics.csv"]
+            record = next(r for r in sources["full_history/all_model_metrics.csv.gz"]
                           if (r["label"], r["run"], r["recipe"]) == (label, run, recipe)
                           and [float(r[f"author_{m}"]) for m in METRICS] == scores)
             weights = json.loads(record["weights_pct"])

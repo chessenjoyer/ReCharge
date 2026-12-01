@@ -4,8 +4,36 @@ import numpy as np
 import pandas as pd
 
 from soh.architecture_search import summarize
+from soh.blend_selection import select_blend
 
 MEASURES = ("macro_rmse_pp", "macro_mape_pct")
+
+
+def rank_source_predictions(cells, target, predictions):
+    """Choose a single regressor and a sparse convex blend from source OOF only."""
+    table = pd.DataFrame({name: summarize(cells, target, values)[0] for name, values in predictions.items()}).T
+    errors = table[list(MEASURES)]
+    table['objective'] = errors.div(errors.loc['ridge'].clip(lower=1e-10)).mean(axis=1)
+    best = table.objective.idxmin()
+    weights, objective = select_blend({k: v[None, :] for k, v in predictions.items()}, target, cells, best)
+    return best, weights, objective, table
+
+
+def predict_fixed_batches(model, x, filler, audit):
+    """Keep the same TabPFN query shape when estimating one or many observations."""
+    predictions, deltas = [], []
+    for start in range(0, len(x), len(filler)):
+        values = x[start:start + len(filler)]
+        batch = filler.copy()
+        batch[:len(values)] = values
+        pred = model.predict(batch)[:len(values)]
+        if audit and start == 0:
+            for pos in sorted({0, len(values) // 2, len(values) - 1}):
+                available = filler.copy()
+                available[pos] = values[pos]
+                deltas.append(abs(float(model.predict(available)[pos]) - float(pred[pos])))
+        predictions.append(pred)
+    return np.concatenate(predictions), max(deltas, default=0.0)
 
 
 def score_refits(folder, unit, records, test_cells, test_cycles, truth, paper):

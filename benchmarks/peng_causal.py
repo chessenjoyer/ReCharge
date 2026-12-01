@@ -8,11 +8,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupKFold
 from threadpoolctl import threadpool_limits
 
 from soh.architecture_search import summarize
-from soh.blend_selection import select_blend
 from soh.causal_capacity import CANDIDATES, charge_views, fit_candidate
 from soh.constants import (
     BENCHMARK_THREADS, SOH_SEARCH_FOLDS, XJTU_PENG2026_BENCHMARK_AUTHOR,
@@ -20,9 +18,9 @@ from soh.constants import (
 )
 from soh.cycle_data import verify_commit
 from soh.peng_data import (
-    WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity, read_cells, source_bounds, split_paths, targets,
+    WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity, read_cells, source_bounds, source_folds, split_paths, targets,
 )
-from soh.peng_evaluation import MEASURES
+from soh.peng_evaluation import MEASURES, rank_source_predictions
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 
@@ -46,19 +44,13 @@ def choose(train, author, nominal):
     y = targets(train, nominal)
     oof = {c.name: np.full_like(y, np.nan) for c in CANDIDATES}
     splits = []
-    for tr, va in GroupKFold(SOH_SEARCH_FOLDS).split(train, groups=[cell.cell_id for cell in train]):
-        source, validation = [train[i] for i in tr], [train[i] for i in va]
+    for source, validation in source_folds(train):
         source_ids, val_ids = [cell.cell_id for cell in source], [cell.cell_id for cell in validation]
-        if set(source_ids) & set(val_ids):
-            raise ValueError("Overlapping source and validation batteries")
         predictions_val, context = predictions(source, validation, author, nominal, 0, CANDIDATES)
         for name, prediction in predictions_val.items():
             oof[name][np.isin(ids, val_ids)] = prediction
         splits.append(dict(source=source_ids, validation=val_ids, context=context))
-    scores = pd.DataFrame({name: summarize(ids, y, prediction)[0] for name, prediction in oof.items()}).T
-    scores["objective"] = scores[list(MEASURES)].div(scores.loc["ridge", list(MEASURES)].clip(lower=1e-10)).mean(axis=1)
-    best = scores.objective.idxmin()
-    weights, objective = select_blend({k: v[None, :] for k, v in oof.items()}, y, ids, best)
+    _, weights, objective, scores = rank_source_predictions(ids, y, oof)
     return weights, objective, splits, scores
 
 

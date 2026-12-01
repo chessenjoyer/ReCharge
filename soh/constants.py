@@ -8,6 +8,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_RESULTS = PROJECT_ROOT / "processed_results"
 ARTIFACTS = PROJECT_ROOT / "artifacts"
 LIU_COMMIT = "c8087c41e2a31831f9f6518fb03858c38e711bee"
+AUTHOR_REFIT_COMMITS = {
+    "liu": LIU_COMMIT,
+    "wang": "cc3cc5053caf38f04e0665f7f88cb109144d035e",
+    "pgkan": "ab77ef14edc4b0c4cafa65771b834950a4292fb4",
+}
+PGKAN_DATASETS = ("XJTU", "TJU", "MIT", "HUST")
+LIU_KAN_LAYER_SHA256 = "870d562780d50b7684c6ae3be72e5558e444d6da3bfbfcc977b6ab34daf6d3e0"
 DEFAULT_SEED = 42
 MAX_ENSEMBLE_MODELS = 5
 SOH_MODES = ("online", "offline")
@@ -25,6 +32,7 @@ SOH_AUDIT_PREFIXES = (0.25, 0.5, 0.75)
 TABPFN_CONTEXT_ROWS = 2048
 TABPFN_ESTIMATORS = 2
 TABPFN_V3_CHECKPOINT = "tabpfn-v3-regressor-v3_default.ckpt"
+TABPFN_V3_SHA256 = "311ce18d97e9533d8585eaadafe040fbdd8070533209ed8696641dadc97a7301"
 
 
 @dataclass(frozen=True)

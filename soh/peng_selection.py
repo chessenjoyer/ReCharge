@@ -2,14 +2,10 @@
 
 from catboost import CatBoostRegressor
 import numpy as np
-import pandas as pd
-from sklearn.model_selection import GroupKFold
 
-from soh.architecture_search import summarize
-from soh.blend_selection import select_blend
-from soh.constants import BENCHMARK_THREADS, SOH_ARCHITECTURES, SOH_SEARCH_FOLDS, SOH_TABPFN
-from soh.peng_data import FEATURE_VIEWS, build_features, cell_rows, source_bounds, targets
-from soh.peng_evaluation import MEASURES
+from soh.constants import BENCHMARK_THREADS, SOH_ARCHITECTURES, SOH_TABPFN
+from soh.peng_data import FEATURE_VIEWS, build_features, cell_rows, source_bounds, source_folds, targets
+from soh.peng_evaluation import rank_source_predictions
 from soh.soh_models import battery_weights, fit_model, predict_model
 
 
@@ -41,11 +37,8 @@ def select_models(train, nominal, choices, args, author, kan):
     y = targets(train, nominal)
     oof = {name: np.full(len(y), np.nan) for name in choices}
     splits = []
-    for fit, val in GroupKFold(SOH_SEARCH_FOLDS).split(train, groups=[c.cell_id for c in train]):
-        training, validation = [train[i] for i in fit], [train[i] for i in val]
+    for training, validation in source_folds(train):
         train_names, val_names = [c.cell_id for c in training], [c.cell_id for c in validation]
-        if not set(train_names).isdisjoint(val_names):
-            raise ValueError("A source battery occurs in both training and validation")
         train_mask, val_mask = np.isin(train_cells, train_names), np.isin(train_cells, val_names)
         lower, span = source_bounds(training)
         x_fit = build_features(training, lower, span, FEATURE_VIEWS, author)
@@ -56,9 +49,5 @@ def select_models(train, nominal, choices, args, author, kan):
                                   ids, args.selection_seed, args, kan)
             oof[name][val_mask] = predict_model(model, x_val[view])
         splits.append(dict(train_cells=train_names, validation_cells=val_names, context_rows=len(ids)))
-    validation = pd.DataFrame({name: summarize(train_cells, y, pred)[0] for name, pred in oof.items()}).T
-    scores = validation[list(MEASURES)]
-    validation["objective"] = scores.div(scores.loc["ridge"].clip(lower=1e-10)).mean(axis=1)
-    best = validation.objective.idxmin()
-    weights, objective = select_blend({name: pred[None, :] for name, pred in oof.items()}, y, train_cells, best)
+    best, weights, objective, validation = rank_source_predictions(train_cells, y, oof)
     return best, weights, objective, validation.sort_values("objective"), splits, y

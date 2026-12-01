@@ -6,8 +6,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import GroupKFold
 
-from soh.constants import SOH_FEATURE_SETS
+from soh.constants import SOH_FEATURE_SETS, SOH_SEARCH_FOLDS
 
 FEATURE_VIEWS = SOH_FEATURE_SETS
 WANG_DATA_COMMIT = "cc3cc5053caf38f04e0665f7f88cb109144d035e"
@@ -19,6 +20,15 @@ class Cell:
     path: Path
     X: np.ndarray
     rows: np.ndarray
+
+
+def source_folds(cells):
+    """Keep each source battery in a single validation fold and retain file ordering."""
+    names = [cell.cell_id for cell in cells]
+    if len(set(names)) != len(names):
+        raise ValueError('Duplicate source battery ID')
+    for train, validation in GroupKFold(SOH_SEARCH_FOLDS).split(cells, groups=names):
+        yield [cells[i] for i in train], [cells[i] for i in validation]
 
 
 def article_archive(root):

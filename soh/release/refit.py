@@ -87,17 +87,24 @@ def print_results(output):
 
 
 def verify_results(output):
-    for generated, published, index, fields in (
-        ("liu.csv", "full_refit/liu.csv", ["label"], ["recharge_rmse", "recharge_mape"]),
-        ("yohannes_recharge/comparison.csv", "full_refit/yohannes.csv", ["model", "regime"],
-         ["rmse", "mape"]),
+    run = json.loads((output / "run.json").read_bytes())
+    if run["benchmark"] not in BENCHMARK_PROTOCOLS:
+        raise ValueError("Unknown refit benchmark")
+    for name, generated, published, index, fields in (
+        ("liu", "liu.csv", "full_refit/liu.csv", ["label"], ["recharge_rmse", "recharge_mape"]),
+        ("yohannes", "yohannes_recharge/comparison.csv", "full_refit/yohannes.csv", ["model", "regime"], ["rmse", "mape"]),
     ):
-        path = output / generated
-        if not path.is_file():
+        if run["benchmark"] not in (name, "both"):
             continue
-        actual = pd.read_csv(path).set_index(index, verify_integrity=True)
+        actual = pd.read_csv(output / generated).set_index(index, verify_integrity=True).sort_index()
         expected = pd.read_csv(PROCESSED_RESULTS / published).set_index(index, verify_integrity=True)
-        np.testing.assert_allclose(actual[fields], expected.loc[actual.index, fields],
+        if name == "liu":
+            expected = expected.loc[run["liu_groups"]]
+        expected = expected.sort_index()
+        pd.testing.assert_index_equal(actual.index, expected.index)
+        counts = ["test_batteries", "matched_cycles", "scored_cycles"] if name == "liu" else ["test_cells", "test_rows"]
+        pd.testing.assert_frame_equal(actual[counts], expected[counts], check_dtype=False)
+        np.testing.assert_allclose(actual[fields], expected[fields],
                                    atol=BENCHMARK_TOLERANCE, rtol=0, err_msg=generated)
     print(f"Refit metrics match the recorded GPU run within {BENCHMARK_TOLERANCE:g}.")
 

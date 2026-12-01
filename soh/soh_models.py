@@ -14,6 +14,7 @@ from torch import nn
 
 from soh.constants import (
     LIU_COMMIT,
+    LIU_KAN_LAYER_SHA256,
     SOH_SEARCH_BATCH_SIZE,
     SOH_SEARCH_LR,
     SOH_SEARCH_MAX_PAIRS_PER_EPOCH,
@@ -25,12 +26,18 @@ from soh.constants import (
 
 
 def pinned_kan(source):
-    manifest = json.loads((source / "manifest.json").read_bytes())
     relative = "Model/efficient_kan.py"
-    record = next(row for row in manifest["files"] if row["path"] == relative)
     path = source / relative
-    if manifest["commit"] != LIU_COMMIT or hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
-        raise ValueError("Liu's KAN snapshot differs from the pinned source")
+    content = path.read_bytes()
+    # Git converts LF to CRLF on many Windows checkouts.
+    if hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest() != LIU_KAN_LAYER_SHA256:
+        raise ValueError("Liu's KAN layer differs from the pinned source")
+    manifest_path = source / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_bytes())
+        record = next((row for row in manifest['files'] if row['path'] == relative), {})
+        if manifest['commit'] != LIU_COMMIT or record.get('sha256') != hashlib.sha256(content).hexdigest():
+            raise ValueError("Liu's KAN snapshot differs from the pinned manifest")
     spec = importlib.util.spec_from_file_location("recharge_pinned_kan", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

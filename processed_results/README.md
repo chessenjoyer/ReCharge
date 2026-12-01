@@ -4,6 +4,10 @@
 
 | Материал | Что внутри |
 |---|---|
+| [Полное обучение и сравнение смесей](full_suite/README.md) | Результаты на общих циклах, эффект подбора весов, различия online и offline. |
+| [Восемь наборов Yohannes](yohannes_chemistries/README.md) | Три момента оценки, 80 исходных чекпойнтов и 8 новых обучений PI-EKAN. |
+| [TabM и лучшие семейства](peng_tabm/README.md) | Проверка дополнительной нейросети в ансамбле на разбиениях Peng. |
+| [Первый отчёт по online в Word](../benchmarks/reports/SoH_online_supervisor_2026-12-01.docx) | Предыдущий эксперимент с фиксированными моделями. |
 | [Ансамбль ReCharge по Peng](architecture_search/peng_pipeline_online.csv) | 11 групп строгого online, лучшая одиночная модель, ансамбль и минимум таблицы 10. [Веса](architecture_search/peng_pipeline_online_weights.csv) |
 | [Liu по 11 группам](full_refit/liu.csv) | RMSE и MAPE после полного переобучения и сравнение с минимумами статьи. |
 | [Yohannes по режимам](full_refit/yohannes.csv) | Сравнение по 2C, 3C, R2.5 и всему тесту XJTU/NCM. |
@@ -36,7 +40,7 @@
 | Эксперимент | Метрики | Настройки и пояснения |
 |---|---|---|
 | PIKAN с устойчивой функцией потерь на B1 | [Тест](neural_benchmark/b1_robust_loss/comparison.csv) · [валидация](neural_benchmark/b1_robust_loss/validation.csv) | [Выбранные параметры и веса](neural_benchmark/b1_robust_loss/selection.json) |
-| Нейросети на полной кривой заряда B1 | [Тест](neural_benchmark/b1_charge_curves/comparison.csv) · [валидация](neural_benchmark/b1_charge_curves/validation.csv) | [Конфигурации](neural_benchmark/b1_charge_curves/selection.json) · [сопоставление циклов](neural_benchmark/b1_charge_curves/charge_alignment.csv) |
+| Нейросети на полной кривой заряда B1 | [Тест](neural_benchmark/b1_charge_curves/comparison.csv) · [валидация](neural_benchmark/b1_charge_curves/validation.csv) | [Конфигурации](neural_benchmark/b1_charge_curves/selection.json) · [сопоставление циклов](neural_benchmark/b1_charge_curves/charge_alignment.csv.gz) |
 | Калибровка на TJU, MIT и HUST | [Тест](neural_benchmark/other_datasets/comparison.csv) | [Зафиксированные конфигурации по группам](neural_benchmark/other_datasets/) |
 | Перенос обучения и поправки на XJTU | [Метрики](xjtu/comparison.csv) · [сводка по батчам](xjtu/article_overview_by_batch.csv) | [Отчёт](xjtu/xjtu_transfer_report.md) · [конфигурации](xjtu/protocol/) · [график](../Figures/xjtu_article_overview.png) |
 | Предыдущий раунд и проверка валидации | [Тест](comparison.csv) · [валидационные протоколы](validation_protocols.csv) | [Отчёт по разбиениям](validation_upgrade_report.md) · [отчёт по таблице 7.1](benchmark_table71.md) |
