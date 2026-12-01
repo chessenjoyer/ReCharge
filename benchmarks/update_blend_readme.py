@@ -8,6 +8,7 @@ import pandas as pd
 
 from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
 from results_analysis_code.article_tables import article_tables, summary_rows
+from results_analysis_code.xjtu_2c_report import SELECTION, TEST_HEADER, VALID_HEADER, result_rows
 
 
 def number(x):
@@ -384,12 +385,35 @@ def update_block(path, marker, body, check):
         path.write_text(before + start + block + end + after, encoding="utf8", newline="\n")
 
 
+def xjtu_gap():
+    folder = "processed_results/peng_online_challenge/xjtu_2c"
+    test_rows, valid_rows = result_rows(PROJECT_ROOT / folder)
+    def markdown_table(header, data):
+        return ["| " + " | ".join(row) + " |" for row in
+                [header, ["---"] + ["---:"] * (len(header) - 1), *data]]
+    return "\n".join([
+        "В online-режиме на ячейке № 4 у ReCharge ниже RMSE, а на ячейке № 8 обе ошибки выше. В каждой паре приведены RMSE в п.п. SoH и MAPE в процентах. Для группы берётся медиана пяти прогонов после усреднения по батареям.",
+        "", *markdown_table(TEST_HEADER, test_rows), "",
+        "GBDT в таблице — локальный повтор авторской модели. У Peng в таблице 10 опубликована RMSE 0,830 п.п. На первых 30 зарядах ячейки № 8 у ReCharge ниже RMSE (0,349 против 0,589 п.п.). В последней трети все пять компонентов ансамбля занижают SoH: средняя ошибка ReCharge −2,48 п.п., GBDT −1,33 п.п.",
+        "", f"![Измеренный SoH, прогнозы и ошибки по циклам двух ячеек XJTU-2C]({folder}/cycle_errors.png)",
+        "", "**Проверка поправки.** На шести батареях разработки сравнили 29 вариантов в трёх фолдах, каждый раз откладывая две ячейки целиком.",
+        "", *markdown_table(VALID_HEADER, valid_rows), "",
+        "На поздних циклах знак смещения различался между валидационными ячейками. Поправка на возраст и замена компонента на GBDT не улучшили обе метрики. Веса ансамбля сохранили. "
+        f"[Все варианты и прогнозы по циклам]({folder}/README.md)", "",
+        "### Как в статьях выбиралась лучшая модель", "",
+        "| Работа | Критерий выбора |", "|---|---|",
+        *[f"| {author} | {explanation} [Источник]({url}) |" for author, explanation, url in SELECTION], "",
+        "Опубликованный минимум Peng — результат сравнения конфигураций на тесте. В ReCharge правило выбора поправки применялось к валидационным батареям. Для проверки переноса поправки потребуется новая выборка, поскольку исходная гипотеза возникла при разборе публичного теста."
+    ])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
     base = comparisons()
     update_block(PROJECT_ROOT / "README.md", "article-comparison", papers_overview(), args.check)
+    update_block(PROJECT_ROOT / "README.md", "xjtu-2c", xjtu_gap(), args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_table(base), args.check)
     update_block(PROJECT_ROOT / "README.md", "overview", overview(base), args.check)
     scaling = scaling_comparison()

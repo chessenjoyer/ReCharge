@@ -14,6 +14,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.shared import Inches, Pt, RGBColor
 
 from results_analysis_code.article_tables import article_tables, summary_rows
+from results_analysis_code.xjtu_2c_report import SELECTION, TEST_HEADER, VALID_HEADER, result_rows
 
 
 def fmt(v):
@@ -123,8 +124,32 @@ def online_followups(doc, folder, suite):
     doc.add_heading("Что происходит при расхождении прогнозов", level=2)
     robust = pd.read_csv(folder / "robust_comparison.csv").set_index("unit").loc["XJTU-2C"]
     doc.add_paragraph(f"В отдельном опыте снижали вес компонентов, сильно расходившихся с медианой прогнозов в текущем цикле. На XJTU-2C валидация выбрала порог 1,5 п.п. На тесте ошибки выросли с {metric(robust, 'current')} до {metric(robust, 'new')}. На XJTU-3C, TJU-3 и MIT сохранились исходные веса.")
-    doc.add_paragraph("Для следующей проверки на XJTU-2C стоит сопоставить по циклам ошибки ансамбля и авторского GBDT с историей. Так можно различить начальное смещение и ошибку скорости деградации. Выбирать поправку следует на тренировочных батареях.")
     source_link(doc.add_paragraph("Таблицы по батареям, пяти прогонам и вариантам на валидации."), "https://github.com/chessenjoyer/ReCharge/tree/main/processed_results/peng_online_challenge")
+
+
+def cycle_comparison(doc, folder):
+    test_rows, valid_rows = result_rows(folder)
+    page(doc, "Где возникает ошибка на XJTU 2C")
+    doc.add_paragraph("На 750 зарядных записях сравнили online-ансамбль ReCharge и авторский GBDT с историей заряда. Метка — измеренная разрядная ёмкость в долях номинала. В каждой паре сначала указана RMSE в п.п. SoH, затем MAPE в процентах.")
+    table(doc, TEST_HEADER, test_rows, [1.45, .85, 2.15, 2.15])
+    for row in doc.tables[-1].rows:
+        row.cells[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    doc.add_paragraph("Для ячейки приведена медиана по пяти обучающим контекстам. Для группы сначала усреднили ошибки двух ячеек внутри каждого прогона, затем взяли медиану. В таблице использован локальный повтор GBDT. Опубликованная RMSE Peng для этой группы — 0,830 п.п.")
+    doc.add_picture(str(folder / "cycle_errors.png"), width=Inches(6.45))
+    doc.add_paragraph("Слева ячейка № 4, справа № 8. Вверху — измеренный SoH и медианные прогнозы, внизу — прогноз минус измерение. По горизонтали указан номер исходной записи заряда.", style="Caption")
+    doc.add_paragraph("На первых 30 зарядах ячейки № 8 RMSE у ReCharge ниже — 0,349 против 0,589 п.п. В средней трети истории ансамбль уже занижает SoH в среднем на 1,19 п.п., в последней — на 2,48 п.п. У GBDT занижение составляет 0,06 и 1,33 п.п. соответственно. На поздних циклах все пять компонентов ансамбля ошибаются в одну сторону.")
+
+    page(doc, "Проверка поправки и выбор модели")
+    doc.add_paragraph("На шести батареях разработки проверили 29 вариантов, включая исходный ансамбль. На каждом из трёх фолдов откладывали две ячейки целиком. Для принятия поправки обе ошибки должны были снизиться в среднем по ячейкам и минимум в двух фолдах.")
+    table(doc, VALID_HEADER, valid_rows, [3.9, 1.35, 1.35])
+    doc.add_paragraph("Лучшая ненулевая поправка постепенно повышала оценку SoH с пределом +0,25 п.п. и характерным временем 150 зарядов. На поздних циклах ансамбль занижал SoH у двух валидационных ячеек и завышал у четырёх. Валидация сохранила исходный ансамбль. Причину различия между батареями предстоит проверить на новых ячейках.")
+    doc.add_heading("Как выбирали модели в статьях", level=2)
+    for author, explanation, url in SELECTION:
+        paragraph = doc.add_paragraph()
+        paragraph.add_run(author + ". ").bold = True
+        paragraph.add_run(explanation)
+        source_link(paragraph, url)
+    doc.add_paragraph("Для диплома опубликованный минимум Peng служит ориентиром, выбранным после сравнения на тесте. В ReCharge поправку выбирали на валидационных батареях. Гипотеза возникла при разборе уже известного теста XJTU-2C.")
 
 
 def create(files, figures, physics, out):
@@ -238,6 +263,8 @@ def create(files, figures, physics, out):
 
     if (followups / "trend_by_seed.csv").exists():
         online_followups(doc, followups, suite)
+    if (followups / "xjtu_2c/phase_by_seed.csv").exists():
+        cycle_comparison(doc, followups / "xjtu_2c")
     page(doc, "Цена доступа к будущей истории")
     doc.add_paragraph("На разбиениях Liu повторили подбор для десяти конфигураций в каждом из трёх режимов. Фолды, 81 входной признак, 18 эпох нейросетей, seed 42 и 68 158 тестовых циклов общие. Веса и гиперпараметры выбирались заново для каждого режима.")
     modes = ("online","offline_scaling","offline")
