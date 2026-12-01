@@ -13,6 +13,8 @@ from docx.oxml.ns import qn
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.shared import Inches, Pt, RGBColor
 
+from results_analysis_code.article_tables import article_tables, summary_rows
+
 
 def fmt(v):
     return f"{v:.3f}".replace(".", ",")
@@ -71,6 +73,60 @@ def source_link(paragraph, url):
     paragraph._p.append(link)
 
 
+def article_overview(doc, files):
+    page(doc, "Сравнение ReCharge с исследованиями SoH")
+    doc.add_paragraph("В таблицах приведены средние по группам. Формат пары — RMSE в п.п. SoH и MAPE в процентах. Последний столбец показывает число групп, где ReCharge точнее по обеим метрикам.")
+    comparisons = article_tables(files)
+    for mode in ("online", "offline"):
+        heading = "Online по доступной истории" if mode == "online" else "Offline по полной записи"
+        doc.add_heading(heading, level=2)
+        text = ("Для новой ячейки используем текущий и предшествующие заряды. Границы скейлера получены на обучающих батареях. У Peng показан полный прогон по 11 группам и локальный повтор авторских моделей. У Liu и Wang сети переобучены с seed 42, у Zhao использовано авторское разбиение по четырём наборам."
+                if mode == "online" else "При ретроспективной обработке доступны будущие циклы ячейки. Для Liu ориентиром служат опубликованные минимумы таблицы 7.1 по каждой метрике. Для Wang взято среднее ошибок десяти архивных сетей. У Yohannes сравниваем как среднее ошибок, так и ошибку усреднённого прогноза.")
+        doc.add_paragraph(text)
+        rows = [[name.replace(" · " + mode, ""), f"{fmt(m.author_rmse)} / {fmt(m.author_mape)}",
+                 f"{fmt(m.our_rmse)} / {fmt(m.our_mape)}", count]
+                for name, m, count in summary_rows(comparisons) if " · " + mode in name]
+        table(doc, ["Исследование", "Автор", "ReCharge", "Обе ниже"], rows, [2.55,1.45,1.45,1.25])
+    doc.add_paragraph("Сравнение режимов при фиксированных батареях и циклах приведено в разделе о нормировке на разбиениях Liu. У разных статей различаются выборки и правила усреднения ошибок.")
+
+
+def online_followups(doc, folder, suite):
+    page(doc, "Online оценка по похожим батареям")
+    data = pd.read_csv(folder / "similarity_comparison.csv").set_index("unit")
+    refit = pd.read_csv(suite / "peng_article_refit.csv").set_index("unit")
+    def metric(row, prefix):
+        return f"{fmt(row[prefix + '_macro_rmse_pp'])} / {fmt(row[prefix + '_macro_mape_pct'])}"
+    doc.add_paragraph("На шести группах с отставанием в первом опыте изучили, помогает ли новой ячейке история похожих тренировочных батарей. Вес ячейки при обучении Ridge зависит от сходства зарядных признаков за первые восемь доступных циклов. До восьмого цикла используем только уже полученные измерения.")
+    rows = [[u, fmt(r.peng_rmse_pp), metric(r, "current"), metric(r, "new")] for u,r in data.iterrows()]
+    rows.append(["Среднее", fmt(data.peng_rmse_pp.mean()), metric(data.mean(), "current"), metric(data.mean(), "new")])
+    table(doc, ["Группа", "Peng RMSE", "Прежний ансамбль", "С учётом сходства"], rows, [1.25,1.15,2.12,2.15])
+    doc.add_paragraph("Формат пары — RMSE / MAPE. Порог сходства и состав ансамбля выбирали по прогнозам для отложенных батарей разработки. Контроль — расширенный ансамбль предыдущего опыта на тех же 45 тестовых батареях и 23 034 циклах.")
+    for unit in ("XJTU-RW", "TJU-1"):
+        r = refit.loc[unit]
+        weights = next(p["weights"] for p in json.loads((folder / "similarity_selection.json").read_bytes()) if p["unit"] == unit)
+        share = round(100 * weights["donor_local_ridge"])
+        doc.add_paragraph(f"{unit}. Вес Ridge по похожим ячейкам — {share}%. Локальный повтор лучшей модели Peng дал {fmt(r.refit_rmse_pp)} / {fmt(r.refit_mape_pct)}. " +
+                          ("ReCharge точнее по обеим метрикам. В тесте две ячейки." if unit == "XJTU-RW" else "Опубликованная RMSE чуть выше нашей, а локальный повтор Peng чуть точнее по обеим метрикам. В тесте 13 ячеек."))
+    doc.add_paragraph("Эти группы выбрали после просмотра прежнего публичного теста. Для оценки переноса на парк ReCharge нужна проверка на новых батареях.")
+
+    page(doc, "Физическое ограничение на медленный тренд")
+    seeds = pd.read_csv(folder / "trend_by_seed.csv")
+    scores = seeds.groupby(["model", "unit"])[["macro_rmse_pp", "macro_mape_pct"]].median()
+    doc.add_paragraph("Одна ветвь сети оценивает медленную составляющую SoH, другая даёт поправку по текущей зарядке до ±1,5 п.п. При одинаковой архитектуре и инициализации проверили три варианта обучения. Штраф возрастает пропорционально квадрату положительного приращения либо всей оценки, либо только её медленной части.")
+    rows = []
+    for k, label in [("trend_free", "Без штрафа"), ("trend_total", "Штраф на весь прогноз"),
+                     ("trend_slow", "Штраф на медленный тренд"), ("current", "Действующий ансамбль")]:
+        rows.append([label] + [f"{fmt(r.macro_rmse_pp)} / {fmt(r.macro_mape_pct)}"
+                              for r in (scores.loc[k, u] for u in ("XJTU-2C", "XJTU-3C"))])
+    table(doc, ["Модель", "XJTU-2C", "XJTU-3C"], rows, [3.1,1.8,1.8])
+    doc.add_paragraph("Ограничение на медленный тренд снизило обе ошибки относительно сети без штрафа в каждом из пяти прогонов каждой группы. В тесте 2C две ячейки, в 3C три. Пять прогонов меняют обучающий контекст, батареи остаются теми же. По валидации добавление сети в ансамбль не дало одновременного выигрыша.")
+    doc.add_heading("Что происходит при расхождении прогнозов", level=2)
+    robust = pd.read_csv(folder / "robust_comparison.csv").set_index("unit").loc["XJTU-2C"]
+    doc.add_paragraph(f"В отдельном опыте снижали вес компонентов, сильно расходившихся с медианой прогнозов в текущем цикле. На XJTU-2C валидация выбрала порог 1,5 п.п. На тесте ошибки выросли с {metric(robust, 'current')} до {metric(robust, 'new')}. На XJTU-3C, TJU-3 и MIT сохранились исходные веса.")
+    doc.add_paragraph("Для следующей проверки на XJTU-2C стоит сопоставить по циклам ошибки ансамбля и авторского GBDT с историей. Так можно различить начальное смещение и ошибку скорости деградации. Выбирать поправку следует на тренировочных батареях.")
+    source_link(doc.add_paragraph("Таблицы по батареям, пяти прогонам и вариантам на валидации."), "https://github.com/chessenjoyer/ReCharge/tree/main/processed_results/peng_online_challenge")
+
+
 def create(files, figures, physics, out):
     suite = files / "full_suite"
     tuned = pd.read_csv(files / "architecture_search/peng_tuned_comparison.csv").set_index("unit")
@@ -102,6 +158,12 @@ def create(files, figures, physics, out):
         style = doc.styles[name]
         style.font.name, style.font.size = "Calibri", Pt(size)
         style.font.color.rgb = RGBColor.from_string("191F22")
+    title = doc.styles["Title"]
+    title.font.color.rgb = RGBColor(0, 0, 0)
+    title.font.underline = False
+    border = title.element.find(qn("w:pPr")).find(qn("w:pBdr"))
+    if border is not None:
+        border.getparent().remove(border)
     footer = section.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     footer.add_run("ReCharge  ·  исследование SoH  ·  ").font.size = Pt(9)
@@ -112,9 +174,12 @@ def create(files, figures, physics, out):
     doc.core_properties.author = "ReCharge"
     doc.add_heading("Оценка SoH по истории зарядки", level=0)
     doc.add_paragraph("Отчёт научному руководителю  ·  1 декабря 2026 года")
+    followups = files / "peng_online_challenge"
     both = (tuned.expanded_rmse_pp.lt(tuned.single_rmse_pp) & tuned.expanded_mape_pct.lt(tuned.single_mape_pct)).sum()
     beats = tuned.expanded_rmse_pp.lt(tuned.peng_rmse_pp).sum()
     doc.add_paragraph(f"У смеси с TabM среди кандидатов средняя ошибка {fmt(tuned.expanded_rmse_pp.mean())} п.п. RMSE и {fmt(tuned.expanded_mape_pct.mean())}% MAPE. Обе метрики ниже одиночной модели из основной сетки на {both} из 11 групп. На {beats} группах RMSE ниже минимальной опубликованной ошибки Peng. Веса определены по батареям разработки.")
+    if (followups / "trend_by_seed.csv").exists():
+        doc.add_paragraph("В повторных опытах учёт похожих батарей снизил обе ошибки ансамбля на XJTU-RW и TJU-1. На XJTU-2C и XJTU-3C физический штраф на медленный тренд улучшил отдельную сеть. На этих группах действующий ансамбль остался точнее.")
     doc.add_heading("Задача и момент оценки", level=2)
     doc.add_paragraph("К концу зарядного участка оцениваем отношение измеренной разрядной ёмкости к номинальной ёмкости ячейки. Разрядная ёмкость нужна как метка для обучения и проверки. При выдаче оценки доступны характеристики заряда и история до этого цикла. Уровень заряда SoC и срок службы RUL в этом эксперименте не оцениваются.")
     doc.add_paragraph("Для Peng использованы 305 батарей разработки, 82 тестовые батареи и 68 119 тестовых циклов. На трёх фолдах целиком исключали батареи, подбирали архитектуру, гиперпараметры и коэффициенты ансамбля. Каждый финалист оценён на пяти зафиксированных обучающих контекстах размером до 2 048 строк. В пять запусков входят seed от 0 до 4.")
@@ -129,6 +194,8 @@ def create(files, figures, physics, out):
     ci = pd.read_csv(suite / "tabm_paired_intervals.csv").query("model == 'new_cell_bagged' and reference == 'prior_causal' and metric == 'rmse_pp'").iloc[0]
     doc.add_paragraph(f"По сравнению с прежней смесью с трендами средняя RMSE изменилась на {fmt(ci.change)} п.п. При 2 000 повторных выборках целых тестовых батарей внутри каждой группы 95%-й интервал составил от {fmt(ci.lower_95)} до {fmt(ci.upper_95)} п.п. Нулевая разница входит в интервал.")
 
+    if (files / "full_refit/liu.csv").exists():
+        article_overview(doc, files)
     page(doc, "Online на разбиениях Peng")
     doc.add_paragraph("Для каждой строки приведены RMSE и MAPE. В статье Peng опубликована только RMSE. Авторский ориентир — наименьшая ошибка среди восьми конфигураций в группе. Он зависит от группы и может соответствовать разным моделям.")
     rows = [[g, fmt(r.peng_rmse_pp), pair(r,"single"), pair(r,"causal"), pair(r,"expanded")] for g,r in tuned.iterrows()]
@@ -169,6 +236,8 @@ def create(files, figures, physics, out):
     p = tuned.adjacent_training_pairs_median
     doc.add_paragraph(f"Ограничение Peng в 2 048 строк меняет число пар, доступных для физической регуляризации сети. В медианном контексте XJTU-2C остаются {int(p['XJTU-2C'])} соседних пар, в HUST — {int(p['HUST'])}, в MIT — {int(p['MIT'])}. На большой когорте разреженная выборка реже включает два соседних цикла одной ячейки.")
 
+    if (followups / "trend_by_seed.csv").exists():
+        online_followups(doc, followups, suite)
     page(doc, "Цена доступа к будущей истории")
     doc.add_paragraph("На разбиениях Liu повторили подбор для десяти конфигураций в каждом из трёх режимов. Фолды, 81 входной признак, 18 эпох нейросетей, seed 42 и 68 158 тестовых циклов общие. Веса и гиперпараметры выбирались заново для каждого режима.")
     modes = ("online","offline_scaling","offline")

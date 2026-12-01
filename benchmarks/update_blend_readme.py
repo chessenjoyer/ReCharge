@@ -7,10 +7,39 @@ import numpy as np
 import pandas as pd
 
 from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
+from results_analysis_code.article_tables import article_tables, summary_rows
 
 
 def number(x):
     return f"{x:.3f}".replace(".", ",")
+
+
+def papers_overview():
+    tables = article_tables(PROCESSED_RESULTS)
+    lines = ["Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. Каждая группа имеет одинаковый вес. В последнем столбце посчитаны группы, где у ReCharge ниже обе ошибки."]
+    def scores(row, prefix):
+        return number(row[prefix + "_rmse"]) + " / " + number(row[prefix + "_mape"])
+    for mode, heading in [("online", "Online — оценка после текущего заряда"), ("offline", "Offline — анализ полной записи батареи")]:
+        lines += ["", "### " + heading, "",
+                  ("Скейлер обучен на тренировочных батареях. Для новой ячейки доступны текущий заряд и предыдущие циклы."
+                   if mode == "online" else "Обработка признаков может использовать будущие циклы тестовой батареи. Эти цифры относятся к ретроспективной оценке."),
+                  "", "| Исследование | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Обе ниже |", "|---|---:|---:|---:|"]
+        for name, means, count in summary_rows(tables):
+            if f" · {mode}" in name:
+                lines.append(f"| {name.replace(' · ' + mode, '')} | {scores(means, 'author')} | {scores(means, 'our')} | {count} |")
+    lines += ["", "**Online.** Для Peng приведён полный прогон на 11 группах с воспроизведением победителя таблицы 10. Опубликованная RMSE показана отдельно ниже. Для Liu и Wang использованы авторские сети, переобученные с seed 42, на общих тестовых циклах с совпадающими метками. Для PGKAN обучение повторено на разбиениях автора по четырём наборам. [Peng](processed_results/full_suite/peng_article_refit.csv) · [Liu и Wang](processed_results/full_suite/online_authors.csv) · [PGKAN](processed_results/author_refit/pgkan_online.csv)",
+              "", "**Offline.** В таблице 7.1 Liu опубликованные минимумы берутся отдельно по каждой метрике. У Wang использовано среднее ошибок десяти архивных запусков. У Yohannes среднее ошибок десяти сетей и ошибка усреднённого прогноза служат двумя разными ориентирами на одних тестовых строках. ReCharge в этих опытах имеет доступ к полной записи батареи. [Liu](processed_results/full_refit/liu.csv) · [Wang](processed_results/author_refit/wang_archive.csv) · [Yohannes](processed_results/yohannes_chemistries/matched_offline.csv)",
+              "", "Каждая строка сравнивает модели внутри одного протокола. Состав обучающих батарей, число циклов и порядок усреднения ошибок могут различаться между строками. Последующие опыты на шести выбранных группах Peng приведены отдельно в разделе результатов."]
+    for name, data in tables.items():
+        peng = "paper_rmse" in data
+        lines += ["", "<details>", f"<summary>{name} — результаты по группам</summary>", "",
+                  "| Группа | " + ("Статья RMSE | " if peng else "") + "Автор RMSE / MAPE | ReCharge RMSE / MAPE |",
+                  "|---|" + ("---:|" if peng else "") + "---:|---:|"]
+        for _, row in data.iterrows():
+            article = number(row.paper_rmse) + " | " if peng else ""
+            lines.append(f"| {row['group']} | {article}{scores(row, 'author')} | {scores(row, 'our')} |")
+        lines += ["", "</details>"]
+    return "\n".join(lines)
 
 
 def pair(row, model):
@@ -360,6 +389,7 @@ def main():
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
     base = comparisons()
+    update_block(PROJECT_ROOT / "README.md", "article-comparison", papers_overview(), args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_table(base), args.check)
     update_block(PROJECT_ROOT / "README.md", "overview", overview(base), args.check)
     scaling = scaling_comparison()
