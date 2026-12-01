@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from benchmarks.peng_online_challenge import KEY, align, ema, features, mixture, segments_for, smoothed
+from soh.cell_similarity import CONFIGS, predict_by_similarity
 
 
 def test_history_and_filter_are_causal_and_restart_at_cell_boundary():
@@ -30,3 +31,20 @@ def test_model_budget_counts_tabm_heads_and_alignment_rejects_extra_keys():
     df = pd.DataFrame({"cell":["a","a"],"original_row":[0,1],"target":[1.,.9]})
     with pytest.raises(ValueError, match="keys"):
         align(df, df.iloc[:1].set_index(KEY).index, np.ones(1))
+
+
+def test_similarity_uses_only_available_prefix_and_is_independent_of_query_order():
+    rng = np.random.default_rng(71)
+    def cell(n):
+        return SimpleNamespace(X=rng.normal(size=(n, 5)), rows=np.arange(n))
+
+    source, first, other = [cell(12) for _ in range(4)], cell(16), cell(10)
+    ids = np.arange(0, 48, 2)
+    y = rng.uniform(.8, 1.0, len(ids))
+    full = predict_by_similarity(source, [first, other], ids, y, CONFIGS)
+    for length in (1, 4, 8, 13):
+        prefix = SimpleNamespace(X=first.X[:length], rows=first.rows[:length])
+        shortened = predict_by_similarity(source, [other, prefix], ids, y, CONFIGS)
+        for key in CONFIGS:
+            np.testing.assert_allclose(full[key][:length], shortened[key][len(other.X):], atol=1e-12)
+            np.testing.assert_allclose(full[key][len(first.X):], shortened[key][:len(other.X)], atol=1e-12)

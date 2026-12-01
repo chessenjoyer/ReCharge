@@ -10,16 +10,19 @@ import pandas as pd
 from scipy.linalg import cho_factor, cho_solve
 from scipy.signal import lfilter
 from scipy.spatial.distance import cdist, pdist
+from sklearn.cross_decomposition import PLSRegression
 from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures
 from threadpoolctl import threadpool_limits
 
 from soh.architecture_search import summarize
+from soh.cell_similarity import CONFIGS as DONOR_CONFIGS, predict_by_similarity
 from soh.constants import XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
 from soh.peng_data import (WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity,
                            read_cells, source_folds, split_paths, targets)
+from soh.peng_evaluation import paired_intervals
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 UNITS = ("XJTU-2C", "XJTU-3C", "XJTU-RW", "TJU-1", "TJU-3", "MIT")
@@ -29,6 +32,8 @@ KERNELS = {"krr_raw": ("raw", 1., .025), "krr_history": ("history", 1., .025),
            "krr_local": ("history", .35, .01), "krr_smooth": ("history", 2., .1)}
 MODELS = (*KERNELS, "extra_history")
 EXTENDED = ("gbdt_raw", "gbdt_srl", "gbdt_history", "quadratic_raw")
+LATENT = {"pls_quad_raw": ("raw", 4), "pls_quad_history": ("history", 4),
+          "pls_kernel_raw": ("raw", 6), "pls_kernel_history": ("history", 6)}
 SPANS = (1, 5, 15, 45)
 FRACTIONS = (0., .15, .35, .6, 1.)
 MEASURES = ["macro_rmse_pp", "macro_mape_pct"]
@@ -51,13 +56,14 @@ def features(cells, view):
     return np.concatenate(blocks)
 
 
-def forecasts(source, query, nominal, author, seed, names, expected):
+def forecasts(source, query, nominal, author, seed, names, expected, *, equal_donors=False):
     y = targets(source, nominal)
     ids, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
     digest = hashlib.sha256(np.asarray(ids, dtype="<i8").tobytes()).hexdigest()
     if (digest, len(ids)) != (expected["sample_sha256"], expected["rows"]):
         raise ValueError("Training context differs from the released run")
-    output = {}
+    donors = sorted(set(names).intersection(DONOR_CONFIGS))
+    output = predict_by_similarity(source, query, ids, y[ids], donors, equal_donors=equal_donors) if donors else {}
     paper_models = sorted(set(names) & set(EXTENDED))
     if paper_models:
         raw = np.concatenate([c.X for c in source])
@@ -73,12 +79,31 @@ def forecasts(source, query, nominal, author, seed, names, expected):
             else:
                 output[name] = author.models["gbdt"](x, y[ids], z, seed)
     for view in ("raw", "history"):
-        selected = [n for n in names if n in MODELS and KERNELS.get(n, ("history",))[0] == view]
+        selected = sorted(n for n in names if
+                          (n in MODELS and KERNELS.get(n, ("history",))[0] == view)
+                          or (n in LATENT and LATENT[n][0] == view))
         if not selected:
             continue
         train = features(source, view)[ids]
         scaler = MinMaxScaler(feature_range=(-1, 1)).fit(train)
         x, z = scaler.transform(train), scaler.transform(features(query, view))
+        for name in (n for n in selected if n in LATENT):
+            projection = PLSRegression(n_components=LATENT[name][1], scale=False).fit(x, y[ids])
+            latent = projection.transform(x)
+            incoming = projection.transform(z)
+            if name.startswith("pls_quad"):
+                poly = PolynomialFeatures(2, include_bias=False)
+                output[name] = Ridge(alpha=.2).fit(poly.fit_transform(latent), y[ids]).predict(poly.transform(incoming))
+            else:
+                linear = Ridge(alpha=.2).fit(latent, y[ids])
+                width = max(np.median(pdist(latent[::max(len(ids)//320, 1)], "sqeuclidean")), 1e-8)
+                kernel = np.exp(-cdist(latent, latent, "sqeuclidean")/width)
+                kernel.flat[::len(ids)+1] += .02
+                alpha = cho_solve(cho_factor(kernel), y[ids] - linear.predict(latent))
+                output[name] = linear.predict(incoming)
+                for i in range(0, len(incoming), 512):
+                    sl = slice(i, i+512)
+                    output[name][sl] += np.exp(-cdist(incoming[sl], latent, "sqeuclidean")/width) @ alpha
         if "extra_history" in selected:
             tree = ExtraTreesRegressor(n_estimators=128, min_samples_leaf=2, max_features=.85,
                                        n_jobs=2, random_state=seed).fit(x, y[ids])
@@ -142,23 +167,24 @@ def mixture(weights, candidate, fraction):
     return {**{k: v * (1-fraction) / total for k,v in kept.items()}, candidate: fraction}
 
 
-def select_unit(unit, source, nominal, author, base, tabm, weights, models):
+def select_unit(unit, source, nominal, author, base, tabm, weights, models, prior_span=1):
     ids, rows = cell_rows(source)
     index = pd.MultiIndex.from_arrays([ids, rows], names=KEY)
     y = targets(source, nominal)
     table = align(pd.read_csv(base / "oof_predictions.csv.gz"), index, y)
     extra = align(pd.read_csv(tabm / "oof.csv.gz"), index, y)
     for name in weights:
-        if name not in table:
+        if name not in table and name in extra:
             table[name] = extra[name]
+    needed = tuple(dict.fromkeys([*models, *(n for n in weights if n not in table)]))
     folds = json.loads((base / "selection.json").read_bytes())["folds"]
     for (training, valid), fold in zip(source_folds(source), folds, strict=True):
         if [c.cell_id for c in training] != fold["source"] or [c.cell_id for c in valid] != fold["valid"]:
             raise ValueError("OOF folds differ")
         subindex = pd.MultiIndex.from_arrays(cell_rows(valid), names=KEY)
-        for name, pred in forecasts(training, valid, nominal, author, 0, models, fold).items():
+        for name, pred in forecasts(training, valid, nominal, author, 0, needed, fold).items():
             table.loc[subindex, name] = pred
-    if table[list(models)].isna().any().any():
+    if table[list(needed)].isna().any().any():
         raise ValueError("Missing OOF prediction")
     segments = segments_for(ids, rows)
     def loss(p):
@@ -166,12 +192,12 @@ def select_unit(unit, source, nominal, author, base, tabm, weights, models):
         return np.array([np.mean([np.sqrt(np.mean(error[s]**2)) for s in segments]),
                          np.mean([np.mean(np.abs(error[s])/y[s]) for s in segments])])
     baseline = sum(table[k].to_numpy()*v for k,v in weights.items())
-    reference = loss(baseline)
-    best = dict(unit=unit, weights=weights, span=1, source_objective=1.)
+    reference = loss(smoothed(baseline, segments, prior_span))
+    best = dict(unit=unit, weights=weights, span=prior_span, source_objective=1.)
     trials = []
     for name in models:
         for fraction in FRACTIONS:
-            if not fraction and name != MODELS[0]:
+            if not fraction and name != models[0]:
                 continue
             w = mixture(weights, name, fraction)
             p = sum(table[k].to_numpy()*v for k,v in w.items())
@@ -185,7 +211,8 @@ def select_unit(unit, source, nominal, author, base, tabm, weights, models):
     return best, trials
 
 
-def evaluate(plan, source, test, nominal, author, base, tabm, oldplan):
+def evaluate(plan, source, test, nominal, author, base, tabm, oldplan, prior, ablate_similarity=False,
+             per_cell=None):
     cells, rows = cell_rows(test)
     index = pd.MultiIndex.from_arrays([cells, rows], names=KEY)
     segments = segments_for(cells, rows)
@@ -201,12 +228,22 @@ def evaluate(plan, source, test, nominal, author, base, tabm, oldplan):
         original = sum(table[k].to_numpy()*w for k,w in oldplan["cell_bagged"].items())
         np.testing.assert_allclose(original, ref.new_cell_bagged, atol=3e-8, rtol=0)
         w = plan["weights"]
-        for k,v in forecasts(source, test, nominal, author, seed, set(w).intersection((*MODELS, *EXTENDED)),
+        required = (set(w) | set(prior["weights"])).difference(table.columns)
+        for k,v in forecasts(source, test, nominal, author, seed, required,
                              contexts[str(seed)]).items():
             table[k] = v
+        incumbent = smoothed(sum(table[k].to_numpy()*v for k,v in prior["weights"].items()), segments, prior["span"])
         new = smoothed(sum(table[k].to_numpy()*v for k,v in w.items()), segments, plan["span"])
-        for role, pred in (("current", ref.new_cell_bagged.to_numpy()), ("challenger", new)):
-            metric, _ = summarize(cells, truth, pred)
+        predictions = {"current": incumbent, "challenger": new}
+        if ablate_similarity:
+            uniform = forecasts(source, test, nominal, author, seed, set(w).intersection(DONOR_CONFIGS),
+                                contexts[str(seed)], equal_donors=True)
+            altered = sum((uniform[k] if k in uniform else table[k].to_numpy())*v for k,v in w.items())
+            predictions["equal_donors"] = smoothed(altered, segments, plan["span"])
+        for role, pred in predictions.items():
+            metric, details = summarize(cells, truth, pred)
+            if per_cell is not None:
+                per_cell.append(details.assign(unit=plan["unit"], seed=seed, model=role))
             report.append(dict(unit=plan["unit"], seed=seed, model=role, test_cells=len(test), **metric))
     return report
 
@@ -215,7 +252,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("author", "data", "base", "tabm", "output"):
         p.add_argument("--"+key, type=Path, required=True)
-    p.add_argument("--grid", choices=("kernel", "extended"), default="extended")
+    p.add_argument("--grid", choices=("kernel", "extended", "similarity", "similarity_latent"), default="extended")
+    p.add_argument("--previous-run", type=Path, help="Extended challenge output required for similarity")
     args = p.parse_args()
     verify_commit(args.author, XJTU_PENG2026_COMMIT)
     verify_commit(args.data.parent, WANG_DATA_COMMIT)
@@ -223,6 +261,12 @@ def main():
     archive, paper = article_archive(args.author)
     units = {u:(d,b) for u,d,b in author.data.FIT_UNITS}
     previous = {x["unit"]:x for x in json.loads((args.tabm/"selection.json").read_bytes())}
+    priors = {u: dict(weights=x["cell_bagged"], span=1) for u,x in previous.items()}
+    followup = args.grid in ("similarity", "similarity_latent")
+    if followup:
+        if args.previous_run is None:
+            p.error("Pass the extended run to --previous-run for similarity")
+        priors = {x["unit"]: x for x in json.loads((args.previous_run/"selection.json").read_bytes())}
     args.output.mkdir(parents=True, exist_ok=False)
     plans, trials, inputs = [], [], {}
     for unit in UNITS:
@@ -230,9 +274,10 @@ def main():
         train, test = split_paths(args.data, dataset, batch, archive[unit], author)
         source = read_cells(train, archive[unit], author)
         q = nominal_capacity(dataset, batch, author)
-        models = MODELS if args.grid == "kernel" else (*MODELS, *EXTENDED)
+        models = {"kernel": MODELS, "extended": (*MODELS, *EXTENDED), "similarity": tuple(DONOR_CONFIGS),
+                  "similarity_latent": (*DONOR_CONFIGS, *LATENT)}[args.grid]
         plan, scores = select_unit(unit, source, q, author, args.base/unit, args.tabm/unit,
-                                   previous[unit]["cell_bagged"], models)
+                                   priors[unit]["weights"], models, priors[unit]["span"])
         plans.append(plan)
         trials.extend(scores)
         inputs[unit] = source, test, q
@@ -240,13 +285,25 @@ def main():
     (args.output/"selection.json").write_text(json.dumps(plans, indent=2)+"\n", encoding="utf8")
     pd.DataFrame(trials).to_csv(args.output/"validation.csv", index=False)
     scores = []
+    per_cell = [] if followup else None
     for plan in plans:
         unit = plan["unit"]
         source, paths, q = inputs[unit]
         scores.extend(evaluate(plan, source, read_cells(paths, archive[unit], author), q, author,
-                               args.base/unit, args.tabm/unit, previous[unit]))
+                               args.base/unit, args.tabm/unit, previous[unit], priors[unit], followup, per_cell))
         print("Evaluated", unit, flush=True)
     frame = pd.DataFrame(scores)
+    if followup:
+        def paired(data, role):
+            return data[data.model == role].set_index(["unit", "seed"], verify_integrity=True)[MEASURES].sort_index()
+        expected = paired(pd.read_csv(args.previous_run / "by_seed.csv"), "challenger")
+        actual = paired(frame, "current")
+        if not actual.index.equals(expected.index):
+            raise ValueError("Previous run used different groups or seeds")
+        np.testing.assert_allclose(actual, expected, atol=1e-7, rtol=0)
+        cells = pd.concat(per_cell, ignore_index=True)
+        cells.to_csv(args.output / "by_cell.csv", index=False)
+        paired_intervals(cells, models=["challenger"], reference="current").to_csv(args.output / "intervals.csv", index=False)
     frame.to_csv(args.output/"by_seed.csv", index=False)
     current, new = [frame[frame.model == role].groupby("unit")[MEASURES].median() for role in ("current", "challenger")]
     summary = current.add_prefix("current_").join(new.add_prefix("new_")).loc[list(UNITS)]

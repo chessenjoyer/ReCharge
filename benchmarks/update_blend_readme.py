@@ -281,8 +281,9 @@ def format_table(table):
 def overview(base):
     initial = pd.read_csv(PROCESSED_RESULTS / "peng_tabm/summary.csv").query("model == 'new_cell_bagged'").set_index("unit")
     folder = PROCESSED_RESULTS / "peng_online_challenge"
-    scores = pd.read_csv(folder / "extended_comparison.csv").set_index("unit", verify_integrity=True)
-    per_seed = pd.read_csv(folder / "extended_by_seed.csv")
+    prior = pd.read_csv(folder / "extended_comparison.csv").set_index("unit", verify_integrity=True)
+    scores = pd.read_csv(folder / "similarity_comparison.csv").set_index("unit", verify_integrity=True)
+    per_seed = pd.read_csv(folder / "similarity_by_seed.csv")
     counts = per_seed.query("model == 'current' and seed == 0").set_index("unit", verify_integrity=True)
     metrics = ["macro_rmse_pp", "macro_mape_pct"]
     for role, prefix in (("current", "current_"), ("challenger", "new_")):
@@ -296,7 +297,8 @@ def overview(base):
     if set(missed) != set(scores.index) or len(scores) != 6:
         raise ValueError("Challenger must cover all originally losing groups")
     for key in ("rmse_pp", "mape_pct"):
-        np.testing.assert_allclose(scores["current_macro_"+key], initial.loc[scores.index, "macro_"+key], atol=1e-8, rtol=0)
+        np.testing.assert_allclose(prior.loc[scores.index,"current_macro_"+key], initial.loc[scores.index, "macro_"+key], atol=1e-8, rtol=0)
+        np.testing.assert_allclose(scores["current_macro_"+key], prior.loc[scores.index,"new_macro_"+key], atol=1e-8, rtol=0)
     initial_means = initial.mean(numeric_only=True)
     previous = base.mean(numeric_only=True)
     lines = ["На 82 тестовых батареях Peng проверили 68 119 циклов. Для каждой батареи рассчитали RMSE и MAPE, "
@@ -309,10 +311,11 @@ def overview(base):
              "У текущего ансамбля RMSE ниже опубликованного минимума Peng в 5 из 11 групп. По сравнению с предыдущим ансамблем "
              "95%-й парный интервал изменения средней RMSE включает ноль. [Все 11 групп, составы и график](BENCHMARKS.md#результаты-полного-прогона)", "",
              "### Новый online-эксперимент на шести группах", "",
-             "Взяли все шесть групп с RMSE выше минимума Peng. Подбор на тренировочных батареях мог сохранить текущий ансамбль, "
-             "добавить модель или сгладить поток прогнозов. Новые скейлеры обучены на тренировочном контексте. "
+             "На шести группах первого эксперимента проверили, помогает ли новой батарее опыт похожих тренировочных ячеек. "
+             "Сходство определяли по медиане зарядных признаков за первые восемь доступных циклов. До восьмого цикла "
+             "использовалась только уже наблюдаемая часть. Новые скейлеры обучены на тренировочном контексте. "
              "Каждая пара в таблице — **RMSE в п.п. SoH / MAPE в %**. В статье Peng для этого сравнения опубликована RMSE.", "",
-             "| Группа | Батарей в тесте | Peng RMSE | Текущий ансамбль | Новый вариант | Изменение на тесте |",
+             "| Группа | Батарей в тесте | Peng RMSE | Прошлый эксперимент | Подбор с учётом сходства | Изменение на тесте |",
              "|---|---:|---:|---:|---:|---|"]
     diff = scores[["new_macro_rmse_pp", "new_macro_mape_pct"]].to_numpy() - scores[["current_macro_rmse_pp","current_macro_mape_pct"]].to_numpy()
     tolerance = 1e-7
@@ -325,9 +328,9 @@ def overview(base):
               "", f"Обе ошибки снизились в **{(diff < -tolerance).all(axis=1).sum()} из 6** групп. "
               f"Новый вариант превзошёл опубликованную RMSE Peng в **{(scores.new_macro_rmse_pp < scores.peng_rmse_pp).sum()} из 6**. "
               "Группы выбраны после просмотра прежнего публичного теста. Для оценки переноса потребуется новая выборка батарей. "
-              "[Два опыта, веса и результаты по seed](processed_results/peng_online_challenge/README.md)",
+              "[Контроль с равными весами батарей, предыдущие опыты и результаты по seed](processed_results/peng_online_challenge/README.md)",
               "", "![Изменение RMSE и MAPE по шести группам. Справа от нуля ошибка уменьшилась.](Figures/online_challenge.png)"]
-    plans = json.loads((folder / "extended_selection.json").read_bytes())
+    plans = json.loads((folder / "similarity_selection.json").read_bytes())
     lines += ["", "<details>", "<summary>Модели, веса и сглаживание по группам</summary>", "",
               "| Группа | Компоненты и веса по валидации | Сглаживание |", "|---|---|---|"]
     for plan in plans:

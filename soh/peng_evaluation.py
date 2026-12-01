@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from soh.architecture_search import summarize
+from soh.constants import DEFAULT_SEED
 from soh.blend_selection import select_blend
 
 MEASURES = ("macro_rmse_pp", "macro_mape_pct")
@@ -60,3 +61,28 @@ def summarize_seeds(table):
     summary = table.groupby(keys, sort=False, as_index=False)[list(MEASURES)].median()
     summary["rmse_gain_vs_peng_best_pct"] = 100 * (1 - summary.macro_rmse_pp / summary.peng_best_rmse_pp)
     return summary
+
+
+def paired_intervals(records, draws=2000, models=("heldout_blend", "cell_stack"), reference="heldout_single"):
+    """Resample entire test batteries inside each fixed group, retaining matched seeds and strategies."""
+    rng = np.random.default_rng(DEFAULT_SEED)
+    comparisons = {(m, k): [] for m in models for k in ("rmse_pp", "mape_pct")}
+    for _, group in records.groupby("unit", sort=True):
+        batteries = sorted(group.cell.unique())
+        ids = rng.integers(len(batteries), size=(draws, len(batteries)))
+        # Row zero reproduces the score on the observed batteries.
+        ids = np.vstack([np.arange(len(batteries)), ids])
+        for (model, metric), values in comparisons.items():
+            wide = group.pivot(index="cell", columns=["model", "seed"], values=metric).loc[batteries]
+            if wide.isna().any().any():
+                raise ValueError("Unpaired test scores cannot be bootstrapped")
+            fresh = wide[model].to_numpy()[ids].mean(axis=1)
+            base = wide[reference].to_numpy()[ids].mean(axis=1)
+            values.append(np.median(fresh, axis=1) - np.median(base, axis=1))
+    rows = []
+    for (model, metric), values in comparisons.items():
+        delta = np.mean(values, axis=0)
+        lower, upper = np.quantile(delta[1:], [.025, .975])
+        rows.append(dict(model=model, reference=reference, metric=metric, change=delta[0],
+                         lower_95=lower, upper_95=upper, bootstrap_draws=draws, seed=DEFAULT_SEED))
+    return pd.DataFrame(rows)

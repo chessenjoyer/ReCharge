@@ -113,7 +113,7 @@ def main():
     args = parser.parse_args()
     args.figures.mkdir(parents=True, exist_ok=True)
     if args.challenge_only:
-        frame = pd.read_csv(args.results / "peng_online_challenge/extended_comparison.csv")
+        frame = pd.read_csv(args.results / "peng_online_challenge/similarity_comparison.csv")
         with paper_style():
             fig, ax = plt.subplots(figsize=(7.5, 3.5))
             fig.subplots_adjust(left=.17, bottom=.21, top=.89, right=.96)
@@ -123,7 +123,7 @@ def main():
                 ax.scatter(frame["gain_pct_macro_"+metric], y+offset, label=label, color=color, marker=marker, s=32)
             ax.axvline(0, color=".45", lw=.9)
             ax.grid(axis="x", lw=.5, color=".85")
-            ax.set(yticks=y, yticklabels=frame.unit, xlabel="Снижение ошибки относительно текущего ансамбля, %")
+            ax.set(yticks=y, yticklabels=frame.unit, xlabel="Снижение ошибки относительно прошлого эксперимента, %")
             ax.yaxis.set_minor_locator(NullLocator())
             ax.invert_yaxis()
             ax.legend(loc="lower right", frameon=False)
