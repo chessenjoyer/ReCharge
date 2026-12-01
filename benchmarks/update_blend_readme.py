@@ -66,6 +66,39 @@ def article_blends(tables):
     return blends
 
 
+def latest_online():
+    folder = PROCESSED_RESULTS / "online_neural_blends"
+    data = pd.read_csv(folder / "comparisons.csv")
+    curves = pd.read_csv(folder / "capacity_curves.csv")
+    shared = (curves.protocol == "Liu (архив)") & curves.group.isin(["MIT", "HUST"])
+    distinct = curves.loc[~shared]
+    cases = len(distinct[["protocol", "group"]].drop_duplicates())
+    lines = [
+        f"Проверили {len(distinct)} конфигураций LSTM, GRU, Transformer, KAN и PI-KAN на {cases} разбиениях и вариантах входа. "
+        "Новые сети получают окно из десяти доступных наблюдений одной ячейки. Размер сети и веса ансамбля выбирали на валидационных батареях. "
+        "Бюджет удваивали с 20 тыс. параметров до двух шагов подряд без улучшения критерия на 2%. "
+        "Критерий — геометрическое среднее RMSE и MAPE.",
+        "", "В каждой паре указаны RMSE (п.п. SoH) и MAPE (%), усреднённые по группам. Последний столбец показывает, "
+        "в скольких группах обе тестовые ошибки снизились относительно предыдущего ансамбля ReCharge.",
+        "", "| Протокол | До добавления сетей | После подбора ансамбля | Обе ошибки снизились |",
+        "|---|---:|---:|---:|",
+    ]
+    for protocol, rows in data.groupby("protocol", sort=False):
+        previous = rows[["previous_rmse", "previous_mape"]].to_numpy()
+        current = rows[["our_rmse", "our_mape"]].to_numpy()
+        old, new = mark_lowest(*(" / ".join(number(x) for x in pair.mean(axis=0)) for pair in (previous, current)))
+        wins = ((previous - current) > 1e-6).all(axis=1).sum()
+        lines.append(f"| {protocol.replace(' · online', '')} | {old} | {new} | {wins}/{len(rows)} |")
+    lines += ["", "На архивных циклах Liu выигрыш заметнее всего. На основном тесте Peng средний выигрыш мал. "
+              "У Yohannes средняя RMSE снизилась для обоих моментов оценки, а MAPE немного выросла. "
+              "Для парных сравнений с переобученными Liu и Wang использованы одни и те же прогнозы ReCharge на общих циклах. "
+              "Публичные тестовые батареи уже изучались в предыдущих экспериментах.",
+              "", "![Изменение RMSE по группам Peng, Zhao и Yohannes. Положительное значение означает снижение ошибки.](processed_results/online_neural_blends/rmse_change.png)",
+              "", "[Состав и веса ансамблей по группам](processed_results/online_neural_blends/comparisons.csv) · "
+              "[Метрики отдельных моделей](processed_results/online_neural_blends/models.csv)"]
+    return "\n".join(lines)
+
+
 def papers_overview():
     tables = article_tables(PROCESSED_RESULTS)
     blends = article_blends(tables)
@@ -89,7 +122,7 @@ def papers_overview():
                 else:
                     author_model = ", ".join(tables[name].author_model.unique())
                 lines.append(f"| {name.replace(' · ' + mode, '')} | {author_model} | {metrics} | {count} | {group}: {blends[name][group]} |")
-    lines += ["", "**Online.** Для Peng приведён полный прогон на 11 группах с воспроизведением победителя таблицы 10. Опубликованная RMSE показана отдельно ниже. Для Liu и Wang использованы авторские сети, переобученные с seed 42, на общих тестовых циклах с совпадающими метками. Для PGKAN обучение повторено на разбиениях автора по четырём наборам. [Peng](processed_results/full_suite/peng_article_refit.csv) · [Liu и Wang](processed_results/full_suite/online_authors.csv) · [PGKAN](processed_results/author_refit/pgkan_online.csv)",
+    lines += ["", "**Online.** Для Peng приведён повтор победителя таблицы 10 по каждой группе. Опубликованная RMSE показана отдельно в таблице по группам. Строки Liu и Wang используют авторские сети, переобученные с seed 42. Строка «Liu PIKAN (архив)» сравнивает ReCharge с сохранённым авторским чекпойнтом на соответствующих циклах. Для PGKAN обучение повторено на разбиениях Zhao по четырём наборам. [Авторские ориентиры, актуальные прогнозные ошибки и веса ReCharge](processed_results/online_neural_blends/comparisons.csv)",
               "", "**Offline.** В таблице 7.1 Liu опубликованные минимумы берутся отдельно по каждой метрике. У Wang использовано среднее ошибок десяти архивных запусков. У Yohannes среднее ошибок десяти сетей и ошибка усреднённого прогноза служат двумя разными ориентирами на одних тестовых строках. ReCharge в этих опытах имеет доступ к полной записи батареи. [Liu](processed_results/full_refit/liu.csv) · [Wang](processed_results/author_refit/wang_archive.csv) · [Yohannes](processed_results/yohannes_chemistries/matched_offline.csv)",
               "", "Каждая строка сравнивает модели внутри одного протокола. Состав обучающих батарей, число циклов и порядок усреднения ошибок могут различаться между строками. Последующие опыты на шести выбранных группах Peng приведены отдельно в разделе результатов."]
     lines += ["", "В текущем online-прогоне к кандидатам добавлены LSTM, GRU, Transformer, KAN и PI-KAN. Размер подбирался для каждого разбиения на батареях разработки. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. Для этого сравнения показан повтор IAW-PI-EKAN на соответствующих входах. [Сравнение с прежними ансамблями, составы и кривые валидации](processed_results/online_neural_blends/README.md)"]
@@ -103,7 +136,7 @@ def papers_overview():
             metrics = " | ".join(mark_lowest(*cells, scores(row, "author"), scores(row, "our")))
             lines.append(f"| {row['group']} | {row.author_model} | {metrics} | {blends[name][row['group']]} |")
         lines += ["", "</details>"]
-    lines += ["", "Вес показывает долю прогноза компонента в смеси и округлён до сотых процента. Один компонент означает одиночную модель. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Для Yohannes обе строки используют одну и ту же смесь ReCharge и разные авторские ориентиры. [Конфигурации компонентов Yohannes](processed_results/yohannes_chemistries/matched_offline.csv) · [Веса Peng](processed_results/peng_tabm/weights.json) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
+    lines += ["", "Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса online по всем группам](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
     return "\n".join(lines)
 
 
@@ -491,6 +524,7 @@ def main():
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
     base = comparisons()
+    update_block(PROJECT_ROOT / "README.md", "latest-online", latest_online(), args.check)
     update_block(PROJECT_ROOT / "README.md", "article-comparison", papers_overview(), args.check)
     update_block(PROJECT_ROOT / "README.md", "xjtu-2c", xjtu_gap(), args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_table(base), args.check)

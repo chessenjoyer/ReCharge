@@ -2,7 +2,34 @@
 
 ReCharge оценивает, какую долю номинальной ёмкости сохранила литий-ионная ячейка к текущему циклу. На вход подаются признаки завершённого участка заряда и предыдущие наблюдения этой ячейки. Эталон SoH для проверки — измеренная разрядная ёмкость, делённая на номинальную.
 
-[Полные таблицы, графики и веса ансамблей](BENCHMARKS.md) · [Отчёт научному руководителю в Word](benchmarks/reports/SoH_ensembles_supervisor.docx) · [Как повторить обучение](benchmarks/README.md)
+[Метрики и веса последнего прогона](processed_results/online_neural_blends/README.md) · [Сравнение со статьями](#recharge-и-результаты-статей) · [Как повторить обучение](benchmarks/README.md)
+
+## Итоги online-прогона от 1 декабря 2026 года
+
+<!-- latest-online:start -->
+
+Проверили 878 конфигураций LSTM, GRU, Transformer, KAN и PI-KAN на 40 разбиениях и вариантах входа. Новые сети получают окно из десяти доступных наблюдений одной ячейки. Размер сети и веса ансамбля выбирали на валидационных батареях. Бюджет удваивали с 20 тыс. параметров до двух шагов подряд без улучшения критерия на 2%. Критерий — геометрическое среднее RMSE и MAPE.
+
+В каждой паре указаны RMSE (п.п. SoH) и MAPE (%), усреднённые по группам. Последний столбец показывает, в скольких группах обе тестовые ошибки снизились относительно предыдущего ансамбля ReCharge.
+
+| Протокол | До добавления сетей | После подбора ансамбля | Обе ошибки снизились |
+|---|---:|---:|---:|
+| Peng | 0,846 / 0,755 | **0,843** / **0,749** | 2/11 |
+| Liu PIKAN | 0,812 / 0,738 | **0,809** / **0,731** | 2/11 |
+| Wang PINN | 0,812 / 0,738 | **0,809** / **0,731** | 2/11 |
+| Peng · с учётом сходства | 0,745 / 0,697 | **0,722** / **0,682** | 2/6 |
+| Zhao PGKAN | 0,961 / 0,831 | **0,951** / **0,819** | 1/4 |
+| Liu PIKAN (архив) | 0,964 / 0,879 | **0,839** / **0,750** | 8/11 |
+| Yohannes · до заряда | 0,968 / **0,658** | **0,910** / 0,660 | 3/8 |
+| Yohannes · после заряда | 0,892 / **0,608** | **0,855** / 0,611 | 1/8 |
+
+На архивных циклах Liu выигрыш заметнее всего. На основном тесте Peng средний выигрыш мал. У Yohannes средняя RMSE снизилась для обоих моментов оценки, а MAPE немного выросла. Для парных сравнений с переобученными Liu и Wang использованы одни и те же прогнозы ReCharge на общих циклах. Публичные тестовые батареи уже изучались в предыдущих экспериментах.
+
+![Изменение RMSE по группам Peng, Zhao и Yohannes. Положительное значение означает снижение ошибки.](processed_results/online_neural_blends/rmse_change.png)
+
+[Состав и веса ансамблей по группам](processed_results/online_neural_blends/comparisons.csv) · [Метрики отдельных моделей](processed_results/online_neural_blends/models.csv)
+
+<!-- latest-online:end -->
 
 ## ReCharge и результаты статей
 
@@ -41,7 +68,7 @@ ReCharge оценивает, какую долю номинальной ёмко
 | Yohannes · среднее ошибок | IAW-PI-EKAN × 10 | **0,529** / **0,466** | 0,541 / 0,491 | 5/8 | NCM: `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
 | Yohannes · ансамбль | IAW-PI-EKAN × 10 | **0,477** / **0,422** | 0,541 / 0,491 | 3/8 | NCM: `PLS + сплайны` 92% + `квадратичный Ridge` 8% |
 
-**Online.** Для Peng приведён полный прогон на 11 группах с воспроизведением победителя таблицы 10. Опубликованная RMSE показана отдельно ниже. Для Liu и Wang использованы авторские сети, переобученные с seed 42, на общих тестовых циклах с совпадающими метками. Для PGKAN обучение повторено на разбиениях автора по четырём наборам. [Peng](processed_results/full_suite/peng_article_refit.csv) · [Liu и Wang](processed_results/full_suite/online_authors.csv) · [PGKAN](processed_results/author_refit/pgkan_online.csv)
+**Online.** Для Peng приведён повтор победителя таблицы 10 по каждой группе. Опубликованная RMSE показана отдельно в таблице по группам. Строки Liu и Wang используют авторские сети, переобученные с seed 42. Строка «Liu PIKAN (архив)» сравнивает ReCharge с сохранённым авторским чекпойнтом на соответствующих циклах. Для PGKAN обучение повторено на разбиениях Zhao по четырём наборам. [Авторские ориентиры, актуальные прогнозные ошибки и веса ReCharge](processed_results/online_neural_blends/comparisons.csv)
 
 **Offline.** В таблице 7.1 Liu опубликованные минимумы берутся отдельно по каждой метрике. У Wang использовано среднее ошибок десяти архивных запусков. У Yohannes среднее ошибок десяти сетей и ошибка усреднённого прогноза служат двумя разными ориентирами на одних тестовых строках. ReCharge в этих опытах имеет доступ к полной записи батареи. [Liu](processed_results/full_refit/liu.csv) · [Wang](processed_results/author_refit/wang_archive.csv) · [Yohannes](processed_results/yohannes_chemistries/matched_offline.csv)
 
@@ -239,7 +266,7 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 </details>
 
-Вес показывает долю прогноза компонента в смеси и округлён до сотых процента. Один компонент означает одиночную модель. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Для Yohannes обе строки используют одну и ту же смесь ReCharge и разные авторские ориентиры. [Конфигурации компонентов Yohannes](processed_results/yohannes_chemistries/matched_offline.csv) · [Веса Peng](processed_results/peng_tabm/weights.json) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)
+Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса online по всем группам](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)
 
 <!-- article-comparison:end -->
 
@@ -378,7 +405,9 @@ GBDT в таблице — локальный повтор авторской м
 |---|---|
 | Формат CSV, разбиения по батареям и подготовка признаков | [Данные](Data/README.md) · [Загрузчик Peng](soh/peng_data.py) |
 | Выбор моделей и весов на валидационных батареях | [Первоначальный подбор](benchmarks/peng_tuned.py) · [Смешивание прогнозов](soh/blend_selection.py) |
-| Новый эксперимент на шести группах | [Обучение и оценка](benchmarks/peng_online_challenge.py) · [Протокол, веса и результаты](processed_results/peng_online_challenge/README.md) |
+| Размеры LSTM, GRU, Transformer, KAN и PI-KAN | [Подбор до плато](benchmarks/peng_capacity_plateau.py) · [Метрики всех размеров на валидации](processed_results/online_neural_blends/capacity_curves.csv) |
+| Составы online-ансамблей | [Основной прогон Peng](benchmarks/peng_online_neural_blends.py) · [Подбор по сходству на шести группах](benchmarks/peng_followup_neural_blends.py) · [Итоговые веса и тестовые метрики](processed_results/online_neural_blends/comparisons.csv) |
+| Предыдущие отчёты | [Таблицы и графики предшествующих экспериментов](BENCHMARKS.md) · [Отчёт научному руководителю в Word](benchmarks/reports/SoH_ensembles_supervisor.docx) |
 | Дипломные материалы | [Ноутбук по Liu](Notebooks/PIKAN_table_7_1.ipynb) · [Обзор статей 2024–2026](benchmarks/SOH_LITERATURE_2024_2026.md) |
 
 ## Воспроизведение
@@ -391,4 +420,4 @@ python -m benchmarks.check_release
 python -m benchmarks.update_blend_readme --check
 ```
 
-Команды полного обучения, версии авторских репозиториев и пути к весам приведены в [инструкции к бенчмаркам](benchmarks/README.md). Для повторения опыта на шести группах нужны прогнозы исходного ансамбля на валидации и тесте. [Команда обучения на шести группах](processed_results/peng_online_challenge/README.md)
+Для пересчёта online-ансамблей на сохранённых разбиениях в инструкции приведены шесть этапов, от обучения сетей до формирования сравнительных таблиц. [Команды и зависимости](benchmarks/README.md#online-сети-и-пересчёт-ансамблей)
