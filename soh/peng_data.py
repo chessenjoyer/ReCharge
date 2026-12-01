@@ -1,0 +1,109 @@
+"""Peng Table 10 battery splits, strict-online reader, and causal feature views."""
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from soh.constants import SOH_FEATURE_SETS
+
+FEATURE_VIEWS = SOH_FEATURE_SETS
+WANG_DATA_COMMIT = "cc3cc5053caf38f04e0665f7f88cb109144d035e"
+
+
+@dataclass
+class Cell:
+    cell_id: str
+    path: Path
+    X: np.ndarray
+    rows: np.ndarray
+
+
+def article_archive(root):
+    """Read the published holdout roster and the best Table 10 entry for each unit."""
+    directory = root / "results/battery"
+    with (directory / "bexp60_strict_tabpfn_cpu.jsonl").open(encoding="utf-8") as source:
+        records = (json.loads(line) for line in source)
+        splits = {row["unit"]: row for row in records if row["view"] == "raw" and row["seed"] == 0}
+    tabpfn = json.loads((directory / "bexp60_strict_tabpfn_cpu_summary.json").read_bytes())["per_unit"]
+    classical = json.loads((directory / "bexp56_strict_rerun_summary.json").read_bytes())["per_unit"]
+    names = {"gbdt": "GBDT", "ridge": "Ridge"}
+    output = {}
+    for unit, items in tabpfn.items():
+        scores = {f"TabPFN {view}": 100 * record["median"] for view, record in items.items()}
+        for key, record in classical[unit].items():
+            model, view = key.split("|")
+            scores[f"{names[model]} {view}"] = 100 * record["median"]
+        best = min(scores, key=scores.get)
+        output[unit] = {"peng_best_model": best, "peng_best_rmse_pp": scores[best],
+                        "peng_tabpfn_raw_rmse_pp": scores["TabPFN raw"]}
+    return splits, output
+
+
+def split_paths(root, dataset, batch, archived, author):
+    folder = root / f"{dataset} data"
+    if dataset == "TJU":
+        folder /= author.data.TJU_BATCHES[int(batch)]
+    paths = [path for path in sorted(folder.rglob("*.csv")) if path.stem in archived["rows_kept"]]
+    if len(paths) != len(archived["rows_kept"]) or {p.stem for p in paths} != set(archived["rows_kept"]):
+        raise ValueError(f"Published battery roster differs in {archived['unit']}")
+    return ([p for p in paths if p.stem not in archived["per_cell"]],
+            [p for p in paths if p.stem in archived["per_cell"]])
+
+
+def read_cells(paths, archived, author):
+    """Keep rows with finite sensor values, retaining the original CSV offsets."""
+    columns = author.data.FEATURE_COLS
+    cells = []
+    for path in paths:
+        raw = pd.read_csv(path, usecols=columns).loc[:, columns].to_numpy(dtype=float)
+        rows = np.flatnonzero(np.isfinite(raw).all(axis=1))
+        expected_rows = archived["rows_kept"][path.stem]
+        first = archived["first_record_index"][path.stem]
+        if len(rows) == 0 or len(rows) != expected_rows or rows[0] != first:
+            raise ValueError(f"Retained sensor rows differ from Peng's archive in {path.name}")
+        cells.append(Cell(path.stem, path, raw[rows], rows))
+    return cells
+
+
+def targets(cells, nominal):
+    """Read capacity only when a training target or held-out score is required."""
+    capacities = [pd.read_csv(c.path, usecols=["capacity"]).capacity.to_numpy()[c.rows] for c in cells]
+    y = np.concatenate(capacities) / nominal
+    if not (np.isfinite(y).all() and (y > 0).all()):
+        raise ValueError("Invalid retained capacity")
+    return y
+
+
+def nominal_capacity(dataset, batch, author):
+    if dataset == "TJU":
+        return author.data.TJU_NOMINAL[batch]
+    return {"XJTU": 2.0, "HUST": 1.1, "MIT": 1.1}[dataset]
+
+
+def source_bounds(cells):
+    """Fit pooled min and max to the supplied training cells."""
+    pooled = np.concatenate([c.X for c in cells])
+    lower = pooled.min(axis=0)
+    span = pooled.max(axis=0) - lower
+    return lower, np.where(span == 0, 1.0, span)
+
+
+def build_features(cells, lower, span, views, author, *, age_last=True):
+    """Use source bounds and per-cell causal history; preserve Peng's layout when age_last=False."""
+    normalized = [2 * (cell.X - lower) / span - 1 for cell in cells]
+    age = len(author.data.FEATURE_COLS)
+    matrices = {}
+    for view in views:
+        values = np.concatenate([author.build_xy(x, view, "scaled200") for x in normalized])
+        # The same published columns are used. Move age last for the physics derivative.
+        if age_last:
+            values = np.column_stack((values[:, :age], values[:, age + 1:], values[:, age]))
+        matrices[view] = values
+    return matrices
+
+
+def cell_rows(cells):
+    return np.repeat([c.cell_id for c in cells], [len(c.rows) for c in cells]), np.concatenate([c.rows for c in cells])

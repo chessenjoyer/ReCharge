@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+from statistics import mean, median
 from zipfile import ZipFile
 
 from soh.release.summary import (
@@ -411,12 +412,37 @@ def check_presentations(final):
     return references
 
 
+def check_peng_online():
+    directory = ROOT / "architecture_search"
+    summary = read_rows(directory / "peng_online_comparison.csv")
+    by_cell = read_rows(directory / "peng_online_cells.csv")
+    weights = read_rows(directory / "peng_causal_weights.csv")
+    verify(len(summary) == len({row["unit"] for row in summary}) == 11, "Peng unit count differs")
+    verify(sum(int(row["cycles"]) for row in summary) == 68119, "Peng test cycle count differs")
+    verify(sum(int(row["test_cells"]) for row in summary) == 82, "Peng test cell count differs")
+    for row in summary:
+        unit = row["unit"]
+        blend = [w for w in weights if w["unit"] == unit]
+        verify(0 < len(blend) <= MODEL_LIMIT and equal(sum(float(w["weight"]) for w in blend), 1),
+               f"Invalid blend in {unit}")
+        for name in ("original", "causal", "tabpfn"):
+            selected = [r for r in by_cell if r["unit"] == unit and r["model"] == name]
+            keys = {(r["seed"], r["cell"]) for r in selected}
+            verify(len(keys) == len(selected) == 5 * int(row["test_cells"]), f"Invalid cell keys in {unit}/{name}")
+            for metric in ("rmse_pp", "mape_pct"):
+                seeds = [mean(float(r[metric]) for r in selected if int(r["seed"]) == s) for s in range(5)]
+                verify(equal(median(seeds), row[f"{name}_{metric}"]), f"Wrong {metric} in {unit}/{name}")
+    with ZipFile(REPO / "benchmarks/reports/SoH_online_supervisor_2026-12-01.docx") as doc:
+        verify(doc.testzip() is None and "word/document.xml" in doc.namelist(), "Broken supervisor report")
+
+
 def main():
     final = read_final()
     dev, test = check_comparison(final)
     check_liu_compact()
     check_ncm()
     check_final_replay(final)
+    check_peng_online()
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
     print("Final replays, Liu and NCM scores, README tables and the notebook snapshot match their sources.")

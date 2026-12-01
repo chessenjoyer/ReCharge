@@ -104,6 +104,8 @@ def test_peng_feature_layout_moves_only_the_age_column():
     cell = SimpleNamespace(X=np.array([[1.0], [2.0], [3.0]]))
     x = build_features([cell], np.array([1.0]), np.array([2.0]), ("srl",), source)["srl"]
     np.testing.assert_allclose(x, [[-1, 0, 0], [0, 1, .005], [1, 2, .01]])
+    native = build_features([cell], np.array([1.0]), np.array([2.0]), ("srl",), source, age_last=False)["srl"]
+    np.testing.assert_array_equal(native, x[:, [0, 2, 1]])
 
 
 def test_context_training_does_not_pair_cycles_across_gaps():
