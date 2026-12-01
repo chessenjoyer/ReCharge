@@ -1,4 +1,4 @@
-"""Render or verify the Peng comparison in the project README from the released result tables."""
+"""Render or verify the SoH comparisons in the README from the released result tables."""
 
 import argparse
 import json
@@ -22,6 +22,71 @@ def comparisons():
     if len(src) != 11 or src.cycles.sum() != 68119 or src.test_cells.sum() != 82:
         raise ValueError("Unexpected strict-online cohort")
     return src
+
+
+def scaling_comparison():
+    suite = PROCESSED_RESULTS / "full_suite"
+    ablation = pd.read_csv(PROCESSED_RESULTS / "architecture_search/mode_ablation.csv")
+    blends = pd.read_csv(suite / "matched_modes.csv").query("role == 'blend'")
+    fixed = ablation.set_index(["sensor_protocol", "age_protocol", "group"], verify_integrity=True)
+    selected = blends.set_index(["mode", "group"], verify_integrity=True)
+    columns = ["test_cells", "scored_rows"]
+    reference = selected.loc["online", columns].sort_index()
+    if len(reference) != 11 or tuple(reference.sum()) != (82, 68158):
+        raise ValueError("Unexpected Liu evaluation cohort")
+    audit = json.loads((suite / "matched_protocol.json").read_bytes())
+    lines = ["", "### Как нормировка и возраст батареи меняют ошибку SoH", "",
+             "На разбиениях Liu сравнили режимы на одних и тех же 82 тестовых батареях и 68 158 циклах. "
+             "В online на каждом фолде по тренировочным батареям вычисляем минимум, максимум и медиану каждого признака. "
+             "Медианой заполняем пропуски в уровнях сигналов. "
+             "К валидационным и тестовым батареям применяем сохранённое преобразование. "
+             "Значение за границами тренировочного диапазона может выйти за [−1, 1]. "
+             "[Скейлер](soh/cycle_data.py) · [Подбор внутри фолда и применение на тесте](soh/architecture_search.py)", "",
+             "Среднее по 11 группам. В каждой паре приведены RMSE в п.п. SoH и MAPE в %. "
+             "У HistGB одинаковые гиперпараметры и seed 42, модель переобучена для каждой строки. "
+             "Для ансамбля в каждом режиме заново выбраны модели и веса по валидации.", "",
+             "| Масштабирование зарядных признаков | Возраст | HistGB | Ансамбль |",
+             "|---|---|---:|---:|"]
+    cases = [("online", "online", "online"), ("offline", "online", "offline_scaling"),
+             ("online", "offline", None), ("offline", "offline", "offline")]
+    for sensors, age, mode in cases:
+        hist = fixed.xs((sensors, age), level=("sensor_protocol", "age_protocol")).sort_index()
+        if not hist[columns].equals(reference):
+            raise ValueError("HistGB evaluation coverage differs across modes")
+        result = "Опыт не проводился"
+        if mode is not None:
+            group = selected.loc[mode].sort_index()
+            if not group[columns].equals(reference):
+                raise ValueError("Ensemble evaluation coverage differs across modes")
+            result = pair(group.mean(numeric_only=True), "macro")
+        scale = "По тренировочным батареям" if sensors == "online" else "По полной записи каждой батареи"
+        age_feature = "`t / 200`" if age == "online" else "`2t / t_last − 1`"
+        lines.append(f"| {scale} | {age_feature} | {pair(hist.mean(numeric_only=True), 'macro')} | {result} |")
+    lines += ["", "При одинаковом доступном возрасте обе ошибки HistGB ниже при нормировке по тренировочным батареям. "
+              "У ансамбля две первые строки близки по качеству. Полный offline дополнительно раскрывает последний индекс записи "
+              "`t_last`. В обработке сигналов offline меняются также отбор строк для расчёта границ, ограничение диапазона "
+              "и заполнение пропусков. Поэтому разность строк включает весь этот набор изменений.",
+              "", f"Для проверки доступности истории {audit['prefix_checks']} раз запись тестовой батареи обрезали и "
+              f"повторно рассчитали online-признаки. Изменившихся строк в уже доступной истории — {audit['online_rows_changed']}. "
+              "Оценка относится к завершённому зарядному участку текущего цикла. Перенос на произвольно прерванную зарядку "
+              "и на парк заказчика требует проверки. [HistGB по группам](processed_results/architecture_search/mode_ablation.csv) · "
+              "[Ансамбли по группам](processed_results/full_suite/matched_modes.csv) · [Протокол](processed_results/full_suite/matched_protocol.json)",
+              "", "![Ошибки ансамблей в трёх режимах на одних циклах Liu](Figures/matched_modes_refit.png)"]
+    paired = pd.read_csv(suite / "matched_liu_checkpoint.csv")
+    lines += ["", "<details>", "<summary>Сопоставление с опубликованными весами Liu на общих циклах</summary>", "",
+              "После авторской фильтрации у всех пяти вариантов остаётся 66 751 общий цикл. "
+              "Взяли по одному опубликованному чекпойнту Liu для каждой группы и пересчитали ошибки по тем же меткам. "
+              "Таблица 7.1 статьи отдельно усредняет авторские запуски.", "",
+              "| Модель | Режим | Средняя RMSE, п.п. | Средняя MAPE, % |", "|---|---|---:|---:|"]
+    for (model, mode), group in paired.groupby(["model", "mode"], sort=False):
+        if group["group"].nunique() != 11 or group.scored_rows.sum() != 66751:
+            raise ValueError("Unexpected coverage on the published Liu checkpoint")
+        metrics = group.mean(numeric_only=True)
+        lines.append(f"| {model} | `{mode}` | {number(metrics.macro_rmse_pp)} | {number(metrics.macro_mape_pct)} |")
+    lines += ["", "ReCharge blend прошёл общий подбор для всех групп. ReCharge Liu offline использует ранее "
+              "выбранные для отдельных групп модели с полной историей. Открытый тест уже изучался при их разработке. "
+              "[Метрики каждой модели по группам](processed_results/full_suite/matched_liu_checkpoint.csv)", "", "</details>"]
+    return lines
 
 
 def format_table(table):
@@ -49,6 +114,15 @@ def format_table(table):
         extended = stack.loc[unit]
         change = f"{100*(1-extended.macro_rmse_pp/row.peng_rmse_pp):+.1f}%".replace(".", ",")
         lines.append(f"| {unit} | {number(row.peng_rmse_pp)} | {pair(row, 'single')} | {pair(row, 'causal')} | {pair(extended, 'macro')} | {change} |")
+    means = table.mean(numeric_only=True)
+    stack_mean = stack.mean(numeric_only=True)
+    lines.append(f"| **Среднее 11 групп** | {number(paper.mean())} | {pair(means, 'single')} | "
+                 f"{pair(means, 'causal')} | **{pair(stack_mean, 'macro')}** | — |")
+    gains = [f"{100*(1-stack_mean['macro_'+m]/means['single_'+m]):.1f}%".replace(".", ",")
+             for m in ("rmse_pp", "mape_pct")]
+    lines += ["", f"Относительно одиночной модели, выбранной по валидации, средняя RMSE снизилась на **{gains[0]}**, "
+              f"MAPE — на **{gains[1]}**. Группы с RMSE ниже опубликованного минимума Peng — "
+              + ", ".join(unit for unit in table.index if stack.at[unit, "macro_rmse_pp"] < paper[unit]) + "."]
     lines += [
         "", "Положительный процент означает снижение RMSE относительно минимума среди моделей статьи в этой группе. "
         "Веса подобраны на батареях разработки. Итог по группе — медиана пяти оценок на разных обучающих контекстах. "
@@ -70,10 +144,18 @@ def format_table(table):
     pi_groups = [unit for unit in table.index if "pi_rbf_trend" in stacks[unit]]
     tabm_groups = sum(any(k.startswith("tabm_") for k in w) for w in stacks.values())
     tabpfn_groups = sum(any(k.startswith("tabpfn_") for k in w) for w in stacks.values())
+    rbf = pd.read_csv(PROCESSED_RESULTS / "architecture_search/peng_causal_physics.csv").set_index(
+        ["model", "unit"], verify_integrity=True)
+    errors = ["macro_rmse_pp", "macro_mape_pct"]
+    penalized = rbf.loc["pi_rbf_trend", errors].sort_index()
+    plain = rbf.loc["rbf_trend", errors].sort_index()
+    helped = penalized.lt(plain).all(axis=1)
     lines += ["", "</details>", "",
               f"В итоговую смесь TabPFN вошёл в {tabpfn_groups} группах, TabM в {tabm_groups}. "
               f"PI-RBF с физическим штрафом получил положительный вес на {', '.join(pi_groups)}. "
-              "Самостоятельный эффект штрафа оценивается отдельным опытом с той же RBF и нулевым штрафом.",
+              f"При одинаковых признаках и обучающих контекстах мягкий штраф за рост SoH между циклами снизил "
+              f"обе ошибки самой RBF в **{helped.sum()} из {len(helped)}** групп. "
+              "[Парный опыт со штрафом и без него](processed_results/architecture_search/peng_causal_physics.csv)",
               "", "[24 конфигурации и результаты подбора](benchmarks/PENG_TUNED.md) · "
               "[Метрики по seed и кандидатам](processed_results/architecture_search/peng_tuned_by_seed.csv) · "
               "[Сравнение режимов на одинаковых циклах](processed_results/full_suite/matched_modes.csv) · "
@@ -104,6 +186,7 @@ def format_table(table):
     lines += ["", "[Одиночный TabM, RMSE и MAPE для каждой группы](processed_results/peng_tabm/summary.csv) · "
               "[Состав и веса всех проверенных смесей](processed_results/peng_tabm/weights.json) · "
               "[Реализация TabM авторов](https://github.com/yandex-research/tabm)"]
+    lines.extend(scaling_comparison())
     yoh = pd.read_csv(PROCESSED_RESULTS / "yohannes_chemistries/summary.csv")
     lines += ["", "### Yohannes и IAW-PI-EKAN на восьми наборах",
               "", "Здесь каждая строка использует одни и те же батареи, номера циклов и метки для всех четырёх оценок. "
@@ -158,7 +241,12 @@ def format_table(table):
     for row in pooled.to_dict("records"):
         lines.append(f"| {row['group']} | {row['dev_cells']} / {row['test_cells']} | {row['matched_cycles']} | "
                      f"{pair(row, 'author')} | {pair(row, 'online')} |")
-    lines += ["", "[Состав и веса каждой модели, общие и все доступные циклы](processed_results/author_refit/pgkan_online.csv) · "
+    better_rmse = pooled.online_rmse_pp < pooled.author_rmse_pp
+    better_mape = pooled.online_mape_pct < pooled.author_mape_pct
+    lines += ["", "Обе ошибки ниже у ReCharge на " + ", ".join(pooled.loc[better_rmse & better_mape, "group"])
+              + ". Обе ниже у PGKAN на " + ", ".join(pooled.loc[~better_rmse & ~better_mape, "group"])
+              + ". На " + ", ".join(pooled.loc[better_rmse & ~better_mape, "group"]) + " у ReCharge ниже RMSE и выше MAPE.",
+              "", "[Состав и веса каждой модели, общие и все доступные циклы](processed_results/author_refit/pgkan_online.csv) · "
               "[Zhao и др., PGKAN](https://doi.org/10.1016/j.est.2026.124768)"]
     authors = pd.read_csv(PROCESSED_RESULTS / "full_suite/online_authors.csv")
     lines += ["", "### Сравнение online-ансамбля с авторскими сетями на общем тесте", "",
@@ -174,6 +262,19 @@ def format_table(table):
     lines += ["", "Девять отдельных батчей XJTU и TJU у Peng имеют другие тестовые когорты, чем объединённые XJTU и TJU у PGKAN. "
               "Для них используйте сравнение четырёх наборов в предыдущей таблице. "
               "[Все 33 проверки, причины пропусков и состав моделей](processed_results/full_suite/online_authors.csv)"]
+    archive = pd.read_csv(PROCESSED_RESULTS / "author_refit/wang_archive.csv")
+    lines += ["", f"Отдельное **ретроспективное сравнение с архивом Wang** охватывает {len(archive)} групп. "
+              f"У исторических моделей ReCharge обе ошибки ниже в {int(archive.recharge_lower_on_both_runs.sum())} "
+              f"из {int(archive.experiments.sum())} сопоставлений с отдельными авторскими запусками. "
+              "В этом опыте доступна полная запись батареи, а открытый тест уже изучался при разработке. "
+              "[Архивные результаты Wang, разброс и ошибки ReCharge](processed_results/author_refit/wang_archive.csv)"]
+    originals = pd.read_csv(PROCESSED_RESULTS / "author_refit/metrics.csv")
+    controls = pd.read_csv(PROCESSED_RESULTS / "full_suite/controls.csv")
+    lines += ["", f"**Проверка воспроизводимости.** С seed 42 заново обучено {len(originals)} авторских сетей Liu, Wang и Zhao. "
+              f"В {int(controls.reproduced_within_1e_6.sum())} из {len(controls)} контрольных серий ReCharge расхождение "
+              "обеих метрик с сохранёнными результатами не превысило 0,000001. Для повторения авторских запусков "
+              "в манифесте указаны ревизия исходников и устройство. "
+              "[Манифест обучений](processed_results/author_refit/metrics.csv) · [Сверка контрольных серий](processed_results/full_suite/controls.csv)"]
     return "\n".join(lines)
 
 
