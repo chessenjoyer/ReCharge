@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.linalg import cho_factor, cho_solve
-from scipy.signal import lfilter
 from scipy.spatial.distance import cdist, pdist
 from sklearn.cross_decomposition import PLSRegression
 from sklearn.ensemble import ExtraTreesRegressor
@@ -22,11 +21,11 @@ from soh.constants import XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
 from soh.peng_data import (WANG_DATA_COMMIT, article_archive, cell_rows, nominal_capacity,
                            read_cells, source_folds, split_paths, targets)
+from soh.peng_history import KEY, align, ema, segments_for, smoothed
 from soh.peng_evaluation import paired_intervals
 from soh.xjtu.xjtu_peng2026_benchmark import author_api
 
 UNITS = ("XJTU-2C", "XJTU-3C", "XJTU-RW", "TJU-1", "TJU-3", "MIT")
-KEY = ["cell", "original_row"]
 # View, kernel bandwidth multiplier, ridge penalty. All candidates use the same label budget.
 KERNELS = {"krr_raw": ("raw", 1., .025), "krr_history": ("history", 1., .025),
            "krr_local": ("history", .35, .01), "krr_smooth": ("history", 2., .1)}
@@ -37,11 +36,6 @@ LATENT = {"pls_quad_raw": ("raw", 4), "pls_quad_history": ("history", 4),
 SPANS = (1, 5, 15, 45)
 FRACTIONS = (0., .15, .35, .6, 1.)
 MEASURES = ["macro_rmse_pp", "macro_mape_pct"]
-
-
-def ema(x, span):
-    alpha = 2 / (1 + span)
-    return lfilter([alpha], [1., alpha - 1], x - x[0], axis=0) + x[0]
 
 
 def features(cells, view):
@@ -129,34 +123,6 @@ def forecasts(source, query, nominal, author, seed, names, expected, *, equal_do
                 sl = slice(i, i+512)
                 output[name][sl] += np.exp(-cdist(z[sl], x, "sqeuclidean") / (width * bandwidth)) @ weights
     return output
-
-
-def align(frame, index, y):
-    frame = frame.set_index(KEY, verify_integrity=True)
-    if index.has_duplicates or len(frame) != len(index) or not index.isin(frame.index).all():
-        raise ValueError("Different evaluation keys")
-    frame = frame.loc[index]
-    np.testing.assert_allclose(frame.target, y, atol=1e-8, rtol=0)
-    return frame
-
-
-def smoothed(values, segments, span):
-    if span == 1:
-        return values
-    result = np.empty_like(values)
-    for sl in segments:
-        fast = ema(values[sl], span)
-        # Half of the double-EMA correction reduces lag on a declining trajectory.
-        result[sl] = fast + .5 * (fast - ema(fast, span))
-    return result
-
-
-def segments_for(cells, rows):
-    starts = np.r_[0, np.flatnonzero(cells[1:] != cells[:-1]) + 1, len(cells)]
-    slices = [slice(a,b) for a,b in zip(starts[:-1], starts[1:])]
-    if len(slices) != len(np.unique(cells)) or any(np.any(np.diff(rows[s]) <= 0) for s in slices):
-        raise ValueError("Expected ordered, contiguous observations per battery")
-    return slices
 
 
 def mixture(weights, candidate, fraction):

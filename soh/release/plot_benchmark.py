@@ -16,11 +16,9 @@ import pandas as pd
 
 from soh.release.plot_style import paper_style
 from soh.release.summary import (
-    ncm_comparison,
     ncm_liu_reference_lines,
     ncm_regime_lines,
     ncm_regime_results,
-    pi_ekan_lines,
     read_best_observed,
     table71_lines,
 )
@@ -178,37 +176,6 @@ def readme_liu_figure(table):
         "Ретроспективная оценка на 82 тестовых батареях в 11 группах.",
         "Расчёт offline использует полную запись батареи. Для каждой метрики взят отдельный минимум таблицы 7.1.",
     )
-    return fig
-
-
-def readme_ncm_figure():
-    rows = ncm_comparison()
-    fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.9), sharey=True)
-    fig.subplots_adjust(left=.219, right=.956, top=.72, bottom=.22, wspace=.26)
-    positions = np.arange(len(rows))
-    labels = [label.removeprefix("ReCharge · ") for label, _, _, _ in rows]
-    labels[0] = "Transformer + профиль"
-    labels[1] = "Transformer + сглаживание"
-    colors = [TEAL if ours else "#a1b1c6" for _, _, _, ours in rows]
-    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
-        values = [float(scores[metric]) for _, _, scores, _ in rows]
-        bars = ax.barh(positions, values, height=.57, color=colors, zorder=2)
-        ax.bar_label(bars, labels=[display(v, 4) for v in values], padding=5, fontsize=10)
-        ax.set_yticks(positions, labels)
-        ax.set_ylim(len(rows) - .5, -.5)
-        ax.set_xlim(0, max(values) * 1.27)
-        ax.xaxis.set_major_locator(MaxNLocator(5))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
-        metric_axis(ax, unit)
-    title(
-        fig, "IAW-PI-EKAN · XJTU/NCM Yohannes",
-        "6 тестовых батарей, 2 536 общих наблюдений. Меньше — лучше.",
-        "ReCharge использует полную запись. IAW-PI-EKAN и E-KAN показаны по архивным прогнозам авторов.",
-        detail_y=.879,
-    )
-    handles = [Line2D([], [], marker="s", linestyle="", color=color, markersize=10, label=name)
-               for color, name in ((TEAL, "ReCharge · полная запись"), ("#a1b1c6", "Архив авторов"))]
-    fig.legend(handles=handles, loc="upper left", ncols=2, bbox_to_anchor=(.052, .820), frameon=False)
     return fig
 
 

@@ -16,7 +16,7 @@ from soh.liu.pikan_validation_upgrade import exact_recipe
 from soh.liu.pikan_xjtu_shape_smoothing import oof, physical_smooth
 from soh.liu.pikan_all_blend_subsets import Validation, evaluate_forecasts
 from recharge_baseline.pikan_catboost import author_module
-from soh.liu.pikan_xjtu_transfer_physics import data_for, opt_features
+from soh.liu.transfer_models import data_for, opt_features
 from soh.liu.pikan_xjtu_batch_improvement import dataset, weighted_forecast
 from soh.liu.pikan_causal_blend_search import scoreable
 from soh.constants import (

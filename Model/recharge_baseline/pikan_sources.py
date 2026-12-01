@@ -1,7 +1,6 @@
 """Fetch a pinned source snapshot for local research, never pretrained pickles."""
 import hashlib
 import json
-from pathlib import Path
 from urllib.request import urlopen
 from soh.constants import (
     LIU_COMMIT as COMMIT,

@@ -17,7 +17,8 @@ import torch
 
 from soh.liu.pikan_all_blend_subsets import Validation, evaluate_forecasts
 from recharge_baseline.pikan_catboost import author_module
-from soh.liu.pikan_xjtu_transfer_physics import data_for, fit_small_opt, opt_features, previous_oof, read_oof
+from soh.liu.transfer_models import data_for, fit_small_opt, opt_features
+from soh.liu.pikan_xjtu_transfer_physics import previous_oof, read_oof
 from soh.liu.pikan_xjtu_batch_improvement import dataset, weighted_forecast
 from soh.liu.pikan_causal_blend_search import scoreable
 from soh.liu.pikan_author_honest_blends import smooth

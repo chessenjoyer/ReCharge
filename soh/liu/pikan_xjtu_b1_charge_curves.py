@@ -19,7 +19,7 @@ from torch.nn import functional as F
 from soh.liu.pikan_all_blend_subsets import Validation, evaluate_forecasts
 from soh.liu.pikan_author_honest_blends import smooth
 from soh.liu.pikan_causal_blend_search import scoreable
-from soh.liu.pikan_xjtu_transfer_physics import data_for, save_oof
+from soh.liu.transfer_models import data_for, save_oof
 from soh.liu.pikan_xjtu_batch_improvement import dataset
 from soh.liu.pikan_group_ensembles import write_json
 from soh.constants import (

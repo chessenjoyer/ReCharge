@@ -2,7 +2,6 @@ import ast
 import csv
 import json
 from graphlib import TopologicalSorter
-from pathlib import Path
 
 from soh.constants import MAX_ENSEMBLE_MODELS, PROCESSED_RESULTS, PROJECT_ROOT, REFIT_PROTOCOL, TABLE71_BLENDS_NAMES
 

@@ -24,7 +24,7 @@ from soh.constants import (
     LIU_REPO as REPO,
     XJTU_PIKAN_MATCHED_UPGRADE_DATA as DATA,
 )
-from soh.cycle_data import cell_files, source_assignment
+from soh.cycle_data import cell_files
 
 
 def read_profile(reader, path, nominal, *, repo=REPO):

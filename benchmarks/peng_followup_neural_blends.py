@@ -9,7 +9,8 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 
 from benchmarks.peng_capacity_plateau import FAMILIES
-from benchmarks.peng_online_challenge import align, forecasts, segments_for, smoothed
+from benchmarks.peng_online_challenge import forecasts
+from soh.peng_history import align, segments_for, smoothed
 from benchmarks.peng_online_neural_blends import freeze_blend, mix, validation_score
 from soh.architecture_search import summarize
 from soh.constants import PROCESSED_RESULTS

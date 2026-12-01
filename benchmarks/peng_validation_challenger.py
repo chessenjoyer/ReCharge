@@ -1,75 +1,22 @@
 """Select on battery-held-out predictions, lock all five groups, then score the public test."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.cross_decomposition import PLSRegression
-from sklearn.ensemble import ExtraTreesRegressor
-from sklearn.neighbors import NearestNeighbors
 from threadpoolctl import threadpool_limits
 
-from benchmarks.peng_online_challenge import segments_for, smoothed
+from soh.peng_challengers import FOLLOWUP_GROUPS as GROUPS, new_predictions
+from soh.peng_history import KEY, segments_for, smoothed
 from soh.architecture_search import summarize
 from soh.constants import PROCESSED_RESULTS
-from soh.peng_data import (article_archive, build_features, cell_rows, nominal_capacity,
-                           read_cells, source_bounds, source_folds, split_paths, targets)
-from soh.xjtu.xjtu_peng2026_benchmark import author_api
+from soh.peng_run_data import load_groups
 
 
-GROUPS = ("XJTU-2C", "XJTU-RW", "XJTU-3C", "TJU-1", "MIT")
-KEY = ["cell", "original_row"]
+
 NEW = ["gbdt_raw", "gbdt_srl", "gbdt_history", "extra_history", "local_pls4", "local_pls8"]
-
-
-def local_pls(x, y, q, dim):
-    # Learn a low-dimensional distance from training charges, then fit a local linear response.
-    pls = PLSRegression(n_components=dim).fit(x, y)
-    z, u = pls.transform(x), pls.transform(q)
-    scale = np.maximum(z.std(axis=0), 1e-8)
-    z, u = z / scale, u / scale
-    nn = NearestNeighbors(n_neighbors=min(96, len(z))).fit(z)
-    chunks = []
-    for start in range(0, len(u), 256):
-        rows = u[start:start+256]
-        dist, idx = nn.kneighbors(rows)
-        weight = np.exp(-2 * (dist / np.maximum(dist[:, -1:], 1e-8))**2)
-        delta = z[idx] - rows[:, None, :]
-        design = np.concatenate([np.ones((*idx.shape, 1)), delta], axis=2)
-        trans = (design * weight[:, :, None]).transpose(0, 2, 1)
-        ridge = np.diag([1e-8] + [.25] * dim)
-        coef = np.linalg.solve(trans @ design + ridge, trans @ y[idx, None])
-        chunks.append(coef[:, 0, 0])
-    return np.concatenate(chunks)
-
-
-def predict(source, query, author, seed, context, nominal, models):
-    if not models:
-        return {}
-    if {c.cell_id for c in source} & {c.cell_id for c in query}:
-        raise ValueError("Training and evaluation batteries overlap")
-    y = targets(source, nominal)
-    idx, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
-    if hashlib.sha256(np.asarray(idx, dtype="<i8").tobytes()).hexdigest() != context["sample_sha256"]:
-        raise ValueError("Context differs from published split")
-    views = {k.split("_", 1)[1] if k.startswith("gbdt_") else "history" for k in models}
-    bounds = source_bounds(source)
-    a, b = [build_features(c, *bounds, views, author, age_last=False) for c in (source, query)]
-    out = {}
-    for name in models:
-        if name.startswith("gbdt_"):
-            view = name.split("_")[1]
-            out[name] = author.models["gbdt"](a[view][idx], y[idx], b[view], seed)
-        elif name == "extra_history":
-            model = ExtraTreesRegressor(n_estimators=120, min_samples_leaf=3, max_features=.8,
-                                        n_jobs=2, random_state=seed)
-            out[name] = model.fit(a["history"][idx], y[idx]).predict(b["history"])
-        else:
-            out[name] = local_pls(a["history"][idx], y[idx], b["history"], int(name[-1]))
-    return out
 
 
 def selection(frame, old):
@@ -148,83 +95,36 @@ def main():
     args = p.parse_args()
     root, output = args.artifacts, args.output
     output.mkdir(parents=True, exist_ok=True)
-    source = root / "article_sources"
-    author_dir = source / "peng_srl_soh"
-    author = author_api(author_dir.resolve())
-    roster, _ = article_archive(author_dir)
-    runs, plans, log = {}, {}, []
-    for unit in GROUPS:
-        print("Validation", unit, flush=True)
-        ds, batch = next((d,b) for u,d,b in author.data.FIT_UNITS if u==unit)
-        tr, te = split_paths(source/"wang_pinn4soh_full/data",ds,batch,roster[unit],author)
-        cells = read_cells(tr,roster[unit],author)
-        nominal = nominal_capacity(ds,batch,author)
-        ref, tab, nets = (root/k/unit for k in ("soh_peng_full_20261201","soh_peng_tabm_20261201","soh_peng_neural_blends_dec01"))
-        old = json.loads((nets/"blend.json").read_bytes())
-        folds = json.loads((ref/"selection.json").read_bytes())["folds"]
-        if folds != json.loads((tab/"folds.json").read_bytes()):
-            raise ValueError("TabM fold mismatch")
-        oof = pd.read_csv(ref/"oof_predictions.csv.gz").set_index(KEY,verify_integrity=True)
-        keys = pd.MultiIndex.from_arrays(cell_rows(cells),names=KEY)
-        if not keys.equals(oof.index):
-            raise ValueError("OOF key mismatch")
-        np.testing.assert_allclose(oof.target,targets(cells,nominal),atol=1e-8,rtol=0)
-        for k in old["weights"]:
-            if k.startswith("tabm_"):
-                tab_oof = pd.read_csv(tab/"oof.csv.gz").set_index(KEY,verify_integrity=True)
-                if not tab_oof.index.equals(keys):
-                    raise ValueError("TabM row mismatch")
-                oof[k] = tab_oof[k]
-            elif k not in oof:
-                oof[k] = np.load(nets/f"{k}_{old['widths'][k]}_oof.npy")
-        for (train,valid), fold in zip(source_folds(cells),folds,strict=True):
-            if [c.cell_id for c in train]!=fold["source"] or [c.cell_id for c in valid]!=fold["valid"]:
-                raise ValueError("OOF fold mismatch")
-            valid_key = pd.MultiIndex.from_arrays(cell_rows(valid),names=KEY)
-            for k,v in predict(train,valid,author,0,fold,nominal,NEW).items():
-                oof.loc[valid_key,k] = v
-        if not np.isfinite(oof[NEW]).all().all():
-            raise ValueError("Incomplete OOF predictions")
-        plan, trials = selection(oof.reset_index(),old["weights"])
-        plans[unit] = plan
-        log.extend(dict(group=unit,**row) for row in trials)
-        runs[unit] = cells,te,nominal,ref,tab,nets,old
+    groups = list(load_groups(root, GROUPS))
+    plans, log = {}, []
+    for group in groups:
+        print("Validation", group.name, flush=True)
+        weights = group.original["weights"]
+        pool = list(dict.fromkeys([*weights, "tabpfn_raw", "tabpfn_history", *NEW]))
+        frame = group.validation_frame(pool, new_predictions)
+        plans[group.name], trials = selection(frame.reset_index(), weights)
+        log.extend(dict(group=group.name, **row) for row in trials)
     lock = output/"validation_selection.json"
     if lock.exists() and json.loads(lock.read_bytes()) != plans:
         raise ValueError("Validation plans differ from existing lock")
     lock.write_text(json.dumps(plans,indent=2),encoding="utf8")
     pd.DataFrame(log).to_csv(output/"validation.csv",index=False)
     results = []
-    for unit, plan in plans.items():
-        print("Locked test",unit,flush=True)
-        cells,te,nominal,ref,tab,nets,old = runs[unit]
-        heldout = read_cells(te,roster[unit],author)
-        ids,rows = cell_rows(heldout)
-        key = pd.MultiIndex.from_arrays([ids,rows],names=KEY)
-        seg = segments_for(ids,rows)
-        truth = targets(heldout,nominal)
-        contexts = json.loads((ref/"contexts.json").read_bytes())
-        base, tabular, neural = [pd.read_csv(f/"test_predictions.csv.gz") for f in (ref,tab,nets)]
-        for seed in range(5):
-            a,b,c = [t.loc[t.seed==seed].set_index(KEY,verify_integrity=True) for t in (base,tabular,neural)]
-            for t in (a,b,c):
-                if not t.index.equals(key):
-                    raise ValueError("Test key mismatch")
-                np.testing.assert_allclose(truth,t.target,rtol=0,atol=1e-8)
-            for k in old["weights"]:
-                if k.startswith("tabm_"):
-                    a[k] = b.tabm
-                elif k not in a:
-                    a[k] = c[k]
-            prev = sum(w*a[k].to_numpy() for k,w in old["weights"].items())
-            np.testing.assert_allclose(prev,c.selected,atol=2e-8,rtol=0)
-            for k,v in predict(cells,heldout,author,seed,contexts[str(seed)],nominal,
-                               [k for k in NEW if k in plan["weights"]]).items():
-                a[k] = v
-            pred = smoothed(sum(w*a[k].to_numpy() for k,w in plan["weights"].items()),seg,plan["span"])
-            for method,values in (("previous",prev),("validation_selected",pred)):
-                metrics,_ = summarize(ids,truth,values)
-                results.append(dict(group=unit,seed=seed,method=method,**metrics))
+    for group in groups:
+        print("Locked test", group.name, flush=True)
+        plan = plans[group.name]
+        weights = group.original["weights"]
+        needed = set(weights) | set(plan["weights"])
+        for seed, frame, reference in group.test_frames(needed, new_predictions):
+            ids, rows = (frame.index.get_level_values(k).to_numpy() for k in KEY)
+            segments = segments_for(ids, rows)
+            prev = sum(w * frame[k].to_numpy() for k, w in weights.items())
+            np.testing.assert_allclose(prev, reference, atol=2e-8, rtol=0)
+            raw = sum(w * frame[k].to_numpy() for k, w in plan["weights"].items())
+            selected = smoothed(raw, segments, plan["span"])
+            for method, values in (("previous", prev), ("validation_selected", selected)):
+                metrics, _ = summarize(ids, frame.target.to_numpy(), values)
+                results.append(dict(group=group.name, seed=seed, method=method, **metrics))
     pd.DataFrame(results).to_csv(output/"test_by_seed.csv",index=False)
     write_comparison(output)
 

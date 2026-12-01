@@ -171,54 +171,6 @@ def table71_lines():
     return lines
 
 
-def ncm_comparison():
-    paper = {row["model"]: row for row in read_csv("pi_ekan/metrics_ensembles.csv")}
-    results = {row["recipe"]: row for row in read_csv("pi_ekan/ncm_compact_comparison.csv")}
-    selection = json.loads((ROOT / "pi_ekan/ncm_compact_selection.json").read_text(encoding="utf-8"))
-    rows = []
-    for recipe, label in (
-        ("profile_blend", "смесь с профилем"),
-        ("smooth_record", "сглаживание всей кривой"),
-        ("pitransformer_profile", "PI-Transformer с профилем"),
-        ("transformer_profile", "Transformer с профилем"),
-    ):
-        row = results[recipe]
-        weights = selection["recipes"][recipe]["weights"]
-        if not len(weights) == int(row["models"]) <= MODEL_LIMIT:
-            raise ValueError(f"Invalid NCM component count for {recipe}")
-        components = weights_text({name: 100 * weight for name, weight in weights.items()})
-        rows.append((f"ReCharge · {label}", components, row, True))
-    rows.extend([
-        ("IAW-PI-EKAN, архив", "IAW-PI-EKAN ×10", paper["PI-EKAN (author archive)"], False),
-        ("E-KAN, архив", "E-KAN ×10", paper["EKAN (author archive)"], False),
-    ])
-    return rows
-
-
-def pi_ekan_lines():
-    rows = ncm_comparison()
-    reference = next(row for name, _, row, _ in rows if name == "IAW-PI-EKAN, архив")
-    lines = [
-        "| Модель | Состав моделей | Моделей | RMSE, п.п. SoH | MAPE, % | Снижение RMSE / MAPE |",
-        "|---|---|---:|---:|---:|---:|",
-    ]
-    best_rmse = min(float(row["rmse"]) for _, _, row, _ in rows)
-    best_mape = min(float(row["mape"]) for _, _, row, _ in rows)
-    for name, members, row, ours in rows:
-        count = row["models"] if ours else row["runs"]
-        rmse, mape = (float(row[m]) for m in METRICS)
-        gains = "—"
-        if ours:
-            gains = " / ".join(f"{ru(100 * (1 - float(row[m]) / float(reference[m])), 1)}%" for m in METRICS)
-        rmse_text = f"**{ru(rmse, 4)}**" if rmse == best_rmse else ru(rmse, 4)
-        mape_text = f"**{ru(mape, 4)}**" if mape == best_mape else ru(mape, 4)
-        lines.append(f"| {name} | {members} | {count} | {rmse_text} | {mape_text} | {gains} |")
-    archived = [row for row in read_csv("pi_ekan/article_runs.csv") if row["model"] == "PI-EKAN"]
-    rmse, mape = (mean(float(row[m]) for row in archived) for m in METRICS)
-    lines.append(f"| IAW-PI-EKAN, ориентир статьи | Среднее метрик {len(archived)} запусков | — | {ru(rmse)} | {ru(mape)} | — |")
-    return lines
-
-
 def ncm_liu_reference_lines():
     lines = [
         "| Режим в таблице Liu | Модель ReCharge | RMSE, п.п. SoH | MAPE Liu, % |",

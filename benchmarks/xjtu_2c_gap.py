@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from benchmarks.peng_online_challenge import KEY, align, forecasts, segments_for, smoothed
+from benchmarks.peng_online_challenge import forecasts
+from soh.peng_history import KEY, align, segments_for, smoothed
 from soh.constants import PROJECT_ROOT, XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
 from soh.peng_data import (WANG_DATA_COMMIT, article_archive, cell_rows, read_cells,

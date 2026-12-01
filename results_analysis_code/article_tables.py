@@ -117,3 +117,16 @@ def article_blends(tables, root):
         if set(frame.group) != set(blends[title]):
             raise ValueError(f"Model composition does not match the evaluated groups for {title}")
     return blends
+
+
+def number(x):
+    return f"{x:.3f}".replace(".", ",")
+
+
+def peng_cohort():
+    from soh.constants import PROCESSED_RESULTS
+
+    src = pd.read_csv(PROCESSED_RESULTS / "architecture_search/peng_tuned_comparison.csv").set_index("unit", verify_integrity=True)
+    if len(src) != 11 or src.cycles.sum() != 68119 or src.test_cells.sum() != 82:
+        raise ValueError("Unexpected strict-online cohort")
+    return src

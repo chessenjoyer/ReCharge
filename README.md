@@ -309,6 +309,8 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 ### Навигация по репозиторию
 
+Чтобы проследить одну оценку SoH от исходного файла до тестовой метрики, начните с разбиения в [peng_data.py](soh/peng_data.py). Затем посмотрите, как [peng_run_data.py](soh/peng_run_data.py) сопоставляет прогнозы по батарее и циклу, и как [peng_challengers.py](soh/peng_challengers.py) обучает регрессии на тренировочных ячейках. В [peng_online_ablation.py](benchmarks/peng_online_ablation.py) функция `select_group` выбирает веса на валидации, а `test_group` применяет сохранённые веса. [Результаты проверки сглаживания и PLS](processed_results/peng_online_ablation/README.md)
+
 | Что посмотреть | Где открыть |
 |---|---|
 | Формат CSV, разбиения по батареям и подготовка признаков | [Данные](Data/README.md) · [Загрузчик Peng](soh/peng_data.py) |
