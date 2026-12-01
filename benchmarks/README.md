@@ -4,6 +4,22 @@
 
 ## Online-сети и пересчёт ансамблей
 
+Для переноса восьми авторских моделей Liu на все 11 групп Peng используйте [peng_liu_models.py](peng_liu_models.py). [Условия обучения, веса и метрики рядом с текущим ансамблем и Peng](../processed_results/peng_liu_online/README.md)
+
+Полный прогон использует до 200 эпох, разогрев 30 эпох и остановку после 20 эпох без улучшения средней по батареям RMSE. Для каждой модели, группы, фолда и seed эпоха выбирается на внутренних батареях. Затем модель переобучается на полном контексте до этой эпохи. Внешние валидационные прогнозы используются для выбора весов смеси. Команды сохраняют результаты отдельно от прогона на 16 эпох.
+
+```powershell
+python -m benchmarks.peng_liu_models --artifacts artifacts --output artifacts/liu_peng_online_200epochs_es20 --device cuda
+python -m benchmarks.peng_liu_report --run artifacts/liu_peng_online_200epochs_es20 --short processed_results/peng_liu_online --output processed_results/peng_liu_online_early_stopping
+```
+
+После обучения сетей можно воспроизвести подбор весов, причинную фильтрацию и сравнение с регрессией по истории зарядки. Укажите новый каталог для каждого прогона. [Таблица по 11 группам и интерпретация](../processed_results/peng_causal_stack/README.md)
+
+```powershell
+python -m benchmarks.peng_causal_stack --artifacts artifacts --output artifacts/peng_causal_stack
+python -m benchmarks.peng_causal_stack --artifacts artifacts --output artifacts/peng_trajectory_stack --trajectory
+```
+
 Полный прогон включает шесть дополнительных этапов. На каждом разбиении подбираются размеры LSTM, GRU, Transformer, KAN и PI-KAN. Состав ансамбля фиксируется до расчёта тестовых метрик. [Результаты по протоколам и группам](../processed_results/online_neural_blends/README.md)
 
 | Этап | Что пересчитывает |
