@@ -152,7 +152,94 @@ def cycle_comparison(doc, folder):
     doc.add_paragraph("Для диплома опубликованный минимум Peng служит ориентиром, выбранным после сравнения на тесте. В ReCharge поправку выбирали на валидационных батареях. Гипотеза возникла при разборе уже известного теста XJTU-2C.")
 
 
+def current_report(files, out):
+    folder = files / "online_neural_blends"
+    comparisons = article_tables(files)
+    peng = comparisons["Peng · online"].set_index("group")
+    doc = Document()
+    section = doc.sections[0]
+    section.page_height, section.page_width = Inches(11), Inches(8.5)
+    section.left_margin = section.right_margin = Inches(.85)
+    section.top_margin = section.bottom_margin = Inches(.75)
+    normal = doc.styles["Normal"]
+    normal.font.name, normal.font.size = "Calibri", Pt(11.5)
+    normal.paragraph_format.space_after = Pt(6)
+    title = doc.styles["Title"]
+    title.font.color.rgb = RGBColor.from_string("161616")
+    for border in title.element.xpath("w:pPr/w:pBdr"):
+        border.getparent().remove(border)
+    section.footer.paragraphs[0].text = "ReCharge   ·   Дипломное исследование   ·   1 декабря 2026"
+    doc.core_properties.title = "Оценка состояния аккумуляторов по данным заряда"
+    doc.core_properties.author = "ReCharge"
+    doc.add_paragraph("Отчёт научному руководителю   /   1 декабря 2026")
+    doc.add_paragraph(doc.core_properties.title, style="Title")
+    doc.add_paragraph("По завершённому участку заряда оцениваем SoH — долю номинальной ёмкости, которую сохраняет ячейка. "
+                      "На основном тесте Peng у ReCharge обе средние ошибки ниже, чем у воспроизведённых авторских моделей. "
+                      "На уровне отдельных групп ReCharge точнее по обеим метрикам в пяти случаях из одиннадцати. Для вывода о переносе на новые батареи нужен независимый тест.")
+
+    def summary(mode):
+        rows = []
+        for name, mean, wins in summary_rows(comparisons):
+            if " · " + mode in name:
+                values = [fmt(mean[p + "_rmse"]) + " / " + fmt(mean[p + "_mape"]) for p in ("author", "our")]
+                rows.append([name.replace(" · " + mode, ""), *values, wins])
+        table(doc, ["Сравнение", "Автор", "ReCharge", "Обе ниже¹"], rows, [2.5, 1.52, 1.52, 1.04])
+
+    doc.add_heading("Результаты online", level=2)
+    doc.add_paragraph("В каждой паре приведены RMSE в процентных пунктах SoH и MAPE в процентах. Внутри сводки все группы имеют одинаковый вес.")
+    summary("online")
+    doc.add_paragraph("¹ Число групп, в которых обе ошибки ReCharge ниже авторских на сопоставленных тестовых циклах.")
+    doc.add_paragraph("Строки Liu и Wang с переобученными авторскими сетями используют одни и те же прогнозы ReCharge. "
+                      "Строка «Liu PIKAN (архив)» — отдельное сравнение с сохранёнными весами Liu.")
+    source_link(doc.add_paragraph("Таблица по группам, модели и веса."), "https://github.com/chessenjoyer/ReCharge/blob/main/processed_results/online_neural_blends/comparisons.csv")
+
+    page(doc, "Где расходятся результаты на тесте Peng")
+    doc.add_paragraph("На 82 тестовых батареях оценены 68 119 циклов. Внутри группы считаем ошибки по каждой ячейке, усредняем по ячейкам и берём медиану пяти прогонов. На графике левее располагается модель с меньшей ошибкой.")
+    doc.add_picture(str(folder/"peng_current.png"), width=Inches(6.55))
+    doc.add_paragraph("На XJTU-R2.5 у ансамбля с Transformer ниже обе ошибки. На XJTU-2C точнее авторский GBDT с признаками истории. На TJU-3 вывод зависит от выбранной метрики.")
+    example = []
+    for unit in ("XJTU-R2.5", "XJTU-2C", "TJU-3"):
+        r = peng.loc[unit]
+        example.append([unit, r.author_model, fmt(r.paper_rmse), fmt(r.author_rmse)+" / "+fmt(r.author_mape), fmt(r.our_rmse)+" / "+fmt(r.our_mape)])
+    table(doc, ["Группа", "Модель Peng", "RMSE статьи", "Повтор Peng", "ReCharge"], example, [1.22, 1.45, 1.02, 1.43, 1.46])
+    w = json.loads(peng.at["XJTU-R2.5", "weights"])
+    names = {"Transformer (ширина 140)": "Transformer ширины 140", "tabm_history": "TabM по истории",
+             "spline_trend": "сплайны по тренду", "tabpfn_history": "TabPFN по истории"}
+    parts = [f"{names.get(k, k)} ({100*v:.1f}%)".replace(".", ",") for k,v in sorted(w.items(),key=lambda pair:-pair[1])]
+    doc.add_paragraph("В ансамбль XJTU-R2.5 вошли " + ", ".join(parts) + ".")
+    doc.add_paragraph("В таблице 10 статьи опубликована RMSE. MAPE получена при повторе авторского кода. Дополнительная проверка по сходству ячеек использует шесть групп, выбранных после изучения публичного теста.")
+    source_link(doc.add_paragraph("Peng и соавторы, таблица 10."), "https://www.mdpi.com/1996-1073/19/20/4805")
+
+    page(doc, "Как проверяли модели")
+    doc.add_heading("Вход и защита от использования будущих циклов", level=2)
+    doc.add_paragraph("В строгом протоколе Peng модель получает 16 признаков завершённого участка заряда и индекс доступного наблюдения с нуля, делённый на 200. Параметры нормировки рассчитываются на обучающих ячейках. Последовательные сети получают до десяти наблюдений этой же батареи. Для короткой истории первое наблюдение повторяется до заполнения окна.")
+    doc.add_heading("Выбор размера и весов", level=2)
+    doc.add_paragraph("Проверены 878 конфигураций LSTM, GRU, Transformer, KAN и PI-KAN на 40 разбиениях и вариантах входа. Стартовый бюджет — 20 тыс. параметров. После двух удвоений без снижения геометрического среднего валидационных RMSE и MAPE хотя бы на 2% поиск для семейства завершается.")
+    doc.add_paragraph("У Peng в трёх фолдах по батареям получают прогнозы каждой модели на ячейках, отложенных целиком. Веса смеси неотрицательны и суммируются до единицы. Вклад батарей уравнен. У Zhao, архивного Liu и Yohannes кандидаты добавляются последовательно, долю нового участника выбирают с шагом 0,01. Веса фиксируются до оценки на тесте.")
+    doc.add_heading("Что дают физические ограничения", level=2)
+    doc.add_paragraph("PI-KAN согласует производную оценки SoH по возрасту с обучаемой скоростью изменения и штрафует ошибку в направлении изменения SoH. На TJU B3 итоговый ансамбль архивного сравнения Liu включает 51% PI-KAN и 49% GRU. Его RMSE составляет 1,013 п.п., у авторского чекпойнта — 0,520 п.п. Наличие физического штрафа само по себе не гарантирует преимущества.")
+    doc.add_heading("Совпадение тестовых строк", level=2)
+    doc.add_paragraph("У Liu и Wang совпали составы батарей разработки и теста во всех 11 группах. На пересечении с Peng у каждого автора проверен SoH на 66 751 цикле. На XJTU-2C весь тест Peng содержит 750 строк, пересечение с Liu — 732. При том же ансамбле RMSE меняется с 1,029 до 1,022 п.п. из-за набора оцениваемых строк.")
+    source_link(doc.add_paragraph("Протоколы, подбор весов и исходный код."), "https://github.com/chessenjoyer/ReCharge#как-подбираются-веса-ансамбля")
+
+    page(doc, "Ретроспективная оценка и границы выводов")
+    doc.add_paragraph("В режиме offline обработка может использовать длину полной записи и будущие экстремумы сигналов. Он показывает качество ретроспективной оценки. Для работы в момент эксплуатации ориентиром служат результаты online.")
+    summary("offline")
+    doc.add_paragraph("¹ Порядок метрик и критерий выигрыша такие же, как в online-таблице на первой странице.")
+    doc.add_heading("Как читать сравнения с авторами", level=2)
+    doc.add_paragraph("Для Liu в offline-таблице взят опубликованный минимум отдельно для каждой метрики и группы. У Wang использовано среднее ошибок десяти архивных запусков. Для Yohannes средняя ошибка десяти сетей и ошибка их усреднённого прогноза дают разные ориентиры на тех же тестовых строках.")
+    doc.add_paragraph("У Zhao обучение повторено отдельно на четырёх авторских разбиениях с одинаковым номиналом для расчёта SoH. XJTU и TJU оцениваются целыми коллекциями. У Yohannes online-режимы разделены по моменту выдачи оценки — до текущего заряда или после него. Для итоговой метрики Yohannes циклы имеют одинаковый вес.")
+    doc.add_heading("Следующая проверка для диплома", level=2)
+    doc.add_paragraph("На новой партии батарей зафиксировать признаки, разбиение и веса до получения тестовых меток. Для проверки вклада физики сравнить KAN и PI-KAN при одинаковых окнах, числе параметров и обучающих ячейках. Ошибки показать по каждой батарее вместе с разбросом по запускам.")
+    source_link(doc.add_paragraph("Работы и ссылки на первоисточники."), "https://github.com/chessenjoyer/ReCharge/blob/main/benchmarks/SOH_LITERATURE_2024_2026.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(out)
+
+
 def create(files, figures, physics, out):
+    if (files / "online_neural_blends/comparisons.csv").exists():
+        current_report(files, out)
+        return
     suite = files / "full_suite"
     tuned = pd.read_csv(files / "architecture_search/peng_tuned_comparison.csv").set_index("unit")
     cell_stack = pd.read_csv(suite / "peng_cell_medians.csv").query("model == 'cell_stack'").set_index("unit")

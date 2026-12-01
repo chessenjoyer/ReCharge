@@ -9,7 +9,7 @@ import pandas as pd
 from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
 from soh.release.summary import read_best_observed
 from results_analysis_code.article_tables import article_tables, summary_rows
-from results_analysis_code.xjtu_2c_report import SELECTION, TEST_HEADER, VALID_HEADER, result_rows
+from results_analysis_code.xjtu_2c_report import SELECTION
 
 
 def number(x):
@@ -78,24 +78,13 @@ def latest_online():
         "Новые сети получают окно из десяти доступных наблюдений одной ячейки. Размер сети и веса ансамбля выбирали на валидационных батареях. "
         "Бюджет удваивали с 20 тыс. параметров до двух шагов подряд без улучшения критерия на 2%. "
         "Критерий — геометрическое среднее RMSE и MAPE.",
-        "", "В каждой паре указаны RMSE (п.п. SoH) и MAPE (%), усреднённые по группам. Последний столбец показывает, "
-        "в скольких группах обе тестовые ошибки снизились относительно предыдущего ансамбля ReCharge.",
-        "", "| Протокол | До добавления сетей | После подбора ансамбля | Обе ошибки снизились |",
-        "|---|---:|---:|---:|",
+        "", "Каждая точка на графике показывает ошибку на тестовых батареях одной группы. Для Peng мы повторили модель с наименьшей RMSE в таблице 10 статьи для этой группы. Размер сети и веса ReCharge выбраны по валидации. Публичный тест уже изучался в ходе разработки.",
+        "", "![Тестовые RMSE и MAPE ReCharge и моделей Peng по группам](processed_results/online_neural_blends/peng_current.png)",
     ]
-    for protocol, rows in data.groupby("protocol", sort=False):
-        previous = rows[["previous_rmse", "previous_mape"]].to_numpy()
-        current = rows[["our_rmse", "our_mape"]].to_numpy()
-        old, new = mark_lowest(*(" / ".join(number(x) for x in pair.mean(axis=0)) for pair in (previous, current)))
-        wins = ((previous - current) > 1e-6).all(axis=1).sum()
-        lines.append(f"| {protocol.replace(' · online', '')} | {old} | {new} | {wins}/{len(rows)} |")
-    lines += ["", "На архивных циклах Liu выигрыш заметнее всего. На основном тесте Peng средний выигрыш мал. "
-              "У Yohannes средняя RMSE снизилась для обоих моментов оценки, а MAPE немного выросла. "
-              "Для парных сравнений с переобученными Liu и Wang использованы одни и те же прогнозы ReCharge на общих циклах. "
-              "Публичные тестовые батареи уже изучались в предыдущих экспериментах.",
-              "", "![Изменение RMSE по группам Peng, Zhao и Yohannes. Положительное значение означает снижение ошибки.](processed_results/online_neural_blends/rmse_change.png)",
-              "", "[Состав и веса ансамблей по группам](processed_results/online_neural_blends/comparisons.csv) · "
-              "[Метрики отдельных моделей](processed_results/online_neural_blends/models.csv)"]
+    followup = data.loc[data.protocol == "Peng · с учётом сходства"]
+    r = followup.mean(numeric_only=True)
+    lines += ["", f"В отдельной проверке с подбором по сходству ячеек на {len(followup)} группах ReCharge получил {number(r.our_rmse)} п.п. RMSE и {number(r.our_mape)}% MAPE. Эти группы выбраны после анализа публичного теста. Основной результат Peng ниже охватывает все 11 групп.",
+              "", "[Метрики и составы ансамблей](processed_results/online_neural_blends/comparisons.csv) · [Одиночные модели](processed_results/online_neural_blends/models.csv)"]
     return "\n".join(lines)
 
 
@@ -143,7 +132,11 @@ def papers_overview():
               "| Yohannes IAW-PI-EKAN | В итоговом offline-сравнении тестовые метки совпали с архивом на восьми наборах. | Для offline отдельно указаны средняя ошибка десяти авторских сетей и ошибка их усреднённого прогноза. Для online ориентир — локальный повтор IAW-PI-EKAN на доступных входах до или после текущего заряда. [Сверка с архивом](processed_results/yohannes_chemistries/matched_offline.csv) · [Online-повтор](processed_results/online_neural_blends/comparisons.csv) |",
               "", f"**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает {example.online_rows} циклов. После сопоставления с Liu остаётся {example.shared_rows} общих циклов. У одного и того же ансамбля ReCharge RMSE составляет {number(tables['Peng · online'].set_index('group').at['XJTU-2C', 'our_rmse'])} п.п. на первом наборе строк и {number(tables['Liu PIKAN · online'].set_index('group').at['XJTU_B1', 'our_rmse'])} п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Метрики по группам](processed_results/online_neural_blends/comparisons.csv)",
               "", "В offline-сравнении с Wang в качестве ориентира используется среднее ошибок десяти архивных запусков. [Метрики Wang](processed_results/author_refit/wang_archive.csv)"]
-    lines += ["", "В текущем online-прогоне к кандидатам добавлены LSTM, GRU, Transformer, KAN и PI-KAN. Размер подбирался для каждого разбиения на батареях разработки. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. Для этого сравнения показан повтор IAW-PI-EKAN на соответствующих входах. [Сравнение с прежними ансамблями, составы и кривые валидации](processed_results/online_neural_blends/README.md)"]
+    lines += ["", "Веса ансамблей показаны отдельно для каждой группы. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. [Конфигурации и метрики валидации](processed_results/online_neural_blends/capacity_curves.csv)"]
+    lines += ["", "<details>", "<summary>Как в статьях выбирали модели и эпохи</summary>", ""]
+    for study, method, url in SELECTION:
+        lines.append(f"- **{study}.** {method} [Источник]({url})")
+    lines += ["", "</details>"]
     for name, data in tables.items():
         peng = "paper_rmse" in data
         lines += ["", "<details>", f"<summary>{name} — результаты по группам</summary>", "",
@@ -434,71 +427,6 @@ def format_table(table):
     return "\n".join(lines)
 
 
-def overview(base):
-    initial = pd.read_csv(PROCESSED_RESULTS / "peng_tabm/summary.csv").query("model == 'new_cell_bagged'").set_index("unit")
-    folder = PROCESSED_RESULTS / "peng_online_challenge"
-    prior = pd.read_csv(folder / "extended_comparison.csv").set_index("unit", verify_integrity=True)
-    scores = pd.read_csv(folder / "similarity_comparison.csv").set_index("unit", verify_integrity=True)
-    per_seed = pd.read_csv(folder / "similarity_by_seed.csv")
-    counts = per_seed.query("model == 'current' and seed == 0").set_index("unit", verify_integrity=True)
-    metrics = ["macro_rmse_pp", "macro_mape_pct"]
-    for role, prefix in (("current", "current_"), ("challenger", "new_")):
-        rows = per_seed[per_seed.model == role].set_index(["unit", "seed"], verify_integrity=True)
-        expected = pd.MultiIndex.from_product([scores.index, range(5)], names=["unit", "seed"])
-        if not rows.index.sort_values().equals(expected.sort_values()):
-            raise ValueError("Incomplete paired challenge seeds")
-        medians = rows[metrics].groupby(level="unit").median().loc[scores.index]
-        np.testing.assert_allclose(medians, scores[[prefix+m for m in metrics]], atol=1e-10, rtol=0)
-    missed = initial.index[initial.macro_rmse_pp > base.peng_rmse_pp.reindex(initial.index)]
-    if set(missed) != set(scores.index) or len(scores) != 6:
-        raise ValueError("Challenger must cover all originally losing groups")
-    for key in ("rmse_pp", "mape_pct"):
-        np.testing.assert_allclose(prior.loc[scores.index,"current_macro_"+key], initial.loc[scores.index, "macro_"+key], atol=1e-8, rtol=0)
-        np.testing.assert_allclose(scores["current_macro_"+key], prior.loc[scores.index,"new_macro_"+key], atol=1e-8, rtol=0)
-    initial_means = initial.mean(numeric_only=True)
-    previous = base.mean(numeric_only=True)
-    rmse = mark_lowest(number(previous.single_rmse_pp), number(previous.causal_rmse_pp), number(initial_means.macro_rmse_pp))
-    mape = mark_lowest(number(previous.single_mape_pct), number(previous.causal_mape_pct), number(initial_means.macro_mape_pct))
-    lines = ["На 82 тестовых батареях Peng проверили 68 119 циклов. Для каждой батареи рассчитали RMSE и MAPE, "
-             "усреднили по батареям внутри группы и взяли медиану пяти обучающих контекстов. В таблице у 11 групп равный вес.", "",
-             "| Online-модель | RMSE, п.п. SoH ↓ | MAPE, % ↓ |",
-             "|---|---:|---:|",
-             f"| Одиночная модель, выбранная на валидации | {rmse[0]} | {mape[0]} |",
-             f"| Предыдущий ансамбль с трендами | {rmse[1]} | {mape[1]} |",
-             f"| Ансамбль до добавления последовательных сетей, до пяти компонентов | {rmse[2]} | {mape[2]} |", "",
-             "В этом прогоне RMSE ансамбля была ниже опубликованного минимума Peng в 5 из 11 групп. По сравнению с предыдущим ансамблем "
-             "95%-й парный интервал изменения средней RMSE включает ноль. [Все 11 групп, составы и график](BENCHMARKS.md#результаты-полного-прогона)", "",
-             "### Подбор по сходству ячеек на шести группах", "",
-             "Эта таблица фиксирует опыт с подбором по сходству ячеек до добавления последовательных сетей. [Повторный подбор на тех же шести группах с LSTM, GRU, Transformer, KAN и PI-KAN](processed_results/online_neural_blends/README.md#peng--с-учётом-сходства)", "",
-             "На шести группах первого эксперимента проверили, помогает ли новой батарее опыт похожих тренировочных ячеек. "
-             "Сходство определяли по медиане зарядных признаков за первые восемь доступных циклов. До восьмого цикла "
-             "использовалась только уже наблюдаемая часть. Новые скейлеры обучены на тренировочном контексте. "
-             "Каждая пара в таблице — **RMSE в п.п. SoH / MAPE в %**. В статье Peng для этого сравнения опубликована RMSE.", "",
-             "| Группа | Батарей в тесте | Модель Peng | Peng RMSE | Прошлый эксперимент | Подбор с учётом сходства | Изменение на тесте | Состав ReCharge после подбора |",
-             "|---|---:|---|---:|---:|---:|---|---|"]
-    plans = {p["unit"]: p for p in json.loads((folder / "similarity_selection.json").read_bytes())}
-    diff = scores[["new_macro_rmse_pp", "new_macro_mape_pct"]].to_numpy() - scores[["current_macro_rmse_pp","current_macro_mape_pct"]].to_numpy()
-    tolerance = 1e-7
-    for (unit, row), delta in zip(scores.iterrows(), diff, strict=True):
-        label = ("Обе ниже" if (delta < -tolerance).all() else "Обе выше" if (delta > tolerance).all()
-                 else "Совпали" if (np.abs(delta) <= tolerance).all() else "Разнонаправленное")
-        metrics_text = " | ".join(mark_lowest(number(row.peng_rmse_pp), pair(row,"current_macro"), pair(row,"new_macro")))
-        plan = plans[unit]
-        models = blend_text(plan["weights"])
-        if plan["span"] > 1:
-            models += f". Сглаживание EMA, span {plan['span']}, с поправкой на запаздывание"
-        lines.append(f"| {unit} | {counts.at[unit,'test_cells']} | {base.at[unit,'peng_best_model']} | {metrics_text} | {label} | {models} |")
-    means = scores.mean(numeric_only=True)
-    mean_metrics = " | ".join(mark_lowest(number(means.peng_rmse_pp), pair(means,"current_macro"), pair(means,"new_macro")))
-    lines += [f"| Среднее шести | {counts.test_cells.sum()} всего | По группе | {mean_metrics} | | Свой состав для каждой группы |",
-              "", f"Обе ошибки снизились в **{(diff < -tolerance).all(axis=1).sum()} из 6** групп. "
-              f"Новый вариант превзошёл опубликованную RMSE Peng в **{(scores.new_macro_rmse_pp < scores.peng_rmse_pp).sum()} из 6**. "
-              "Группы выбраны после просмотра прежнего публичного теста. Для оценки переноса потребуется новая выборка батарей. "
-              "[Контроль с равными весами батарей, предыдущие опыты и результаты по seed](processed_results/peng_online_challenge/README.md)",
-              "", "![Изменение RMSE и MAPE по шести группам. Справа от нуля ошибка уменьшилась.](Figures/online_challenge.png)"]
-    return "\n".join(lines)
-
-
 def update_block(path, marker, body, check):
     text = path.read_text(encoding="utf8")
     start, end = f"<!-- {marker}:start -->", f"<!-- {marker}:end -->"
@@ -512,31 +440,6 @@ def update_block(path, marker, body, check):
         path.write_text(before + start + block + end + after, encoding="utf8", newline="\n")
 
 
-def xjtu_gap():
-    folder = "processed_results/peng_online_challenge/xjtu_2c"
-    test_rows, valid_rows = result_rows(PROJECT_ROOT / folder)
-    test_rows = [row[:2] + mark_lowest(*row[2:]) for row in test_rows]
-    best_rmse, best_mape = [mark_lowest(*(row[i] for row in valid_rows)) for i in (1, 2)]
-    valid_rows = [[row[0], r, m] for row, r, m in zip(valid_rows, best_rmse, best_mape, strict=True)]
-    def markdown_table(header, data):
-        return ["| " + " | ".join(row) + " |" for row in
-                [header, ["---"] + ["---:"] * (len(header) - 1), *data]]
-    return "\n".join([
-        "В online-режиме на ячейке № 4 у ReCharge ниже RMSE, а на ячейке № 8 обе ошибки выше. В каждой паре приведены RMSE в п.п. SoH и MAPE в процентах. Для группы берётся медиана пяти прогонов после усреднения по батареям.",
-        "", *markdown_table(TEST_HEADER, test_rows), "",
-        "GBDT в таблице — локальный повтор авторской модели. У Peng в таблице 10 опубликована RMSE 0,830 п.п. На первых 30 зарядах ячейки № 8 у ReCharge ниже RMSE (0,349 против 0,589 п.п.). В последней трети все пять компонентов ансамбля занижают SoH: средняя ошибка ReCharge −2,48 п.п., GBDT −1,33 п.п.",
-        "", f"![Измеренный SoH, прогнозы и ошибки по циклам двух ячеек XJTU-2C]({folder}/cycle_errors.png)",
-        "", "**Проверка поправки.** На шести батареях разработки сравнили 29 вариантов в трёх фолдах, каждый раз откладывая две ячейки целиком.",
-        "", *markdown_table(VALID_HEADER, valid_rows), "",
-        "На поздних циклах знак смещения различался между валидационными ячейками. Поправка на возраст и замена компонента на GBDT не улучшили обе метрики. Веса ансамбля сохранили. "
-        f"[Все варианты и прогнозы по циклам]({folder}/README.md)", "",
-        "### Как в статьях выбиралась лучшая модель", "",
-        "| Работа | Критерий выбора |", "|---|---|",
-        *[f"| {author} | {explanation} [Источник]({url}) |" for author, explanation, url in SELECTION], "",
-        "Опубликованный минимум Peng — результат сравнения конфигураций на тесте. В ReCharge правило выбора поправки применялось к валидационным батареям. Для проверки переноса поправки потребуется новая выборка, поскольку исходная гипотеза возникла при разборе публичного теста."
-    ])
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check", action="store_true")
@@ -544,14 +447,7 @@ def main():
     base = comparisons()
     update_block(PROJECT_ROOT / "README.md", "latest-online", latest_online(), args.check)
     update_block(PROJECT_ROOT / "README.md", "article-comparison", papers_overview(), args.check)
-    update_block(PROJECT_ROOT / "README.md", "xjtu-2c", xjtu_gap(), args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_table(base), args.check)
-    update_block(PROJECT_ROOT / "README.md", "overview", overview(base), args.check)
-    scaling = scaling_comparison(highlight=True)
-    start = next(i for i, line in enumerate(scaling) if line.startswith("| Масштабирование"))
-    end = scaling.index("", start)
-    update_block(PROJECT_ROOT / "README.md", "scaling-summary", "\n".join(
-        ["Результаты на 68 158 общих циклах Liu. В каждой паре приведены RMSE / MAPE. Числа усреднены по 11 группам. Для каждой группы веса подбирались заново в каждом режиме. [Составы всех групп по режимам](processed_results/full_suite/matched_weights.csv)", "", *scaling[start:end]]), args.check)
 
 
 if __name__ == "__main__":
