@@ -1,5 +1,3 @@
-"""Command interface for soh.yohannes.xjtu_physics_matched."""
-
 if __package__:
     from ._entrypoint import forward
 else:

@@ -19,8 +19,7 @@ from soh.peng_run_data import load_groups
 NEW = ["gbdt_raw", "gbdt_srl", "gbdt_history", "extra_history", "local_pls4", "local_pls8"]
 
 
-def selection(frame, old):
-    names = list(dict.fromkeys([*old, "tabpfn_raw", "tabpfn_history", *NEW]))
+def selection(frame, old, names):
     spans = [1, 8, 24]
     seg = segments_for(frame.cell.to_numpy(), frame.original_row.to_numpy())
     target = frame.target.to_numpy()
@@ -102,7 +101,7 @@ def main():
         weights = group.original["weights"]
         pool = list(dict.fromkeys([*weights, "tabpfn_raw", "tabpfn_history", *NEW]))
         frame = group.validation_frame(pool, new_predictions)
-        plans[group.name], trials = selection(frame.reset_index(), weights)
+        plans[group.name], trials = selection(frame.reset_index(), weights, pool)
         log.extend(dict(group=group.name, **row) for row in trials)
     lock = output/"validation_selection.json"
     if lock.exists() and json.loads(lock.read_bytes()) != plans:

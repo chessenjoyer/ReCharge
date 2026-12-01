@@ -1,5 +1,3 @@
-"""Command interface for soh.xjtu.xjtu_pikan_matched_upgrade."""
-
 if __package__:
     from ._entrypoint import forward
 else:

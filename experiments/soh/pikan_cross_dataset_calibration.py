@@ -1,5 +1,3 @@
-"""Command interface for soh.liu.pikan_cross_dataset_calibration."""
-
 if __package__:
     from ._entrypoint import forward
 else:

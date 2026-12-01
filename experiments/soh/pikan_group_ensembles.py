@@ -1,5 +1,3 @@
-"""Command interface for soh.liu.pikan_group_ensembles."""
-
 if __package__:
     from ._entrypoint import forward
 else:

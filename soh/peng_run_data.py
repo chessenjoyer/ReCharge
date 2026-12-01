@@ -45,8 +45,9 @@ class PengGroup:
             if [c.cell_id for c in source] != fold["source"] or [c.cell_id for c in valid] != fold["valid"]:
                 raise ValueError(f"Validation battery mismatch in {self.name}")
             predictions = predict_new(source, valid, self.api, 0, fold, self.nominal, models)
+            valid_rows = row_index(valid)
             for name, values in predictions.items():
-                frame.loc[row_index(valid), name] = values
+                frame.loc[valid_rows, name] = values
         subset = frame[["target", *models]]
         if not np.isfinite(subset).all().all():
             raise ValueError(f"Incomplete validation matrix in {self.name}")

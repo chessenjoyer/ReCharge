@@ -1,5 +1,3 @@
-"""Command interface for soh.yohannes.xjtu_piekan_article_audit."""
-
 if __package__:
     from ._entrypoint import forward
 else:

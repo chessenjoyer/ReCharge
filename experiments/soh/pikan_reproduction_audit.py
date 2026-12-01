@@ -1,5 +1,3 @@
-"""Command interface for soh.liu.pikan_reproduction_audit."""
-
 if __package__:
     from ._entrypoint import forward
 else:

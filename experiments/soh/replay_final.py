@@ -1,5 +1,3 @@
-"""Command interface for soh.release.replay."""
-
 if __package__:
     from ._entrypoint import forward
 else:

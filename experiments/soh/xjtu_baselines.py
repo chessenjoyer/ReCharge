@@ -1,5 +1,3 @@
-"""Command interface for soh.xjtu.xjtu_baselines."""
-
 if __package__:
     from ._entrypoint import forward
 else:
