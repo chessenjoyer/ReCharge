@@ -7,8 +7,7 @@ import numpy as np
 import pandas as pd
 
 from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
-from soh.release.summary import read_best_observed
-from results_analysis_code.article_tables import article_tables, summary_rows
+from results_analysis_code.article_tables import article_blends, article_tables, blend_text, summary_rows
 from results_analysis_code.xjtu_2c_report import SELECTION
 
 
@@ -27,43 +26,6 @@ def mark_lowest(*cells):
                 if value == best:
                     parts[j][i] = f"**{parts[j][i]}**"
     return [" / ".join(row) for row in parts]
-
-
-def blend_text(weights):
-    if not weights or any(v <= 0 for v in weights.values()) or not np.isclose(sum(weights.values()), 1, rtol=0, atol=1e-5):
-        raise ValueError("Expected positive model weights summing to one")
-    parts = []
-    for name, weight in sorted(weights.items(), key=lambda item: -item[1]):
-        percent = f"{100 * weight:.2f}".rstrip("0").rstrip(".").replace(".", ",")
-        parts.append(f"`{name}` {percent}%")
-    return " + ".join(parts)
-
-
-def article_blends(tables):
-    root = PROCESSED_RESULTS
-    peng = json.loads((root / "peng_tabm/weights.json").read_bytes())
-    recipes = {row["label"]: row["components"] for row in read_best_observed()}
-    # Wang's archive comparison scores the same liu_test_predictions on Wang's matched rows.
-    blends = {"Liu PIKAN · offline": recipes, "Wang PINN · offline": recipes,
-              "Peng · online": {row["unit"]: blend_text(row["cell_bagged"]) for row in peng}}
-    author_rows = pd.read_csv(root / "full_suite/online_authors.csv").query("scored")
-    for author, title in [("liu", "Liu PIKAN · online"), ("wang", "Wang PINN · online")]:
-        blends[title] = {r.group: blend_text(json.loads(r.online_weights))
-                         for r in author_rows[author_rows.author == author].itertuples()}
-    pgkan = pd.read_csv(root / "author_refit/pgkan_online.csv")
-    blends["Zhao PGKAN · online"] = {r.group: blend_text(json.loads(r.weights)) for r in pgkan.itertuples()}
-    yohannes = pd.read_csv(root / "yohannes_chemistries/matched_offline.csv")
-    labels = {"spline": "PLS + сплайны", "ridge": "квадратичный Ridge", "rbf": "PLS + RBF"}
-    chemistries = {r.dataset: blend_text({labels.get(k, k): v["weight"] for k, v in json.loads(r.composition).items()})
-                   for r in yohannes.itertuples()}
-    for ref in ("среднее ошибок", "ансамбль"):
-        blends[f"Yohannes · offline · {ref}"] = chemistries
-    for title, frame in tables.items():
-        if "weights" in frame:
-            blends[title] = {r.group: blend_text(json.loads(r.weights)) for r in frame.itertuples()}
-        if set(frame.group) != set(blends[title]):
-            raise ValueError(f"Model composition does not match the evaluated groups for {title}")
-    return blends
 
 
 def latest_online():
@@ -90,7 +52,7 @@ def latest_online():
 
 def papers_overview():
     tables = article_tables(PROCESSED_RESULTS)
-    blends = article_blends(tables)
+    blends = article_blends(tables, PROCESSED_RESULTS)
     lines = ["Режим относится к ReCharge. RMSE указана в процентных пунктах SoH, MAPE — в процентах. В сводке у каждой группы одинаковый вес. Состав модели выбирался отдельно для каждой группы. Последний столбец показывает пример для XJTU, а раскрываемые таблицы ниже — состав и веса для каждой строки с метриками."]
     def scores(row, prefix):
         return number(row[prefix + "_rmse"]) + " / " + number(row[prefix + "_mape"])

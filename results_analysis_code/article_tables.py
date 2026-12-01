@@ -1,6 +1,11 @@
 """Paired author and ReCharge metrics for the published README and Word report."""
 
+import json
+
+import numpy as np
 import pandas as pd
+
+from soh.release.summary import read_best_observed
 
 
 def article_tables(root):
@@ -76,3 +81,39 @@ def summary_rows(tables):
         means = data.mean(numeric_only=True)
         wins = ((data.our_rmse < data.author_rmse) & (data.our_mape < data.author_mape)).sum()
         yield name, means, f"{wins}/{len(data)}"
+
+
+def blend_text(weights):
+    if not weights or any(v <= 0 for v in weights.values()) or not np.isclose(sum(weights.values()), 1, rtol=0, atol=1e-5):
+        raise ValueError("Expected positive model weights summing to one")
+    parts = []
+    for name, weight in sorted(weights.items(), key=lambda item: -item[1]):
+        percent = f"{100 * weight:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+        parts.append(f"`{name}` {percent}%")
+    return " + ".join(parts)
+
+
+def article_blends(tables, root):
+    peng = json.loads((root / "peng_tabm/weights.json").read_bytes())
+    recipes = {row["label"]: row["components"] for row in read_best_observed()}
+    # Wang's archive comparison scores the same liu_test_predictions on Wang's matched rows.
+    blends = {"Liu PIKAN · offline": recipes, "Wang PINN · offline": recipes,
+              "Peng · online": {row["unit"]: blend_text(row["cell_bagged"]) for row in peng}}
+    author_rows = pd.read_csv(root / "full_suite/online_authors.csv").query("scored")
+    for author, title in [("liu", "Liu PIKAN · online"), ("wang", "Wang PINN · online")]:
+        blends[title] = {r.group: blend_text(json.loads(r.online_weights))
+                         for r in author_rows[author_rows.author == author].itertuples()}
+    pgkan = pd.read_csv(root / "author_refit/pgkan_online.csv")
+    blends["Zhao PGKAN · online"] = {r.group: blend_text(json.loads(r.weights)) for r in pgkan.itertuples()}
+    yohannes = pd.read_csv(root / "yohannes_chemistries/matched_offline.csv")
+    labels = {"spline": "PLS + сплайны", "ridge": "квадратичный Ridge", "rbf": "PLS + RBF"}
+    chemistries = {r.dataset: blend_text({labels.get(k, k): v["weight"] for k, v in json.loads(r.composition).items()})
+                   for r in yohannes.itertuples()}
+    for ref in ("среднее ошибок", "ансамбль"):
+        blends[f"Yohannes · offline · {ref}"] = chemistries
+    for title, frame in tables.items():
+        if "weights" in frame:
+            blends[title] = {r.group: blend_text(json.loads(r.weights)) for r in frame.itertuples()}
+        if set(frame.group) != set(blends[title]):
+            raise ValueError(f"Model composition does not match the evaluated groups for {title}")
+    return blends
