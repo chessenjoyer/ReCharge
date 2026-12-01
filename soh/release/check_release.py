@@ -361,7 +361,7 @@ def check_final_replay(final):
 
 
 def check_presentations(final):
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    readme = (REPO / "BENCHMARKS.md").read_text(encoding="utf-8")
     for name, expected in (("benchmark-table", table71_lines()),
                            ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
         block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]

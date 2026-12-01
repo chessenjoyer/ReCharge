@@ -141,7 +141,7 @@ def load_readme_comparison():
 
 
 def write_readme_comparison():
-    readme = ROOT / "README.md"
+    readme = ROOT / "BENCHMARKS.md"
     content = readme.read_text(encoding="utf-8")
     for name, rows in (("benchmark-table", table71_lines()),
                        ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):

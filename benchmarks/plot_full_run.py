@@ -109,8 +109,27 @@ def main():
     parser.add_argument("--results", type=Path, default=PROCESSED_RESULTS)
     parser.add_argument("--figures", type=Path, default=PROJECT_ROOT / "Figures")
     parser.add_argument("--authors-only", action="store_true", help="Draw the completed Wang and PGKAN comparisons")
+    parser.add_argument("--challenge-only", action="store_true", help="Show changes on the six Peng challenge groups")
     args = parser.parse_args()
     args.figures.mkdir(parents=True, exist_ok=True)
+    if args.challenge_only:
+        frame = pd.read_csv(args.results / "peng_online_challenge/extended_comparison.csv")
+        with paper_style():
+            fig, ax = plt.subplots(figsize=(7.5, 3.5))
+            fig.subplots_adjust(left=.17, bottom=.21, top=.89, right=.96)
+            y = np.arange(len(frame))
+            for metric, label, offset, marker, color in (("rmse_pp", "RMSE", -.12, "o", "#256b80"),
+                                                        ("mape_pct", "MAPE", .12, "s", "#ab5b24")):
+                ax.scatter(frame["gain_pct_macro_"+metric], y+offset, label=label, color=color, marker=marker, s=32)
+            ax.axvline(0, color=".45", lw=.9)
+            ax.grid(axis="x", lw=.5, color=".85")
+            ax.set(yticks=y, yticklabels=frame.unit, xlabel="Снижение ошибки относительно текущего ансамбля, %")
+            ax.yaxis.set_minor_locator(NullLocator())
+            ax.invert_yaxis()
+            ax.legend(loc="lower right", frameon=False)
+            fig.savefig(args.figures / "online_challenge.png", dpi=175)
+            plt.close(fig)
+        return
     if args.authors_only:
         folder = args.results / "author_refit"
         draw_authors(pd.read_csv(folder / "wang_archive.csv"), pd.read_csv(folder / "pgkan_online.csv"),

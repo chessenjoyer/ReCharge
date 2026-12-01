@@ -278,21 +278,92 @@ def format_table(table):
     return "\n".join(lines)
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--check", action="store_true")
-    args = p.parse_args()
-    path = PROJECT_ROOT / "README.md"
+def overview(base):
+    initial = pd.read_csv(PROCESSED_RESULTS / "peng_tabm/summary.csv").query("model == 'new_cell_bagged'").set_index("unit")
+    folder = PROCESSED_RESULTS / "peng_online_challenge"
+    scores = pd.read_csv(folder / "extended_comparison.csv").set_index("unit", verify_integrity=True)
+    per_seed = pd.read_csv(folder / "extended_by_seed.csv")
+    counts = per_seed.query("model == 'current' and seed == 0").set_index("unit", verify_integrity=True)
+    metrics = ["macro_rmse_pp", "macro_mape_pct"]
+    for role, prefix in (("current", "current_"), ("challenger", "new_")):
+        rows = per_seed[per_seed.model == role].set_index(["unit", "seed"], verify_integrity=True)
+        expected = pd.MultiIndex.from_product([scores.index, range(5)], names=["unit", "seed"])
+        if not rows.index.sort_values().equals(expected.sort_values()):
+            raise ValueError("Incomplete paired challenge seeds")
+        medians = rows[metrics].groupby(level="unit").median().loc[scores.index]
+        np.testing.assert_allclose(medians, scores[[prefix+m for m in metrics]], atol=1e-10, rtol=0)
+    missed = initial.index[initial.macro_rmse_pp > base.peng_rmse_pp.reindex(initial.index)]
+    if set(missed) != set(scores.index) or len(scores) != 6:
+        raise ValueError("Challenger must cover all originally losing groups")
+    for key in ("rmse_pp", "mape_pct"):
+        np.testing.assert_allclose(scores["current_macro_"+key], initial.loc[scores.index, "macro_"+key], atol=1e-8, rtol=0)
+    initial_means = initial.mean(numeric_only=True)
+    previous = base.mean(numeric_only=True)
+    lines = ["На 82 тестовых батареях Peng проверили 68 119 циклов. Для каждой батареи рассчитали RMSE и MAPE, "
+             "усреднили по батареям внутри группы и взяли медиану пяти обучающих контекстов. В таблице у 11 групп равный вес.", "",
+             "| Online-модель | RMSE, п.п. SoH ↓ | MAPE, % ↓ |",
+             "|---|---:|---:|",
+             f"| Одиночная модель, выбранная на валидации | {number(previous.single_rmse_pp)} | {number(previous.single_mape_pct)} |",
+             f"| Предыдущий ансамбль с трендами | {number(previous.causal_rmse_pp)} | {number(previous.causal_mape_pct)} |",
+             f"| Текущий ансамбль, до пяти компонентов | **{number(initial_means.macro_rmse_pp)}** | **{number(initial_means.macro_mape_pct)}** |", "",
+             "У текущего ансамбля RMSE ниже опубликованного минимума Peng в 5 из 11 групп. По сравнению с предыдущим ансамблем "
+             "95%-й парный интервал изменения средней RMSE включает ноль. [Все 11 групп, составы и график](BENCHMARKS.md#результаты-полного-прогона)", "",
+             "### Новый online-эксперимент на шести группах", "",
+             "Взяли все шесть групп с RMSE выше минимума Peng. Подбор на тренировочных батареях мог сохранить текущий ансамбль, "
+             "добавить модель или сгладить поток прогнозов. Новые скейлеры обучены на тренировочном контексте. "
+             "Каждая пара в таблице — **RMSE в п.п. SoH / MAPE в %**. В статье Peng для этого сравнения опубликована RMSE.", "",
+             "| Группа | Батарей в тесте | Peng RMSE | Текущий ансамбль | Новый вариант | Изменение на тесте |",
+             "|---|---:|---:|---:|---:|---|"]
+    diff = scores[["new_macro_rmse_pp", "new_macro_mape_pct"]].to_numpy() - scores[["current_macro_rmse_pp","current_macro_mape_pct"]].to_numpy()
+    tolerance = 1e-7
+    for (unit, row), delta in zip(scores.iterrows(), diff, strict=True):
+        label = ("Обе ниже" if (delta < -tolerance).all() else "Обе выше" if (delta > tolerance).all()
+                 else "Совпали" if (np.abs(delta) <= tolerance).all() else "Разнонаправленное")
+        lines.append(f"| {unit} | {counts.at[unit,'test_cells']} | {number(row.peng_rmse_pp)} | {pair(row,'current_macro')} | {pair(row,'new_macro')} | {label} |")
+    means = scores.mean(numeric_only=True)
+    lines += [f"| **Среднее шести** | **{counts.test_cells.sum()} всего** | {number(means.peng_rmse_pp)} | **{pair(means,'current_macro')}** | **{pair(means,'new_macro')}** | |",
+              "", f"Обе ошибки снизились в **{(diff < -tolerance).all(axis=1).sum()} из 6** групп. "
+              f"Новый вариант превзошёл опубликованную RMSE Peng в **{(scores.new_macro_rmse_pp < scores.peng_rmse_pp).sum()} из 6**. "
+              "Группы выбраны после просмотра прежнего публичного теста. Для оценки переноса потребуется новая выборка батарей. "
+              "[Два опыта, веса и результаты по seed](processed_results/peng_online_challenge/README.md)",
+              "", "![Изменение RMSE и MAPE по шести группам. Справа от нуля ошибка уменьшилась.](Figures/online_challenge.png)"]
+    plans = json.loads((folder / "extended_selection.json").read_bytes())
+    lines += ["", "<details>", "<summary>Модели, веса и сглаживание по группам</summary>", "",
+              "| Группа | Компоненты и веса по валидации | Сглаживание |", "|---|---|---|"]
+    for plan in plans:
+        weights = sorted(plan["weights"].items(), key=lambda item: -item[1])
+        components = ", ".join(f"`{model}` " + f"{weight:.1%}".replace(".", ",") for model, weight in weights)
+        span = plan["span"]
+        lines.append(f"| {plan['unit']} | {components} | " + ("Нет" if span == 1 else f"EMA, span {span} с поправкой на запаздывание") + " |")
+    lines += ["", "</details>"]
+    return "\n".join(lines)
+
+
+def update_block(path, marker, body, check):
     text = path.read_text(encoding="utf8")
-    start, end = "<!-- full-suite:start -->", "<!-- full-suite:end -->"
+    start, end = f"<!-- {marker}:start -->", f"<!-- {marker}:end -->"
     before, rest = text.split(start)
     existing, after = rest.split(end)
-    block = "\n\n" + format_table(comparisons()) + "\n\n"
-    if args.check:
+    block = "\n\n" + body + "\n\n"
+    if check:
         if existing != block:
             raise ValueError("The README comparison differs from the released metrics")
     else:
         path.write_text(before + start + block + end + after, encoding="utf8", newline="\n")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--check", action="store_true")
+    args = p.parse_args()
+    base = comparisons()
+    update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_table(base), args.check)
+    update_block(PROJECT_ROOT / "README.md", "overview", overview(base), args.check)
+    scaling = scaling_comparison()
+    start = next(i for i, line in enumerate(scaling) if line.startswith("| Масштабирование"))
+    end = scaling.index("", start)
+    update_block(PROJECT_ROOT / "README.md", "scaling-summary", "\n".join(
+        ["Результаты на 68 158 общих циклах Liu. В каждой паре приведены RMSE / MAPE.", "", *scaling[start:end]]), args.check)
 
 
 if __name__ == "__main__":
