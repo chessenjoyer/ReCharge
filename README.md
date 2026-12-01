@@ -4,7 +4,37 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 [Исследование в Word](benchmarks/reports/SoH_ensembles_supervisor.docx) · [Исследование в PDF](benchmarks/reports/SoH_research_report.pdf) · [Сравнение со статьями](#recharge-и-результаты-статей) · [Описание моделей](#описание-моделей) · [Как подбираются веса](#как-подбираются-веса-ансамбля) · [Как повторить обучение](benchmarks/README.md)
 
-В [дополнительном online-эксперименте на пяти группах Peng](processed_results/peng_validation_challenger/README.md) повторный подбор весов снизил обе ошибки на XJTU-RW и TJU-1. По всем 11 группам средняя RMSE выросла с 0,843 до 0,860 п.п. Ниже приведён основной прогон.
+## Воспроизведение
+
+**Установка.** После клонирования откройте PowerShell в корне ReCharge. Проект требует Python 3.11 или новее. Пример для Python 3.11:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
+**Проверка готовых результатов.** Для этих команд достаточно файлов репозитория. Первая выводит сравнение ReCharge с таблицей 7.1 Liu по 11 группам, вторая сверяет метрики, разбиения и данные ноутбука, третья проверяет автоматически собранные таблицы README.
+
+```powershell
+python -m benchmarks.summary --table final
+python -m benchmarks.check_release
+python -m benchmarks.update_blend_readme --check
+```
+
+**Обучение.** Подготовьте авторские репозитории и данные в `artifacts/article_sources`, локальные веса TabPFN и окружение PyTorch с CUDA. Здесь `--workspace .` означает, что папка `artifacts` находится в корне текущего репозитория. При другом расположении укажите каталог, содержащий `artifacts`. Команда с `--list` печатает план и пути. Следующая запускает обучение и записывает логи в `artifacts/full_run`. [Подготовка данных](Data/README.md) · [Этапы и зависимости](benchmarks/README.md)
+
+```powershell
+python -m pip install -e ".[plots,report,tabpfn,tabm,ncm]"
+python -m benchmarks.full_run --workspace . --output artifacts/full_run --list
+python -m benchmarks.full_run --workspace . --output artifacts/full_run --device cuda
+```
+
+## Последняя проверка online на пяти группах Peng
+
+Основной ансамбль даёт **0,843 п.п. RMSE** в среднем по 11 группам. В первом дополнительном опыте повторный подбор на пяти группах дал **0,860 п.п.** по тем же 11 группам. Во втором опыте выбор с учётом разброса по валидационным батареям сохранил те же веса во всех пяти группах. На TJU-1 результат остался **0,6593 п.п.** против **0,6553** у Peng.
+
+На XJTU-2C проверили сглаживание и локальную регрессию PLS по отдельности. При одинаковых относительных весах остальных компонентов сглаживание снизило тестовую RMSE с **1,0428 до 1,0091**. Добавление PLS к сглаженной смеси снизило валидационную RMSE с **0,3763 до 0,3572**, но повысило тестовую до **1,0927**. Ниже приведены таблицы основного прогона. [Все 11 групп после повторного подбора](processed_results/peng_online_ablation/all_groups.csv) · [Команды подбора и отдельной оценки на тесте](processed_results/peng_online_ablation/README.md)
 
 ## Итоги online-прогона от 1 декабря 2026 года
 
@@ -318,18 +348,6 @@ ReCharge оценивает, какую долю номинальной ёмко
 | Размеры LSTM, GRU, Transformer, KAN и PI-KAN | [Подбор до плато](benchmarks/peng_capacity_plateau.py) · [Метрики всех размеров на валидации](processed_results/online_neural_blends/capacity_curves.csv) |
 | Составы online-ансамблей | [Основной прогон Peng](benchmarks/peng_online_neural_blends.py) · [Подбор по сходству на шести группах](benchmarks/peng_followup_neural_blends.py) · [Итоговые веса и тестовые метрики](processed_results/online_neural_blends/comparisons.csv) |
 | Дипломные материалы | [Ноутбук по Liu](Notebooks/PIKAN_table_7_1.ipynb) · [Обзор статей 2024–2026](benchmarks/SOH_LITERATURE_2024_2026.md) |
-
-## Воспроизведение
-
-Из корня репозитория проверьте опубликованные таблицы и согласованность README с сохранёнными метриками.
-
-```bash
-python -m pip install -e .
-python -m benchmarks.check_release
-python -m benchmarks.update_blend_readme --check
-```
-
-Для пересчёта online-ансамблей на сохранённых разбиениях в инструкции приведены шесть этапов, от обучения сетей до формирования сравнительных таблиц. [Команды и зависимости](benchmarks/README.md#online-сети-и-пересчёт-ансамблей)
 
 ## Описание моделей
 

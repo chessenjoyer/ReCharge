@@ -55,7 +55,7 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 | Сопоставить Liu и Peng | `python -m benchmarks.compare_articles --liu artifacts/final_replay/liu_test_predictions.csv --peng artifacts/peng_matched_xjtu --output artifacts/liu_peng_common_rows` | Пересчитывает ошибки по совпавшим батареям и циклам. [Условия](COMPARISONS.md#liu-pikan-и-peng-tabpfn-на-общих-циклах-xjtu) |
 | Переобучить ансамбль по протоколу Peng | `python -m benchmarks.peng_pipeline --output artifacts/peng_pipeline_online` | Выбирает состав смеси по обучающим батареям Peng, переобучает её на пяти контекстах и сравнивает RMSE с таблицей 10. [Данные и параметры](ARCHITECTURE_SEARCH.md#пайплайн-recharge-в-строгом-online-peng) |
 | Переобучить итоговые модели | `python benchmarks/refit.py --output artifacts/full_refit --verify-refit` | Обучает модели ReCharge по обоим протоколам и сохраняет прогнозы, RMSE и MAPE. |
-| Посмотреть таблицу сравнения | `python -m benchmarks.summary --table final` | Читает опубликованные CSV и выводит сравнение Liu и Yohannes в терминал. |
+| Посмотреть таблицу сравнения | `python -m benchmarks.summary --table final` | Выводит сравнение ReCharge с таблицей 7.1 Liu по 11 группам. |
 | Проверить результаты в репозитории | `python -m benchmarks.check_release` | Сверяет таблицы, разбиения, составы ансамблей и данные ноутбука. |
 | Повторить итоговую оценку | `python -m benchmarks.replay --output artifacts/final_replay` | Проверяет зафиксированные авторские источники, повторно считает ошибки и пишет прогнозы и таблицы в новый каталог. |
 
