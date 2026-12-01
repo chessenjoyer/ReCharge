@@ -27,6 +27,8 @@
 | [peng_causal.py](benchmarks/peng_causal.py) | Train history-aware regressors on Peng Table 10's strict-online cells and contexts. |
 | [peng_cell_stack.py](benchmarks/peng_cell_stack.py) | Fit stacking weights on source OOF forecasts, then evaluate locked weights on Peng's test. |
 | [peng_followup_neural_blends.py](benchmarks/peng_followup_neural_blends.py) | Rebalance the six similarity follow-ups using the new battery-held-out predictions. |
+| [peng_candidates.py](benchmarks/peng_candidates.py) | Парное сравнение пяти кандидатов и подбор веса на валидационных батареях Peng. |
+| [peng_candidate_report.py](benchmarks/peng_candidate_report.py) | Фиксация выбора по OOF и сводка тестовых ошибок. |
 | [peng_online_ablation.py](benchmarks/peng_online_ablation.py) | Validation-only blend refinement and fixed 2 x 2 component ablation for Peng. |
 | [peng_online_challenge.py](benchmarks/peng_online_challenge.py) | Train-only scaled regressors and causal filters on six prespecified Peng cohorts. |
 | [peng_online_neural_blends.py](benchmarks/peng_online_neural_blends.py) | Refit online sequence models and old + new blends on each published Peng split. |

@@ -38,10 +38,14 @@ python -m benchmarks.update_blend_readme --check
 **Обучение.** Подготовьте авторские репозитории и данные в `artifacts/article_sources`, локальные веса TabPFN и окружение PyTorch с CUDA. Здесь `--workspace .` означает, что папка `artifacts` находится в корне текущего репозитория. При другом расположении укажите каталог, содержащий `artifacts`. Команда с `--list` печатает план и пути. Следующая запускает обучение и записывает логи в `artifacts/full_run`. [Подготовка данных](Data/README.md) · [Этапы и зависимости](benchmarks/README.md)
 
 ```powershell
-python -m pip install -e ".[plots,report,tabpfn,tabm,ncm]"
+python -m pip install -e ".[plots,report,tabpfn,tabm,ncm,linear-tree]"
 python -m benchmarks.full_run --workspace . --output artifacts/full_run --list
 python -m benchmarks.full_run --workspace . --output artifacts/full_run --device cuda
 ```
+
+## Эксперимент с опорным циклом Peng
+
+На двух батареях XJTU-satellite валидация дала вес 24% регрессии SVR по отклонениям от медианы первых пяти доступных записей. На тесте RMSE снизилась с 0,8310 до **0,7385 п.п.**, MAPE — с 0,6693 до **0,5902%**. По всем 11 группам выбор из пяти новых моделей повысил среднюю RMSE с 0,8601 до 0,8761 и MAPE с 0,7587 до 0,7835%. Основные результаты ниже приведены для прежних ансамблей. [Таблица 11 групп, график и источники](processed_results/peng_candidates/README.md)
 
 ## Последняя проверка online на пяти группах Peng
 

@@ -1,6 +1,7 @@
 """Peng Table 10 battery splits, strict-online reader, and causal feature views."""
 
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 
@@ -101,13 +102,30 @@ def source_bounds(cells):
     return lower, np.where(span == 0, 1.0, span)
 
 
+def early_reference_delta(values, k=5):
+    """Subtract the median of the first min(k, t+1) observations of this cell."""
+    if k < 1 or not len(values):
+        raise ValueError("Expected a positive reference length and a nonempty battery")
+    delta = np.empty_like(values, dtype=float)
+    warmup = min(k, len(values))
+    for t in range(warmup):
+        delta[t] = values[t] - np.median(values[:t + 1], axis=0)
+    if warmup < len(values):
+        delta[warmup:] = values[warmup:] - np.median(values[:warmup], axis=0)
+    return delta
+
+
 def build_features(cells, lower, span, views, author, *, age_last=True):
     """Use source bounds and per-cell causal history; preserve Peng's layout when age_last=False."""
     normalized = [2 * (cell.X - lower) / span - 1 for cell in cells]
     age = len(author.data.FEATURE_COLS)
     matrices = {}
     for view in views:
-        values = np.concatenate([author.build_xy(x, view, "scaled200") for x in normalized])
+        if view == "median5":
+            values = np.concatenate([np.column_stack((author.build_xy(x, "raw", "scaled200"),
+                                                      early_reference_delta(x))) for x in normalized])
+        else:
+            values = np.concatenate([author.build_xy(x, view, "scaled200") for x in normalized])
         # The same published columns are used. Move age last for the physics derivative.
         if age_last:
             values = np.column_stack((values[:, :age], values[:, age + 1:], values[:, age]))
@@ -117,3 +135,17 @@ def build_features(cells, lower, span, views, author, *, age_last=True):
 
 def cell_rows(cells):
     return np.repeat([c.cell_id for c in cells], [len(c.rows) for c in cells]), np.concatenate([c.rows for c in cells])
+
+def context_features(source, query, author, seed, context, nominal, views):
+    """Fit the scaler on source cells and match the archived subsample exactly."""
+    if {c.cell_id for c in source} & {c.cell_id for c in query}:
+        raise ValueError("Training and evaluation batteries overlap")
+    y = targets(source, nominal)
+    indices, _ = author.subsample(np.arange(len(y)), y, author.context_cap, seed)
+    digest = hashlib.sha256(np.asarray(indices, dtype="<i8").tobytes()).hexdigest()
+    if digest != context["sample_sha256"]:
+        raise ValueError("Training context differs from the published split")
+    bounds = source_bounds(source)
+    train = build_features(source, *bounds, views, author, age_last=False)
+    evaluation = build_features(query, *bounds, views, author, age_last=False)
+    return {name: x[indices] for name, x in train.items()}, y[indices], evaluation

@@ -20,7 +20,9 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--author-device", choices=["release","cpu","cuda"], default="release",
                         help="Use the recorded device for each original network, or set an explicit device")
-    parser.add_argument("--steps", nargs="+", help="Run specific steps in the given order")
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument("--start-at", help="Continue with this stage and all subsequent stages in the same output")
+    stages.add_argument("--steps", nargs="+", help="Run specific steps in the given order")
     parser.add_argument("--resume-peng", action="store_true", help="Continue the Peng HPO stage using its stored protocol")
     parser.add_argument("--list", action="store_true", help="Print the resolved commands without fitting")
     args = parser.parse_args()
@@ -37,9 +39,14 @@ def main():
             selected.extend(key for key in jobs if key in (f"{step}_cpu", f"{step}_cuda"))
         else:
             selected.append(step)
+    if args.start_at:
+        if args.start_at not in selected:
+            parser.error("Unknown stage: " + args.start_at)
+        selected = selected[selected.index(args.start_at):]
     if len(set(selected)) != len(selected) or set(selected) - jobs.keys():
         parser.error("Use distinct steps from: " + ", ".join(jobs))
     env = os.environ.copy()
+    env.setdefault("SKB_DATA_DIRECTORY", str(output / "cache" / "skrub"))
     # Historical scripts import recharge_baseline. Prefer this checkout to any neighbouring editable installation.
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PROJECT_ROOT), str(PROJECT_ROOT / "Model"),
                                                      env.get("PYTHONPATH")]))

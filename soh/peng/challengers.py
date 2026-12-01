@@ -1,15 +1,18 @@
 """Regressors for the battery-held-out Peng follow-up experiments."""
 
-import hashlib
-
-from scipy.spatial.distance import cdist
+from scipy.linalg import cho_factor, cho_solve
+from scipy.spatial.distance import cdist, pdist
 from sklearn.cross_decomposition import PLSRegression
 from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.linear_model import Ridge
 from sklearn.neighbors import NearestNeighbors
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVR
 import numpy as np
+import pandas as pd
 
-from soh.peng.data import build_features, source_bounds, targets
+from soh.peng.data import context_features
 
 
 FOLLOWUP_GROUPS = ("XJTU-2C", "XJTU-RW", "XJTU-3C", "TJU-1", "MIT")
@@ -36,8 +39,49 @@ def local_pls(x, y, q, dim):
     return np.concatenate(chunks)
 
 
+def pls_linear_tree(x, y, query, seed):
+    """Boost small trees with linear leaves on supervised charge-history components."""
+    from lightgbm import LGBMRegressor
+
+    pls = PLSRegression(n_components=min(6, x.shape[1], len(y) - 1)).fit(x, y)
+    model = LGBMRegressor(linear_tree=True, linear_lambda=5.0, num_leaves=7,
+                          n_estimators=120, learning_rate=0.04, min_child_samples=55,
+                          max_bin=63, deterministic=True, force_col_wise=True,
+                          random_state=seed, n_jobs=2, verbosity=-1)
+    columns = [f"pls_{i}" for i in range(pls.n_components)]
+    train = pd.DataFrame(pls.transform(x), columns=columns)
+    test = pd.DataFrame(pls.transform(query), columns=columns)
+    return model.fit(train, y).predict(test)
+
+
+def matern_trend(x, y, query):
+    """Fit a global Ridge trend and a Matern-3/2 residual in source-only PLS coordinates."""
+    pls = PLSRegression(n_components=min(6, x.shape[1], len(y) - 1)).fit(x, y)
+    z = pls.transform(x)
+    scale = np.maximum(z.std(axis=0), 1e-8)
+    z = z / scale
+    q = pls.transform(query) / scale
+    ridge = Ridge(alpha=2.).fit(z, y)
+    length = max(np.median(pdist(z)) / 2, 1e-6)
+
+    def kernel(rows):
+        d = np.sqrt(3.) * cdist(rows, z) / length
+        return (1. + d) * np.exp(-d)
+
+    gram = kernel(z)
+    gram.flat[::len(gram) + 1] += .03
+    alpha = cho_solve(cho_factor(gram), y - ridge.predict(z))
+    prediction = ridge.predict(q)
+    for start in range(0, len(q), 512):
+        part = slice(start, start + 512)
+        prediction[part] += kernel(q[part]) @ alpha
+    return prediction
+
+
 KERNEL_MODELS = ("kernel_raw", "kernel_history")
 MODEL_VIEWS = {
+    "svr_raw": "raw", "svr_first": "srl", "svr_median5": "median5",
+    "pls_linear_tree": "history", "pls_matern": "history",
     "gbdt_raw": "raw", "gbdt_srl": "srl", "gbdt_history": "history",
     "extra_history": "history", "local_pls4": "history", "local_pls8": "history",
     "kernel_raw": "raw", "kernel_history": "history",
@@ -66,27 +110,25 @@ def new_predictions(source, query, api, seed, context, nominal, names):
     models = sorted(set(names).intersection(MODEL_VIEWS))
     if not models:
         return {}
-    if {c.cell_id for c in source} & {c.cell_id for c in query}:
-        raise ValueError("Training and evaluation batteries overlap")
-    truth = targets(source, nominal)
-    indices, _ = api.subsample(np.arange(len(truth)), truth, api.context_cap, seed)
-    digest = hashlib.sha256(np.asarray(indices, dtype="<i8").tobytes()).hexdigest()
-    if digest != context["sample_sha256"]:
-        raise ValueError("Training context differs from the published split")
     views = {MODEL_VIEWS[name] for name in models}
-    bounds = source_bounds(source)
-    train, heldout = [build_features(cells, *bounds, views, api, age_last=False) for cells in (source, query)]
-    y = truth[indices]
+    train, y, heldout = context_features(source, query, api, seed, context, nominal, views)
     predictions = {}
     for name in models:
         view = MODEL_VIEWS[name]
-        x, q = train[view][indices], heldout[view]
+        x, q = train[view], heldout[view]
         if name.startswith("gbdt_"):
             values = api.models["gbdt"](x, y, q, seed)
         elif name == "extra_history":
             model = ExtraTreesRegressor(n_estimators=120, min_samples_leaf=3, max_features=.8,
                                         n_jobs=2, random_state=seed)
             values = model.fit(x, y).predict(q)
+        elif name.startswith("svr_"):
+            model = make_pipeline(StandardScaler(), SVR(kernel="rbf", C=10., epsilon=.001, gamma="scale"))
+            values = model.fit(x, y).predict(q)
+        elif name == "pls_matern":
+            values = matern_trend(x, y, q)
+        elif name == "pls_linear_tree":
+            values = pls_linear_tree(x, y, q, seed)
         elif name in KERNEL_MODELS:
             values = radial_pls(x, y, q)
         else:

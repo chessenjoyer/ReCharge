@@ -106,6 +106,12 @@ def commands(workspace, output, device, pgkan, author_device="release", include_
                            "--peng", output / "peng", "--tabm", output / "tabm", "--output", suite / "online_authors.csv"],
         "peng_neural": ["benchmarks.peng_online_neural_blends", "--sources", sources, "--reference", output / "peng",
                         "--tabm", output / "tabm", "--output", output / "peng_neural", "--device", device],
+        **{f"peng_{model}": ["benchmarks.peng_candidates", "--artifacts", artifacts,
+                             "--run-dir", output, "--model", model,
+                             "--output", published / "peng_candidates" / model]
+           for model in ("pls_linear_tree", "pls_matern", "svr_raw", "svr_first", "svr_median5")},
+        "peng_candidate_freeze": ["benchmarks.peng_candidate_report", "freeze", published / "peng_candidates"],
+        "peng_candidate_report": ["benchmarks.peng_candidate_report", "report", published / "peng_candidates"],
         "peng_followup_neural": ["benchmarks.peng_followup_neural_blends", "--sources", sources, "--reference", output / "peng",
                                  "--tabm", output / "tabm", "--run", output / "peng_neural", "--output", output / "followup_neural"],
         "pgkan_neural": ["benchmarks.pgkan_neural_blends", "--source", artifacts / LIU_CHECKOUT, "--baseline", output / "pgkan_online",

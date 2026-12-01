@@ -72,7 +72,7 @@ class PengGroup:
             yield seed, frame, neural.selected
 
 
-def load_groups(artifacts, names, run_dir=None):
+def load_groups(artifacts, names=None, run_dir=None):
     """Read a full_run output, or the three published run directories in artifacts."""
     if run_dir is None:
         reference = artifacts / "soh_peng_full_20261201"
@@ -87,6 +87,8 @@ def load_groups(artifacts, names, run_dir=None):
     api = author_api(repo.resolve())
     archive, _ = article_archive(repo)
     groups = {name: (dataset, batch) for name, dataset, batch in api.data.FIT_UNITS}
+    if names is None:
+        names = list(groups)
     for name in names:
         ref, tab, neural = reference / name, tabular / name, neural_run / name
         ds, batch = groups[name]

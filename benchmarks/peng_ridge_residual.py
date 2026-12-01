@@ -1,7 +1,6 @@
 """Compare Ridge, boosting and a boosted Ridge residual on Peng's held-out cells."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
@@ -13,7 +12,7 @@ from threadpoolctl import threadpool_limits
 
 from soh.architecture_search import summarize
 from soh.peng.challengers import FOLLOWUP_GROUPS
-from soh.peng.data import build_features, source_bounds, targets
+from soh.peng.data import context_features
 from soh.peng.run_data import load_groups
 
 MODELS = ["base_ridge", "boost", "correction"]
@@ -33,17 +32,8 @@ def fit_predict(x_train, y_train, x_eval, seed):
 
 def forecasts(train, query, api, seed, context, nominal, models):
     """Use the same training rows and feature order as the benchmark ensemble."""
-    y_train = targets(train, nominal)
-    rows, _ = api.subsample(np.arange(len(y_train)), y_train, api.context_cap, seed)
-    sample_hash = hashlib.sha256(np.asarray(rows, dtype="<i8").tobytes()).hexdigest()
-    if sample_hash != context["sample_sha256"]:
-        raise ValueError("Different training context")
-    lower, span = source_bounds(train)
-
-    def features(cells):
-        return build_features(cells, lower, span, ["history"], api, age_last=False)["history"]
-
-    return fit_predict(features(train)[rows], y_train[rows], features(query), seed)
+    train_x, y, query_x = context_features(train, query, api, seed, context, nominal, ["history"])
+    return fit_predict(train_x["history"], y, query_x["history"], seed)
 
 
 def score(frame, prediction):
