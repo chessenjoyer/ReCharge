@@ -4,6 +4,8 @@ ReCharge оценивает, какую долю номинальной ёмко
 
 [Исследование в Word](benchmarks/reports/SoH_ensembles_supervisor.docx) · [Исследование в PDF](benchmarks/reports/SoH_research_report.pdf) · [Сравнение со статьями](#recharge-и-результаты-статей) · [Описание моделей](#описание-моделей) · [Как подбираются веса](#как-подбираются-веса-ансамбля) · [Как повторить обучение](benchmarks/README.md)
 
+В [дополнительном online-эксперименте на пяти группах Peng](processed_results/peng_validation_challenger/README.md) повторный подбор весов снизил обе ошибки на XJTU-RW и TJU-1. По всем 11 группам средняя RMSE выросла с 0,843 до 0,860 п.п. Ниже приведён основной прогон.
+
 ## Итоги online-прогона от 1 декабря 2026 года
 
 <!-- latest-online:start -->
