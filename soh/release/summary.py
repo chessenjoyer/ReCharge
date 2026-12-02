@@ -11,18 +11,18 @@ from soh.constants import (
 )
 
 
-def read_csv(relative_path):
-    path = ROOT / relative_path
+def read_csv(relative_path, root=ROOT):
+    path = root / relative_path
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8", newline="") as source:
         return list(csv.DictReader(source))
 
 
-def read_final():
-    return read_csv("history_guard/comparison.csv")
+def read_final(root=ROOT):
+    return read_csv("history_guard/comparison.csv", root)
 
 
-def read_wide_observed():
+def read_wide_observed(root=ROOT):
     """Compare saved full-history runs on the matched test of Table 7.1."""
     configurations = {
         "XJTU_B1": "PIKAN · SmoothedMAPE",
@@ -38,12 +38,12 @@ def read_wide_observed():
         "HUST": "Профильный ансамбль",
     }
     sources = {
-        "full_history/all_model_metrics.csv.gz": read_csv("full_history/all_model_metrics.csv.gz"),
-        "history_guard/smoothing_candidates.csv": read_csv("history_guard/smoothing_candidates.csv"),
+        "full_history/all_model_metrics.csv.gz": read_csv("full_history/all_model_metrics.csv.gz", root),
+        "history_guard/smoothing_candidates.csv": read_csv("history_guard/smoothing_candidates.csv", root),
     }
-    nested = json.loads((ROOT / "full_history/displayed_recipe_components.json").read_text(encoding="utf-8"))
+    nested = json.loads((root / "full_history/displayed_recipe_components.json").read_text(encoding="utf-8"))
     results = []
-    for row in read_final():
+    for row in read_final(root):
         label = row["label"]
         limits = [min(float(row[f"paper_{m}"]), float(row[f"exact_paper_{m}"])) for m in METRICS]
         reference = [float(row[f"new_{m}"]) for m in METRICS]
@@ -97,10 +97,10 @@ def read_wide_observed():
     return results
 
 
-def read_replay_recipes():
-    rows = read_wide_observed()
+def read_replay_recipes(root=ROOT):
+    rows = read_wide_observed(root)
     source = "full_history/compact_five/comparison.csv"
-    compact = {row["label"]: row for row in read_csv(source)}
+    compact = {row["label"]: row for row in read_csv(source, root)}
     for row in rows:
         label = row["label"]
         if label not in compact:
@@ -126,9 +126,9 @@ def read_replay_recipes():
     return rows
 
 
-def read_best_observed():
-    fresh = {row["label"]: row for row in read_csv("full_refit/liu.csv")}
-    rows = read_replay_recipes()
+def read_best_observed(root=ROOT):
+    fresh = {row["label"]: row for row in read_csv("full_refit/liu.csv", root)}
+    rows = read_replay_recipes(root)
     if set(fresh) != {row["label"] for row in rows}:
         raise ValueError("Full refit must cover every published Liu group")
     for row in rows:

@@ -18,7 +18,7 @@ def pair(r, name):
     return f"{fmt(r[name + '_rmse_pp'])} / {fmt(r[name + '_mape_pct'])}"
 
 
-def table(doc, headers, records, widths, *, size=10):
+def table(doc, headers, records, widths, *, size=10, padding=3):
     tbl = doc.add_table(rows=1, cols=len(headers))
     tbl.autofit = False
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -29,8 +29,8 @@ def table(doc, headers, records, widths, *, size=10):
         for j, (cell, value, width) in enumerate(zip(cells, row, widths, strict=True)):
             cell.width = Inches(width)
             p = cell.paragraphs[0]
-            p.paragraph_format.space_after = Pt(3)
-            p.paragraph_format.space_before = Pt(3)
+            p.paragraph_format.space_after = Pt(padding)
+            p.paragraph_format.space_before = Pt(padding)
             if j and i:
                 p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if width < 1.8 else WD_ALIGN_PARAGRAPH.LEFT
             for fragment in re.split(r"(\*\*.*?\*\*)", str(value)):
