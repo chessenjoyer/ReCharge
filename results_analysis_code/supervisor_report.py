@@ -12,8 +12,6 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
-from benchmarks.plot_supervisor import plot_gain
-from benchmarks.update_blend_readme import REPORT_SECTIONS, overall_scores, report_protocols
 from results_analysis_code import published_table as publication
 from results_analysis_code.paper_selection import SELECTION
 from results_analysis_code.word_tables import page, source_link, table
@@ -71,10 +69,9 @@ def new_document():
     return doc
 
 
-def introduction(doc, peng, files, figure):
+def introduction(doc, peng, overall, files, figure):
     doc.add_paragraph("ReCharge   /   Отчёт для научного руководителя   /   2 декабря 2026")
     doc.add_paragraph(doc.core_properties.title, style="Title")
-    overall = publication.summary(peng, overall_scores(peng))
     gain = 100 * (1 - overall.our_rmse / overall.paper_rmse_pp)
     wins = publication.wins(peng, "our").split(" · ")[0]
     counts = pd.read_csv(files / "architecture_search/peng_tuned_comparison.csv")
@@ -82,6 +79,13 @@ def introduction(doc, peng, files, figure):
                       f"RMSE ансамбля составила {number(overall.our_rmse)} п.п. SoH. Среднее минимумов из таблицы 10 "
                       f"составило {number(overall.paper_rmse_pp)} п.п. Снижение ошибки — {number(gain, 1)}%. "
                       f"Ансамбль точнее в {wins.replace('/', ' из ')} групп. Тестовая MAPE ReCharge — {number(overall.our_mape)}%.")
+    experiment = files / "peng_online_selection/comparison.csv"
+    if experiment.is_file():
+        comparison = pd.read_csv(experiment)
+        old = comparison[["test_current_rmse_pp", "test_current_mape_pct"]].mean()
+        doc.add_paragraph(f"На тех же батареях предыдущий ансамбль ReCharge давал {number(old.iloc[0])} / "
+                          f"{number(old.iloc[1])} (RMSE / MAPE). Состав моделей и способ обработки прогноза "
+                          f"выбирали отдельно для каждой группы по валидации.")
     doc.add_heading("Какой прогноз проверяли", level=2)
     doc.add_paragraph("Модель оценивает SoH отдельной литий-ионной ячейки в текущем цикле по данным зарядки. "
                       "Например, разрядная ёмкость 1,80 А·ч при номинале 2,00 А·ч даёт эталонный SoH 90%. "
@@ -89,8 +93,6 @@ def introduction(doc, peng, files, figure):
                       "В Stanford эталоном служит нормированная кривая, построенная по диагностическим измерениям.")
     doc.add_paragraph("В режиме online используются только завершённые к моменту оценки измерения. В offline доступна вся "
                       "зарегистрированная история тестовой ячейки. Для решения эксплуатационной задачи основной результат даёт online.")
-    gains = pd.DataFrame({"unit": peng.group, "causal_gain_vs_peng_pct": 100 * (1 - peng.our_rmse / peng.paper_rmse_pp)})
-    plot_gain(gains, figure)
     doc.add_picture(str(figure), width=Inches(6.6))
     doc.add_paragraph("Рисунок 1. Положительное значение означает меньшую RMSE у ReCharge. "
                       "Каждая полоса сравнивает модели внутри одного режима испытаний.", style="Caption")
@@ -103,17 +105,16 @@ def introduction(doc, peng, files, figure):
     source_link(doc.add_paragraph("Опубликованные модели и числа — Bo Peng, таблица 10."), "https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010")
 
 
-def methods(doc, protocols, files):
+def methods(doc, sections, summaries, files):
     page(doc, "Протоколы и условия сравнения")
     doc.add_paragraph("В статье и у ReCharge могут совпадать названия наборов и различаться метки, тестовые циклы, "
                       "момент прогноза и способ усреднения. Итоги ниже относятся к указанным разбиениям. "
                       "«Спр.» отмечает опубликованную цифру из другого протокола или с другим охватом. "
                       "В строке сводки объединены группы с разными моделями и весами. Номер приложения отсылает к выбранным составам.")
     rows = []
-    for mode, entries in REPORT_SECTIONS.items():
+    for mode, entries in sections.items():
         for key, label in entries:
-            data, _ = protocols[key]
-            row = publication.summary(data, overall_scores(data))
+            row = summaries[key]
             paper, ensemble, single = publication.tests(row, ["our", "single"])
             rows.append([f"{label}\n{mode.lower()} · прил. {len(rows) + 1}", paper.replace(" (справочно)", "\nспр."), pair(row, "our_val"), ensemble,
                          pair(row, "single_val"), single])
@@ -140,7 +141,7 @@ def methods(doc, protocols, files):
                           "Контроль — предыдущий ансамбль ReCharge на тех же батареях.")
 
 
-def design(doc):
+def design(doc, files):
     page(doc, "Методика и ограничения")
     doc.add_heading("Из зарядки в признаки", level=2)
     doc.add_paragraph("В опытах Peng для одного цикла доступны 16 агрегатов зарядки. Табличные модели получают "
@@ -158,6 +159,11 @@ def design(doc):
                       "Для новых смесей уточняем веса переносами по одному процентному пункту. Выбор учитывает обе "
                       "ошибки и разброс изменений между батареями. Одиночную модель выбираем по RMSE всех валидационных циклов "
                       "группы, при равенстве — по MAPE. На тесте применяем зафиксированные веса и выбранный причинный фильтр.")
+    if (files / "peng_online_selection/plans.json").is_file():
+        doc.add_paragraph("На заключительном этапе сравнили новые методы с исходным ансамблем каждой группы Peng. "
+                          "По всем её валидационным циклам рассчитали относительное снижение RMSE и MAPE. "
+                          "Выбрали метод с наибольшим из меньших двух выигрышей. Если ни один вариант не снизил "
+                          "обе ошибки, сохранили исходный ансамбль. Решения по всем группам зафиксировали до расчёта теста.")
     doc.add_heading("Граница доказательства", level=2)
     doc.add_paragraph("Публичные тестовые батареи уже изучались по ходу исследований. Даже при подборе весов Peng только на "
                       "валидации результаты нуждаются в проверке на новой партии. В offline Liu и Wang семь из одиннадцати "
@@ -167,7 +173,7 @@ def design(doc):
     doc.add_paragraph("Для диплома вклад физической компоненты стоит проверять отдельным парным экспериментом. Следует "
                       "заранее зафиксировать состав ансамбля, сравнить его с физической поправкой и без неё на одних батареях "
                       "и оценить разброс по ячейкам. Текущий результат всего ансамбля не позволяет приписать выигрыш одному фильтру.")
-    source_link(doc.add_paragraph("Алгоритм подбора весов и правила выбора модели."), REPO + "/blob/main/processed_results/peng_cnn_blend/README.md")
+    source_link(doc.add_paragraph("Алгоритм подбора весов базовых ансамблей."), REPO + "/blob/main/processed_results/peng_cnn_blend/README.md")
 
 
 def author_selection(doc):
@@ -190,7 +196,7 @@ def author_selection(doc):
             source_link(links, url, title)
 
 
-def bibliography(doc):
+def bibliography(doc, files):
     page(doc, "Источники и воспроизводимость")
     for paper, (citation, doi) in PAPERS.items():
         source_link(doc.add_paragraph(citation), "https://doi.org/" + doi)
@@ -200,9 +206,12 @@ def bibliography(doc):
                       "протокола и каждой группы указаны таблица статьи, точность округления и сопоставимость метрик.")
     for label, file in [
         ("Реестр опубликованных метрик.", "processed_results/selections/published_article_metrics.csv"),
-        ("Состав ансамблей Peng, веса и фильтры.", "processed_results/peng_cnn_blend/plans.json"),
+        ("Состав базовых ансамблей Peng, веса и фильтры.", "processed_results/peng_cnn_blend/plans.json"),
         ("Порядок запуска, зависимости и описание входных данных.", "GUIDE.md")]:
         source_link(doc.add_paragraph(label), REPO + "/blob/main/" + file)
+    if (files / "peng_online_selection/plans.json").is_file():
+        source_link(doc.add_paragraph("Итоговые решения по группам Peng и параметры выбранных методов."),
+                    REPO + "/blob/main/processed_results/peng_online_selection/plans.json")
     doc.add_paragraph("В приложениях 1–9 приведены метрики и модели для каждой группы. "
                       "Каждый процент в составе ансамбля показывает вклад компоненты в прогноз. Проценты округлены. Для TabM указан общий вес двух выходов. Прочерк означает, что опубликованное значение не подтверждено.")
 
@@ -235,19 +244,37 @@ def appendix(doc, protocols):
               [1.57, 1.12, 1.11, 1.11, 1.11, 1.11, 3.60], size=9.25, padding=1)
 
 
-def current_report(files, out):
+def prepare_inputs(files, figure):
+    """Build the same group scores and figure that accompany the public benchmark."""
+    from benchmarks.plot_supervisor import plot_gain
+    from benchmarks.update_blend_readme import REPORT_SECTIONS, overall_scores, report_protocols
+
     protocols = report_protocols(files)
     peng, _ = protocols["Peng · online"]
+    gains = pd.DataFrame({"unit": peng.group, "causal_gain_vs_peng_pct": 100 * (1 - peng.our_rmse / peng.paper_rmse_pp)})
+    plot_gain(gains, figure)
+    summaries = {key: publication.summary(data, overall_scores(data)) for key, (data, _) in protocols.items()}
+    return protocols, REPORT_SECTIONS, summaries
+
+
+def write_report(files, out, figure, protocols, sections, summaries):
+    """Render the prepared study tables and figure with the Word runtime."""
+    peng, _ = protocols["Peng · online"]
     doc = new_document()
-    with TemporaryDirectory() as path:
-        introduction(doc, peng, files, Path(path) / "peng.png")
-    methods(doc, protocols, files)
+    introduction(doc, peng, summaries["Peng · online"], files, figure)
+    methods(doc, sections, summaries, files)
     author_selection(doc)
-    design(doc)
-    bibliography(doc)
+    design(doc, files)
+    bibliography(doc, files)
     appendix(doc, protocols)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(out)
+
+
+def current_report(files, out):
+    with TemporaryDirectory() as path:
+        figure = Path(path) / "peng.png"
+        write_report(files, out, figure, *prepare_inputs(files, figure))
 
 
 def create(files, figures, physics, out):

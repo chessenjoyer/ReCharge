@@ -186,6 +186,18 @@ def dataset_table(data, blends, *, yohannes=False, ensemble="our", collapsible=F
     return [source, "", *score_table("Группа", rows)]
 
 
+def peng_recipe(weights, processing):
+    recipe = blend_text(weights)
+    if processing.get("holt_span", 1) > 1:
+        recipe += f"<br>Холт ({processing['holt_span']})"
+    if lag := processing.get("lag_correction"):
+        direction = ", только при снижении" if lag["downward_only"] else ""
+        recipe += f"<br>EMA с поправкой на запаздывание ({lag['span']}{direction})"
+    if processing.get("damage_filter"):
+        recipe += "<br>Фильтр износа и восстановления"
+    return recipe
+
+
 def selected_peng(reference, files=PROCESSED_RESULTS):
     """Load the selected forecasts, pooled validation, model weights and causal filters."""
     folder = files / "peng_cnn_blend"
@@ -219,17 +231,52 @@ def selected_peng(reference, files=PROCESSED_RESULTS):
         count = component_count(weights)
         if count != plan["model_count"] or not 1 <= count <= MAX_ENSEMBLE_MODELS:
             raise ValueError(f"Incorrect number of model heads for {group}")
-        recipe = blend_text(weights)
-        processing = plan["postprocessing"]
-        if processing.get("holt_span", 1) > 1:
-            recipe += f"<br>Холт ({processing['holt_span']})"
-        if lag := processing.get("lag_correction"):
-            direction = ", только при снижении" if lag["downward_only"] else ""
-            recipe += f"<br>EMA с поправкой на запаздывание ({lag['span']}{direction})"
-        if processing.get("damage_filter"):
-            recipe += "<br>Фильтр износа и восстановления"
-        recipes[group] = recipe
+        recipes[group] = peng_recipe(weights, plan["postprocessing"])
     return current.reset_index(), recipes
+
+
+def peng_online_methods(released, files):
+    """Apply the validation-selected method and keep the original singleton comparator."""
+    folder = files / "peng_online_selection"
+    if not folder.exists():
+        return released
+    table, previous = released
+    groups = table.set_index("group", verify_integrity=True).copy()
+    scores = pd.read_csv(folder / "comparison.csv").set_index("group", verify_integrity=True)
+    plans = json.loads((folder / "plans.json").read_bytes())
+    if set(groups.index) != set(scores.index) or set(groups.index) != set(plans):
+        raise ValueError("Incomplete Peng online method comparison")
+    scores = scores.loc[groups.index]
+    metrics = ["our_val_rmse", "our_val_mape", "our_rmse", "our_mape"]
+    def columns(role):
+        return [f"{split}_{role}_{key}" for split in ("val", "test") for key in ("rmse_pp", "mape_pct")]
+    np.testing.assert_allclose(groups[metrics], scores[columns("current")], atol=2e-6, rtol=0)
+    if not np.isfinite(scores[columns("selected")]).all().all():
+        raise ValueError("Missing selected Peng scores")
+    groups[metrics] = scores[columns("selected")].to_numpy()
+    recipes = dict(previous)
+    for group, entry in plans.items():
+        method, cfg = entry["method"], entry["config"]
+        if scores.at[group, "method"] != method:
+            raise ValueError(f"{group}: method differs from the frozen validation plan")
+        if method == "current":
+            continue
+        if method == "peng_conditional_blend":
+            regions = {"all": "все циклы", "below": "низкий SoH", "above": "высокий SoH"}
+            who = "медиана компонент" if cfg["expert"] == "median" else cfg["expert"]
+            detail = f"{who}, доля до {cfg['share']:.0%} ({regions[cfg['region']]})"
+        elif method == "peng_innovation_filter":
+            when = "с учётом разногласия моделей" if cfg["gate"] == "disagreement" else "на каждом цикле"
+            detail = f"локальный тренд, блок {cfg['block']}, доля {cfg['strength']:.0%} {when}"
+        else:
+            # Trained challengers supply the complete, capped and renormalised ensemble.
+            weights = cfg["weights"]
+            if not 1 <= component_count(weights) <= MAX_ENSEMBLE_MODELS:
+                raise ValueError(f"{group}: invalid ensemble size")
+            recipes[group] = peng_recipe(weights, cfg.get("postprocessing", {}))
+            detail = "доли зафиксированы по валидации"
+        recipes[group] += "<br>" + detail
+    return groups.reset_index(), recipes
 
 
 def selected_zhao(released, files):
@@ -297,7 +344,7 @@ def report_protocols(files=PROCESSED_RESULTS, *, released=None):
         released = released_protocols(files)
     current = {name: released[name] for comparisons in REPORT_SECTIONS.values() for name, _ in comparisons}
     name = "Peng · online"
-    current[name] = selected_peng(current[name][0], files)
+    current[name] = peng_online_methods(selected_peng(current[name][0], files), files)
     name = "Zhao PGKAN · online"
     current[name] = selected_zhao(current[name], files)
     return current
@@ -367,7 +414,7 @@ def papers_overview():
                   "В таблице 10 Peng для каждой группы выделен лучший из восьми результатов на тесте. В ReCharge одиночную модель выбираем по RMSE на всех валидационных циклах группы, при равенстве — по MAPE. Рассмотрено от 39 до 42 кандидатов на группу. На тесте даём батареям равный вес внутри группы и берём медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv) · [Как авторы выбирали модели](#как-авторы-выбирали-модели)", ""])
     groups, recipes = current["Peng · online"]
     lines.extend(dataset_table(groups, recipes, collapsible=True))
-    lines.extend(["", "Веса ансамбля подбираем по трём валидационным фолдам с разделением по батареям. Сумма весов равна единице, в ансамбле до пяти моделей. [Алгоритм подбора](processed_results/peng_cnn_blend/README.md#как-выбираем-модели-и-веса) · [Зафиксированные веса](processed_results/peng_cnn_blend/plans.json)", "",
+    lines.extend(["", "Базовые веса подобраны на трёх валидационных фолдах по батареям. В ансамбле до пяти моделей. В Peng также проверены условные веса и причинный фильтр. Веса в строке относятся к исходной смеси, следующая строка указывает применённую поправку. [Базовые веса](processed_results/peng_cnn_blend/plans.json) · [Выбор по валидации](processed_results/peng_online_selection/README.md#как-выбирали-модели) · [Итоговые параметры](processed_results/peng_online_selection/plans.json)", "",
                   "### Когда можно оценить SoH в режиме online", "",
                   "У Peng, Liu, Wang и Zhao для оценки текущего цикла нужны признаки его зарядки. В опытах Yohannes до заряда используем семь признаков последней завершённой зарядки и историю до неё. После заряда доступны признаки текущей зарядки. Этот режим также охватывает первую запись батареи. [Признаки и разбиения Yohannes](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)", "",
                   "### Другие исследования", "",

@@ -51,10 +51,14 @@ def plot_gain(scores, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=PROJECT_ROOT / "processed_results"
-                        / "architecture_search" / "peng_online_comparison.csv")
+                        / "peng_online_selection" / "comparison.csv")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    plot_gain(pd.read_csv(args.scores), args.output)
+    scores = pd.read_csv(args.scores)
+    if "test_selected_rmse_pp" in scores:
+        scores = pd.DataFrame({"unit": scores.group,
+                               "causal_gain_vs_peng_pct": 100 * (1 - scores.test_selected_rmse_pp / scores.paper_rmse_pp)})
+    plot_gain(scores, args.output)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,29 @@
 
 Для запуска начните с [гайда](GUIDE.md). Здесь можно найти назначение конкретного файла или названия его основных функций.
 
+## Текущие эксперименты Peng online
+
+| Файл | Назначение |
+|---|---|
+| [benchmarks/peng_online_selection.py](benchmarks/peng_online_selection.py) | Выбирает семейство отдельно для каждой группы по двум валидационным метрикам и оценивает зафиксированный план. |
+| [benchmarks/peng_conditional_blend.py](benchmarks/peng_conditional_blend.py) | Проверяет зависимость веса одного прогноза от оценки SoH в текущем цикле. |
+| [benchmarks/peng_innovation_filter.py](benchmarks/peng_innovation_filter.py) | Проверяет фильтр локального тренда с учётом разногласия моделей. |
+| [benchmarks/peng_health_marker.py](benchmarks/peng_health_marker.py) | Запускает поиск переносимого монотонного индикатора среди зарядных признаков. |
+| [benchmarks/peng_increment_observer.py](benchmarks/peng_increment_observer.py) | Проверяет регрессию изменений SoH с подвижной точкой отсчёта. |
+| [benchmarks/peng_charge_partition.py](benchmarks/peng_charge_partition.py) | Проверяет признаки фаз постоянного тока и постоянного напряжения. |
+| [benchmarks/peng_robust_boost.py](benchmarks/peng_robust_boost.py) | Запускает бустинг по сплайнам, внутрибатарейные приращения и аугментацию mixup. |
+| [soh/peng/cell_mixup.py](soh/peng/cell_mixup.py) | Подбирает пары обучающих батарей с близким SoH для аугментации. |
+| [soh/peng/conditional_blend.py](soh/peng/conditional_blend.py) | Считает зависящие от состояния веса по текущим прогнозам компонент. |
+| [soh/peng/charge_partition.py](soh/peng/charge_partition.py) | Строит признаки CC и CV по зарядным измерениям. |
+| [soh/peng/health_marker.py](soh/peng/health_marker.py) | Определяет знак и форму монотонной зависимости SoH внутри обучающих фолдов. |
+| [soh/peng/increment_observer.py](soh/peng/increment_observer.py) | Оценивает изменение SoH между двумя наблюдаемыми зарядами. |
+| [soh/peng/innovation_filter.py](soh/peng/innovation_filter.py) | Вычисляет и проверяет поправку к прогнозу по двум последним блокам. |
+| [soh/peng/observer_evaluation.py](soh/peng/observer_evaluation.py) | Сравнивает зафиксированные наблюдатели по батареям и запускам. |
+| [soh/peng/robust_boost.py](soh/peng/robust_boost.py) | Обучает аддитивный бустинг по зарядным признакам со штрафом за смещение по ячейкам. |
+| [soh/peng/within_cell.py](soh/peng/within_cell.py) | Обучает модели изменений внутри батареи и линейной экстраполяции. |
+| [soh/peng/candidate_benchmark.py](soh/peng/candidate_benchmark.py) | Готовит валидационные и тестовые выборки для сравнения зарядных индикаторов. |
+| [results_analysis_code/plot_peng_selection.py](results_analysis_code/plot_peng_selection.py) | Строит график изменений RMSE и MAPE по группам Peng. |
+
 ## Model/recharge_baseline
 
 | Файл | Назначение |

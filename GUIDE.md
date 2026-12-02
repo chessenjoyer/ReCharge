@@ -30,6 +30,22 @@
 
 ## В каком порядке читать код
 
+Для текущего результата Peng начните с [сравнения 11 групп](processed_results/peng_online_selection/README.md). Команда `python -m benchmarks.peng_online_selection` воспроизводит отбор и тестовые метрики по опубликованным прогнозам. `python -m results_analysis_code.plot_peng_selection` строит график выигрышей и регрессий относительно предыдущего ансамбля.
+
+Чтобы повторить обучение и расчёты восьми семейств, укажите корень подготовленных архивов базовых прогнозов вместо `artifacts`:
+
+```bash
+python -m benchmarks.peng_conditional_blend --artifacts artifacts
+python -m benchmarks.peng_innovation_filter --artifacts artifacts
+python -m benchmarks.peng_charge_partition --artifacts artifacts
+python -m benchmarks.peng_health_marker --artifacts artifacts
+python -m benchmarks.peng_increment_observer --artifacts artifacts
+python -m benchmarks.peng_robust_boost --family shape --artifacts artifacts
+python -m benchmarks.peng_robust_boost --family within --artifacts artifacts
+python -m benchmarks.peng_robust_boost --family mixup --artifacts artifacts
+python -m benchmarks.peng_online_selection
+```
+
 Начните с [итогового отчёта Peng](processed_results/peng_physics_final/README.md). Столбцы `selected_rmse` и `selected_mape` в [сводной таблице](processed_results/peng_physics_final/comparison.csv) относятся к варианту, выбранному на валидации. Столбцы с `_alone` показывают, как каждый регрессор работает самостоятельно.
 
 | Шаг | Файл | Что смотреть |
