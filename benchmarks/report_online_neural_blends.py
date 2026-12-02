@@ -10,18 +10,13 @@ import pandas as pd
 from benchmarks.compare_online_authors import ONLINE_MODEL, compare
 from soh.sequence_models import FAMILIES
 from benchmarks.update_blend_readme import mark_lowest
-from results_analysis_code.article_tables import blend_text, number
+from results_analysis_code.article_tables import blend_text, display_weights, number
 from results_analysis_code.peng_plot import plot_current_peng
 from soh.metrics import summarize
 from soh.constants import LIU_COHORTS, PROCESSED_RESULTS, TABLE71_BLENDS_NAMES
 from soh.yohannes.chemistry_data import FOLDERS
 
 METRICS = ["macro_rmse_pp","macro_mape_pct"]
-
-
-def display_weights(plan):
-    names = {"lstm":"LSTM","gru":"GRU","transformer":"Transformer","kan":"KAN","kan_pi":"PI-KAN"}
-    return {f"{names[k]} (ширина {plan['widths'][k]})" if k in names else k:w for k,w in plan["weights"].items()}
 
 
 def report(args):

@@ -157,3 +157,12 @@ class InputScaler:
 def targets(paths, nominal):
     return np.concatenate([pd.read_csv(path, usecols=["capacity"]).capacity.to_numpy(dtype=np.float32)
                            for path in paths]) / nominal
+
+
+def online_cycles(names, source, nominal):
+    """Read the online sensor history, labels, cell IDs and original CSV row numbers."""
+    paths = [source / "Data" / name for name in names]
+    features = [feature_matrix(read_sensors(path), "online", "history") for path in paths]
+    ids = np.repeat(names, [len(x) for x in features])
+    cycles = np.concatenate([np.arange(len(x)) for x in features])
+    return np.concatenate(features), targets(paths, nominal), ids, cycles

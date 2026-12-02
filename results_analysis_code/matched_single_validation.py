@@ -9,9 +9,9 @@ import pandas as pd
 import torch
 from threadpoolctl import threadpool_limits
 
-from results_analysis_code.protocol_validation import oof_score, pooled
 from soh.constants import LIU_CHECKOUT, PROCESSED_RESULTS, SOH_ARCHITECTURES
-from soh.metrics import summarize
+from soh.matched_validation import oof_score
+from soh.metrics import pooled_scores as pooled, summarize
 from soh.soh_models import pinned_kan
 
 

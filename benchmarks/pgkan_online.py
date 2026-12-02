@@ -12,25 +12,10 @@ from threadpoolctl import threadpool_limits
 
 from soh.architecture_search import run_group
 from soh.metrics import summarize
-from soh.constants import AUTHOR_REFIT_COMMITS, DEFAULT_SEED, LIU_COHORTS, LIU_COMMIT, PGKAN_DATASETS, SOH_ARCHITECTURES
+from soh.constants import DEFAULT_SEED, LIU_COHORTS, LIU_COMMIT, PGKAN_DATASETS, SOH_ARCHITECTURES
 from soh.cycle_data import verify_commit
+from soh.pgkan_protocol import protocol
 from soh.soh_models import pinned_kan
-
-
-def protocol(sources, dataset, *, require_scores=False):
-    trials = [folder / "pgkan" / dataset / f"seed_{DEFAULT_SEED}" for folder in sources]
-    matches = [folder for folder in trials if (folder / "protocol.json").is_file()]
-    if require_scores:
-        matches = [folder for folder in matches if (folder / "metrics.json").is_file()]
-    if len(matches) != 1:
-        raise ValueError(f"Expected one PGKAN {dataset} protocol, found {len(matches)}")
-    path = matches[0]
-    data = json.loads((path / "protocol.json").read_bytes())
-    if (data["author"], data["commit"], data["group"], data["seed"]) != (
-        "pgkan", AUTHOR_REFIT_COMMITS["pgkan"], dataset, DEFAULT_SEED,
-    ):
-        raise ValueError(f"Wrong PGKAN protocol: {path}")
-    return path, data
 
 
 def fit(cli):

@@ -103,7 +103,7 @@ def introduction(doc, peng, files, figure):
     source_link(doc.add_paragraph("Опубликованные модели и числа — Bo Peng, таблица 10."), "https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010")
 
 
-def methods(doc, protocols):
+def methods(doc, protocols, files):
     page(doc, "Протоколы и условия сравнения")
     doc.add_paragraph("В статье и у ReCharge могут совпадать названия наборов и различаться метки, тестовые циклы, "
                       "момент прогноза и способ усреднения. Итоги ниже относятся к указанным разбиениям. "
@@ -129,6 +129,15 @@ def methods(doc, protocols):
                       "В online после зарядки лучшая по валидации одиночная модель в среднем точнее ансамбля на тесте.")
     doc.add_paragraph("Для Liu и Zhao в сводке стоит прочерк, когда в реестре источников отсутствует точная опубликованная "
                       "пара с нужным охватом. По этим строкам вывод о превосходстве над статьёй сделать нельзя.")
+    experiment = files / "pgkan_age_residual/comparison.csv"
+    if experiment.exists():
+        results = pd.read_csv(experiment)
+        old = results[["test_current_rmse_pp", "test_current_mape_pct"]].mean()
+        new = results[["test_selected_rmse_pp", "test_selected_mape_pct"]].mean()
+        doc.add_paragraph("На разбиениях Zhao валидация выбрала для XJTU и TJU долю 20% у модели «сплайн возраста + "
+                          "бустинг по остаткам». По четырём группам тестовые RMSE / MAPE снизились с "
+                          f"{number(old.iloc[0])} / {number(old.iloc[1])} до {number(new.iloc[0])} / {number(new.iloc[1])}. "
+                          "Контроль — предыдущий ансамбль ReCharge на тех же батареях.")
 
 
 def design(doc):
@@ -232,7 +241,7 @@ def current_report(files, out):
     doc = new_document()
     with TemporaryDirectory() as path:
         introduction(doc, peng, files, Path(path) / "peng.png")
-    methods(doc, protocols)
+    methods(doc, protocols, files)
     author_selection(doc)
     design(doc)
     bibliography(doc)

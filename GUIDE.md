@@ -51,7 +51,7 @@
 
 Числа из журнала и приложения хранятся в [реестре опубликованных метрик](processed_results/selections/published_article_metrics.csv). Для каждой строки указаны работа, таблица, единицы после перевода и допустимость прямого сравнения. Чтобы проверить, например, XJTU-2C у Peng, откройте [таблицу 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010): G-Hist даёт 0,00830 в долях SoH, то есть 0,830 п.п. Точность повтора кода на тех же батареях можно проверить по [отдельным результатам](processed_results/full_suite/peng_article_refit.csv).
 
-Для просмотра готовых чисел достаточно `python -m benchmarks.update_blend_readme --check`. Команды ниже восстанавливают их из подготовленных данных, прогнозов и весов авторов. В столбец В попадает одна пара ошибок по всем валидационным циклам каждой группы.
+Команда `python -m benchmarks.update_blend_readme --check` сверяет опубликованные таблицы с сохранёнными результатами. Команды ниже восстанавливают оценки из подготовленных данных, прогнозов и весов авторов. В столбцах валидации RMSE и MAPE рассчитаны по всем валидационным циклам соответствующей группы.
 
 ```bash
 python -m benchmarks.peng_cnn_blend --stage validation-metrics --artifacts artifacts --forecasts artifacts/peng_charge_articles_det/curves --output processed_results/peng_cnn_blend
@@ -70,6 +70,21 @@ python -m benchmarks.update_blend_readme
 Для разбиений Zhao и архивного Liu скрипт повторно обучает 15 одиночных кандидатов на трёх валидационных фолдах и выбирает модель по общей RMSE всех циклов. В столбце `archive_macro_max_delta` сохранено наибольшее абсолютное расхождение по двум метрикам при повторении прежнего расчёта с равным весом батарей. Максимум составил 0,1672 у Wang 32×2 на XJTU B5. [Метрики повторного прогона](processed_results/selections/matched_single_validation.csv)
 
 ### Другие гипотезы
+
+**Online-эксперименты 2 декабря.** В командах ниже `artifacts` — локальный каталог подготовленных наборов, прогнозов по циклам и обученных сетей, описанных в соответствующем протоколе. GitHub хранит компактные планы и результаты. Для собственных повторов укажите новый каталог вывода.
+
+```bash
+python -m benchmarks.pgkan_age_residual --artifacts artifacts --output runs/zhao_residual --stage select
+python -m benchmarks.pgkan_age_residual --artifacts artifacts --output runs/zhao_residual --stage score
+python -m benchmarks.peng_residual_calibration --artifacts artifacts --forecasts artifacts/peng_cnn_blend/curves --output runs/peng_residual
+python -m benchmarks.yohannes_kernel --artifacts artifacts --output runs/yohannes_kernel
+python -m benchmarks.yohannes_kernel_blend --artifacts artifacts --stage select --kernel-plan runs/yohannes_kernel/plan.json --output runs/yohannes_blend
+python -m benchmarks.yohannes_kernel_blend --artifacts artifacts --stage score --output runs/yohannes_blend
+python -m benchmarks.yohannes_early_anchor --artifacts artifacts --stage select --output runs/yohannes_trees
+python -m benchmarks.yohannes_early_anchor --artifacts artifacts --stage score --output runs/yohannes_trees
+```
+
+Для изучения нового ансамбля начните с формулы прогноза в [age_residual.py](soh/age_residual.py), затем посмотрите [списки батарей и фолды](soh/pgkan_protocol.py), [восстановление валидационных прогнозов](soh/matched_validation.py) и [выбор доли компоненты и отдельный расчёт теста](benchmarks/pgkan_age_residual.py). Для Yohannes чтение и проверки идентичности выборок находятся в [online_protocol.py](soh/yohannes/online_protocol.py), модели — в [kernel_health.py](soh/yohannes/kernel_health.py) и [early_charge.py](soh/yohannes/early_charge.py). [Ревью и численные результаты](REPOSITORY_REVIEW.md#ревью-online-экспериментов-2-декабря-2026-года) · [Какие идеи взяты из статей](benchmarks/SOH_LITERATURE_2024_2026.md#какие-идеи-из-новых-работ-проверили-в-online)
 
 Основной запуск обходится без 44 прежних файлов-переадресаций из `experiments/soh`. Код исследований остаётся в пакетах `soh.liu`, `soh.xjtu` и `soh.yohannes`. Для воспроизведения конкретной работы откройте [каталог с командами и порядком стадий](experiments/soh/README.md).
 

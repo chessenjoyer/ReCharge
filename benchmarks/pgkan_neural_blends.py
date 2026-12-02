@@ -18,21 +18,11 @@ from soh.sequence_models import (
     trailing_windows,
 )
 from soh.blend_selection import blend_with_incumbent, mix
-from benchmarks.pgkan_online import protocol
-from soh.architecture_search import assemble
 from soh.metrics import summarize
 from soh.constants import PGKAN_DATASETS, TABLE71_BLENDS_NAMES, SoHArchitecture
-from soh.cycle_data import InputScaler, cohort_files, read_sensors, targets
+from soh.cycle_data import InputScaler, cohort_files, online_cycles as data_for
+from soh.pgkan_protocol import protocol
 from soh.soh_models import fit_model, load_model, pinned_kan, predict_model
-
-
-def data_for(names, source, nominal):
-    paths = [source/"Data"/name for name in names]
-    raw = [read_sensors(p) for p in paths]
-    x = assemble(raw,"online","history")
-    ids = np.repeat(names,[len(f) for f in raw])
-    cycles = np.concatenate([np.arange(len(f)) for f in raw])
-    return x, targets(paths,nominal), ids, cycles
 
 
 def window_fold(x, y, ids, cycles, q, query_ids):

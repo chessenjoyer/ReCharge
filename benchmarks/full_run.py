@@ -12,7 +12,49 @@ from benchmarks.stages import commands
 from soh.constants import PROJECT_ROOT
 
 
-def main():
+AUTHOR_STAGES = ("liu", "wang", "pgkan")
+
+
+def select_stages(jobs, steps=None, start_at=None):
+    """Resolve author aliases in the order recorded by the device manifest."""
+    def resolve(name):
+        if name in jobs:
+            return [name]
+        if name in AUTHOR_STAGES:
+            matches = [key for key in jobs if key in (f"{name}_cpu", f"{name}_cuda")]
+            if matches:
+                return matches
+        raise ValueError(f"Unknown stage {name!r}. Available stages: {', '.join(jobs)}")
+
+    selected = list(jobs) if steps is None else [key for step in steps for key in resolve(step)]
+    if len(set(selected)) != len(selected):
+        raise ValueError("A stage was requested more than once")
+    if start_at is not None:
+        selected = selected[selected.index(resolve(start_at)[0]):]
+    return selected
+
+
+def execute(jobs, selected, output, list_only=False):
+    env = os.environ.copy()
+    env.setdefault("SKB_DATA_DIRECTORY", str(output / "cache" / "skrub"))
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PROJECT_ROOT), str(PROJECT_ROOT / "Model"),
+                                                     env.get("PYTHONPATH")]))
+    for name in selected:
+        command = [sys.executable, "-m", *map(str, jobs[name])]
+        if list_only:
+            print(name, json.dumps(command, ensure_ascii=False))
+            continue
+        output.mkdir(parents=True, exist_ok=True)
+        log = output / f"{name}.log"
+        if log.exists():
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            log = output / f"{name}.{stamp}.log"
+        print(f"{name} -> {log}", flush=True)
+        with log.open("x", encoding="utf-8") as stream:
+            subprocess.run(command, env=env, cwd=PROJECT_ROOT, stdout=stream, stderr=subprocess.STDOUT, check=True)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, default=PROJECT_ROOT, help="Directory containing artifacts/article_sources")
     parser.add_argument("--output", type=Path, required=True, help="Working directory for new fits and their logs")
@@ -25,44 +67,19 @@ def main():
     stages.add_argument("--steps", nargs="+", help="Run specific steps in the given order")
     parser.add_argument("--resume-peng", action="store_true", help="Continue the Peng HPO stage using its stored protocol")
     parser.add_argument("--list", action="store_true", help="Print the resolved commands without fitting")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     workspace, output = args.workspace.resolve(), args.output.resolve()
     pgkan = args.pgkan_source.resolve() if args.pgkan_source else workspace / "artifacts/article_sources/pgkan"
-    training_keys = {name + suffix for name in ("liu", "wang", "pgkan") for suffix in ("", "_cpu", "_cuda")}
+    training_keys = {name + suffix for name in AUTHOR_STAGES for suffix in ("", "_cpu", "_cuda")}
     include_authors = not args.steps or bool(training_keys.intersection(args.steps))
     jobs = commands(workspace, output, args.device, pgkan, args.author_device, include_authors)
     if args.resume_peng:
         jobs["peng"].append("--resume")
-    selected = []
-    for step in args.steps or list(jobs):
-        if step in ("liu", "wang", "pgkan") and step not in jobs:
-            selected.extend(key for key in jobs if key in (f"{step}_cpu", f"{step}_cuda"))
-        else:
-            selected.append(step)
-    if args.start_at:
-        if args.start_at not in selected:
-            parser.error("Unknown stage: " + args.start_at)
-        selected = selected[selected.index(args.start_at):]
-    if len(set(selected)) != len(selected) or set(selected) - jobs.keys():
-        parser.error("Use distinct steps from: " + ", ".join(jobs))
-    env = os.environ.copy()
-    env.setdefault("SKB_DATA_DIRECTORY", str(output / "cache" / "skrub"))
-    # Historical scripts import recharge_baseline. Prefer this checkout to any neighbouring editable installation.
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PROJECT_ROOT), str(PROJECT_ROOT / "Model"),
-                                                     env.get("PYTHONPATH")]))
-    for name in selected:
-        command = [sys.executable, "-m", *map(str, jobs[name])]
-        if args.list:
-            print(name, json.dumps(command, ensure_ascii=False))
-            continue
-        output.mkdir(parents=True, exist_ok=True)
-        log = output / f"{name}.log"
-        if log.exists():
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-            log = output / f"{name}.{stamp}.log"
-        print(f"{name} -> {log}", flush=True)
-        with log.open("x", encoding="utf-8") as stream:
-            subprocess.run(command, env=env, cwd=PROJECT_ROOT, stdout=stream, stderr=subprocess.STDOUT, check=True)
+    try:
+        selected = select_stages(jobs, steps=args.steps, start_at=args.start_at)
+    except ValueError as exc:
+        parser.error(str(exc))
+    execute(jobs, selected, output, list_only=args.list)
 
 
 if __name__ == "__main__":

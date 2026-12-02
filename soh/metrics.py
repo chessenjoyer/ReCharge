@@ -18,15 +18,26 @@ def pooled_scores(target, prediction):
 
 def pool_error_summaries(parts):
     """Pool disjoint sets of cycles using their counts, squared errors and relative errors."""
-    counts = parts["rows"].to_numpy()
-    if not len(counts) or not np.isfinite(counts).all() or (counts <= 0).any():
-        raise ValueError("Expected a positive cycle count in each part")
+    counts = parts["rows"].to_numpy(dtype=float)
+    if not len(counts) or not np.isfinite(counts).all() or (counts <= 0).any() or (counts != np.floor(counts)).any():
+        raise ValueError("Expected a positive integer cycle count in each part")
+    errors = parts[["rmse_pp", "mape_pct"]].to_numpy(dtype=float)
+    if not np.isfinite(errors).all() or (errors < 0).any():
+        raise ValueError("Expected finite nonnegative RMSE and MAPE in each part")
     return pd.Series(dict(rows=int(counts.sum()),
-                          rmse_pp=np.sqrt(np.average(parts.rmse_pp**2, weights=counts)),
-                          mape_pct=np.average(parts.mape_pct, weights=counts)))
+                          rmse_pp=np.sqrt(np.average(errors[:, 0]**2, weights=counts)),
+                          mape_pct=np.average(errors[:, 1], weights=counts)))
 
 
 def summarize(cells, y, prediction):
+    indices = [part.index for part in (cells, y, prediction) if isinstance(part, pd.Series)]
+    if any(not idx.equals(indices[0]) for idx in indices[1:]):
+        raise ValueError("Battery IDs, targets and forecasts have different row indices")
+    cells, y, prediction = np.asarray(cells), np.asarray(y), np.asarray(prediction)
+    if y.ndim != 1 or y.shape != prediction.shape or y.shape != cells.shape:
+        raise ValueError("Expected aligned one-dimensional battery IDs, targets and forecasts")
+    if pd.isna(cells).any():
+        raise ValueError("Missing battery ID for macro scores")
     if not np.isfinite(prediction).all():
         raise ValueError("Non-finite SoH predictions")
     keep = np.isfinite(y) & (y > 0)

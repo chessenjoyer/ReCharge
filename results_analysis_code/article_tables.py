@@ -8,6 +8,13 @@ import pandas as pd
 from soh.release.summary import read_best_observed
 
 
+def display_weights(plan):
+    """Attach the fitted width to a neural component's name in a release table."""
+    names = {"lstm": "LSTM", "gru": "GRU", "transformer": "Transformer", "kan": "KAN", "kan_pi": "PI-KAN"}
+    return {f"{names[k]} (ширина {plan['widths'][k]})" if k in names else k: w
+            for k, w in plan["weights"].items()}
+
+
 def refined_peng(root, current):
     """Use the jointly selected Peng result when the optional refinement was run."""
     folder = root / "peng_physics_final"

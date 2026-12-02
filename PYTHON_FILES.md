@@ -16,6 +16,11 @@
 
 | Файл | Назначение |
 |---|---|
+| [peng_residual_calibration.py](benchmarks/peng_residual_calibration.py) | Проверяет перенос поправки SoH между батареями Peng. |
+| [pgkan_age_residual.py](benchmarks/pgkan_age_residual.py) | Выбирает долю сплайна с бустингом по валидации и применяет план на тестовых батареях Zhao. |
+| [yohannes_kernel.py](benchmarks/yohannes_kernel.py) | Сравнивает регрессию по зарядным признакам с вариантом с трендом на восьми наборах. |
+| [yohannes_kernel_blend.py](benchmarks/yohannes_kernel_blend.py) | Проверяет, дополняет ли зафиксированная ядровая модель исходный ансамбль. |
+| [yohannes_early_anchor.py](benchmarks/yohannes_early_anchor.py) | Сравнивает лес с привязкой к первым наблюдениям батареи и такой же лес без привязки. |
 | [__init__.py](benchmarks/__init__.py) | Published ReCharge SoH benchmarks. |
 | [check_release.py](benchmarks/check_release.py) | Command interface for :mod:`soh.release.check_release`. |
 | [compare_articles.py](benchmarks/compare_articles.py) | Rescore the Liu and Peng predictions on the same XJTU battery-cycle pairs. |
@@ -109,6 +114,9 @@
 
 | Файл | Назначение |
 |---|---|
+| [age_residual.py](soh/age_residual.py) | Сплайн возрастного тренда и бустинг по остаткам, полученным на отложенных тренировочных батареях. |
+| [pgkan_protocol.py](soh/pgkan_protocol.py) | Читает авторское разбиение Zhao и списки батарей по фолдам. |
+| [matched_validation.py](soh/matched_validation.py) | Восстанавливает валидационные прогнозы фиксированного ансамбля по исходным батареям. |
 | [__init__.py](soh/__init__.py) | ReCharge state-of-health library. |
 | [architecture_search.py](soh/architecture_search.py) | Select architectures on development batteries and refit fixed choices. |
 | [blend_selection.py](soh/blend_selection.py) | Fit a sparse convex blend using only out-of-fold predictions. |
@@ -159,6 +167,9 @@
 
 | Файл | Назначение |
 |---|---|
+| [cnn_forecasts.py](soh/peng/cnn_forecasts.py) | Сопоставляет прогнозы CNN с ячейками и циклами валидации или теста. |
+| [cnn_selection.py](soh/peng/cnn_selection.py) | Выбирает состав ансамбля с CNN по ошибкам на валидационных батареях. |
+| [residual_calibration.py](soh/peng/residual_calibration.py) | Оценивает систематическое смещение прогноза по другим батареям и проверяет долю поправки. |
 | [__init__.py](soh/peng/__init__.py) | Пакет протокола Peng. |
 | [challengers.py](soh/peng/challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
 | [charge_attention.py](soh/peng/charge_attention.py) | CNN–Transformer и модуль CBAM из эксперимента по мотивам CCT-Net. |
@@ -221,6 +232,10 @@
 
 | Файл | Назначение |
 |---|---|
+| [online_protocol.py](soh/yohannes/online_protocol.py) | Проверяет состав частей выборки, идентичность наблюдений и метрики базовой модели. |
+| [kernel_health.py](soh/yohannes/kernel_health.py) | Оценивает SoH по радиальным базисам зарядных признаков с необязательным убывающим трендом. |
+| [kernel_blend.py](soh/yohannes/kernel_blend.py) | Выбирает по валидации долю ядровой модели в смеси из максимум пяти компонент. |
+| [early_charge.py](soh/yohannes/early_charge.py) | Строит признаки относительно первых доступных зарядов и обучает ExtraTrees. |
 | [__init__.py](soh/yohannes/__init__.py) | Yohannes IAW-PI-EKAN protocol. |
 | [all_chemistries.py](soh/yohannes/all_chemistries.py) | Train compact models and select blends on the original Yohannes validation batteries. |
 | [chemistry_data.py](soh/yohannes/chemistry_data.py) | Reconstruct the eight published splits and aligned cycle-level prediction tasks. |
@@ -242,6 +257,13 @@
 
 | Файл | Назначение |
 |---|---|
+| [test_age_residual.py](tests/test_age_residual.py) | Проверяет причинность прогноза и число моделей в составе. |
+| [test_run_stage_selection.py](tests/test_run_stage_selection.py) | Проверяет возобновление экспериментов с несколькими устройствами автора. |
+| [test_peng_cnn_blend_workflow.py](tests/test_peng_cnn_blend_workflow.py) | Проверяет выбор и порядок этапов CNN. |
+| [test_peng_residual_calibration.py](tests/test_peng_residual_calibration.py) | Проверяет калибровку остатков и раздельный отбор по батареям. |
+| [test_yohannes_scores.py](tests/test_yohannes_scores.py) | Проверяет векторные и столбцовые прогнозы SoH. |
+| [test_yohannes_kernel_blend.py](tests/test_yohannes_kernel_blend.py) | Проверяет исходный ансамбль при нулевом весе и лимит числа моделей. |
+| [test_yohannes_early_anchor.py](tests/test_yohannes_early_anchor.py) | Проверяет причинность индивидуальной точки отсчёта и выбор без тестовых файлов. |
 | [test_author_refit_alignment.py](tests/test_author_refit_alignment.py) | Проверки: `test_tju_cell_identity_includes_chemistry_folder`, `test_author_comparison_requires_matching_cells_cycles_and_labels` |
 | [test_causal_capacity.py](tests/test_causal_capacity.py) | Проверки: `test_charge_views_are_prefix_invariant_and_reset_between_batteries`, `test_rbf_physics_penalty_discourages_growth_on_observed_training_pairs` |
 | [test_cell_stack.py](tests/test_cell_stack.py) | Проверки: `test_equal_battery_weight_and_sparse_nonnegative_solution`, `test_invalid_oof_input_fails_closed`, `test_paired_interval_preserves_equal_group_weight_and_all_seeds` |

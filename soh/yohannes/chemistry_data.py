@@ -18,7 +18,10 @@ SPLITS = ("train", "valid", "test")
 PUBLISHED_WINDOW = "PS-BO Window Selected"
 
 
-def build_split(author, group, mode, loader, window=PUBLISHED_WINDOW):
+def build_split(author, group, mode, loader, window=PUBLISHED_WINDOW, *, parts=SPLITS):
+    """Scale with train data and load only the requested partitions."""
+    if "train" not in parts or not set(parts).issubset(SPLITS):
+        raise ValueError("Request train for scaling and only known data partitions")
     directory = author / "DataSet" / FOLDERS[group] / window
     config = loader.get_dataset_config(group, dataset_dir=directory)
     processor = loader.DataProcessor(SimpleNamespace(normalization_method="min-max"))
@@ -29,6 +32,8 @@ def build_split(author, group, mode, loader, window=PUBLISHED_WINDOW):
     files = {p.stem.lower(): p for p in directory.glob("*.csv")}
     raw, meta = {}, {}
     for part, cells in split.items():
+        if part not in parts:
+            continue
         xs, metadata = [], []
         for cell in cells:
             df = pd.read_csv(files[cell.lower()]).apply(pd.to_numeric, errors="raise")

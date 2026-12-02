@@ -2,7 +2,7 @@ import pytest
 import pandas as pd
 
 from benchmarks.update_blend_readme import article_cells, overall_scores, validation_cells
-from soh.metrics import pool_error_summaries, pooled_scores
+from soh.metrics import pool_error_summaries, pooled_scores, summarize
 
 
 def test_pooled_validation_gives_each_cycle_equal_weight():
@@ -47,3 +47,16 @@ def test_overview_pools_all_validation_cycles_and_preserves_test_protocol():
     result = overall_scores(groups)
     assert (result.our_val_rmse, result.our_val_mape) == pytest.approx((5., 5.))
     assert (result.our_rmse, result.our_mape) == pytest.approx((2., 6.))
+
+
+def test_macro_rejects_unassigned_battery_and_misaligned_rows():
+    with pytest.raises(ValueError, match="Missing battery ID"):
+        summarize(["a", None], [.6, .9], [.6, .5])
+    with pytest.raises(ValueError, match="different row indices"):
+        summarize(["a", "a"], pd.Series([.6, .9], index=[0, 1]), pd.Series([.9, .6], index=[1, 0]))
+
+
+@pytest.mark.parametrize("rows,rmse,mape", [(2.25, 1, 2), (2, -1, 2), (2, 1, float("nan"))])
+def test_invalid_parts_cannot_produce_a_pooled_score(rows, rmse, mape):
+    with pytest.raises(ValueError):
+        pool_error_summaries(pd.DataFrame([{"rows": rows, "rmse_pp": rmse, "mape_pct": mape}]))

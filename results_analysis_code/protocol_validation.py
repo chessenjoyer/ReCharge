@@ -11,18 +11,12 @@ import pandas as pd
 import torch
 from threadpoolctl import threadpool_limits
 
-from benchmarks.pgkan_neural_blends import data_for
-from benchmarks.report_online_neural_blends import display_weights
-from soh.constants import LIU_CHECKOUT, PROCESSED_RESULTS, SoHArchitecture
-from soh.cycle_data import InputScaler, cohort_files
-from soh.metrics import pooled_scores as pooled, summarize
-from soh.soh_models import fit_model, pinned_kan, predict_model
+from results_analysis_code.article_tables import display_weights
+from soh.constants import LIU_CHECKOUT, PROCESSED_RESULTS
+from soh.matched_validation import add_neural_validation, oof_score, verify_weights
+from soh.metrics import pooled_scores as pooled
+from soh.soh_models import pinned_kan
 from soh.yohannes.chemistry_data import FOLDERS
-
-
-def macro(cells, target, prediction):
-    pair, _ = summarize(np.asarray(cells), np.asarray(target), np.asarray(prediction))
-    return pair["macro_rmse_pp"], pair["macro_mape_pct"]
 
 
 def row(protocol, group, valid, ours, author, scope):
@@ -30,70 +24,6 @@ def row(protocol, group, valid, ours, author, scope):
     return dict(protocol=protocol, group=group, our_val_rmse=ours[0], our_val_mape=ours[1],
                 author_val_rmse=author[0], author_val_mape=author[1], validation_rows=int(keep.sum()),
                 validation_cells=valid.loc[keep, "cell"].nunique(), validation_scope=scope)
-
-
-def verify_weights(recipe, reference):
-    if set(recipe) != set(reference):
-        raise ValueError(f"Different ensemble members: {recipe} / {reference}")
-    np.testing.assert_allclose([recipe[k] for k in reference], list(reference.values()), atol=1e-10, rtol=0)
-
-
-def add_neural_validation(valid, folder, widths):
-    curve = pd.read_csv(folder / "curve.csv").set_index(["family", "width"], verify_integrity=True)
-    for name, width in widths.items():
-        pred = np.load(folder / f"{name}_{width}_oof.npy", allow_pickle=False)
-        archived = curve.loc[(name, width), ["macro_rmse_pp", "macro_mape_pct"]]
-        np.testing.assert_allclose(macro(valid.cell, valid.target, pred), archived, atol=2e-6, rtol=0)
-        valid[name] = pred
-
-
-def oof_score(artifacts, group, folder, is_zhao, plan, kan, additional=None):
-    source = artifacts / LIU_CHECKOUT
-    base = artifacts / "soh_matched_modes_full_dec01"
-    if is_zhao:
-        # MIT and HUST share the Liu cell split. Pooled XJTU and TJU have their own split.
-        if group in ("XJTU", "TJU"):
-            base = artifacts / "full_20261201_pgkan_online_cpu"
-        protocols = list(artifacts.glob(f"full_20261201*/pgkan/{group}/seed_42/protocol.json"))
-        matched = [json.loads(p.read_bytes()) for p in protocols if (p.parent / "metrics.json").exists()]
-        if len(matched) != 1:
-            raise ValueError(f"Expected one completed Zhao split: {group}")
-        source_names, test_names, nominal = (matched[0][key] for key in
-                                              ("development_cells", "test_cells", "test_nominal_capacity"))
-    else:
-        src, test, nominal = cohort_files(group, source)
-        source_names = [p.relative_to(source / "Data").as_posix() for p in src]
-        test_names = [p.relative_to(source / "Data").as_posix() for p in test]
-    selection = json.loads((base / group / "online/selection.json").read_bytes())
-    members = selection["blend"]["members"]
-    verify_weights({k: v["weight"] for k, v in members.items()}, plan["incumbent"])
-    if set(test_names) != set(selection["test_cells"]) or set(source_names) & set(test_names):
-        raise ValueError(f"Unexpected test batteries: {group}")
-    x, y, cells, cycles = data_for(source_names, source, nominal)
-    valid = pd.DataFrame(dict(cell=cells, cycle=cycles, target=y))
-    seen = np.zeros(len(y), dtype=int)
-    weights = plan["weights"]
-    old = set(weights) - plan["widths"].keys()
-    architectures = {name: SoHArchitecture(**members[name]["architecture"]) for name in old}
-    architectures.update(additional or {})
-    for fold in selection["validation_folds"]:
-        train, val = (np.isin(cells, fold[k]) for k in ("train_cells", "validation_cells"))
-        if not (train ^ val).all():
-            raise ValueError(f"Invalid outer fold: {group}")
-        seen[val] += 1
-        scaler = InputScaler.fit(x[train], "online")
-        xt, xv = scaler.transform(x[train]), scaler.transform(x[val])
-        for name, architecture in architectures.items():
-            model = fit_model(architecture, xt, y[train],
-                              cells[train], epochs=selection["training_epochs"], seed=selection["refit_seed"],
-                              device="cpu", kan=kan)
-            valid.loc[val, name] = predict_model(model, xv)
-    if not (seen == 1).all():
-        raise ValueError(f"Missing or duplicate validation battery: {group}")
-    add_neural_validation(valid, folder, plan["widths"])
-    result = sum(valid[name] * w for name, w in weights.items())
-    keep = valid.target.notna() & valid.target.gt(0)
-    return valid, pooled(valid.target[keep], result[keep])
 
 
 def archived(artifacts, published):

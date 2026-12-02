@@ -232,6 +232,55 @@ def selected_peng(reference, files=PROCESSED_RESULTS):
     return current.reset_index(), recipes
 
 
+def selected_zhao(released, files):
+    """Apply the validation-locked residual blend to the archived Zhao comparison."""
+    folder = files / "pgkan_age_residual"
+    if not folder.exists():
+        return released
+    groups, base_recipes = released
+    current = groups.set_index("group", verify_integrity=True).copy()
+    recipes = dict(base_recipes)
+    scores = pd.read_csv(folder / "comparison.csv").set_index("group", verify_integrity=True)
+    valid = pd.read_csv(folder / "validation.csv").set_index(["group", "share"], verify_integrity=True)
+    plans = json.loads((folder / "plans.json").read_bytes())
+    cohort = pd.read_csv(files / "author_refit/pgkan_online.csv").set_index("group", verify_integrity=True)
+    keys = set(current.index)
+    if any(set(source) != keys for source in (plans, scores.index, valid.index.get_level_values("group"), cohort.index)):
+        raise ValueError("Zhao result groups do not match the reference protocol")
+    metrics = ["our_val_rmse", "our_val_mape", "our_rmse", "our_mape"]
+    score_columns = {method: [f"{split}_{method}_{metric}" for split in ("val", "test")
+                             for metric in ("rmse_pp", "mape_pct")] for method in ("selected", "current")}
+    families = {"KAN": "kan", "PI-KAN": "kan_pi", "LSTM": "lstm", "GRU": "gru", "Transformer": "transformer"}
+    for group, plan in plans.items():
+        row = scores.loc[group]
+        share, weights = plan["share"], plan["weights"]
+        if row.share != share or weights.get("age_spline_boost", 0.) != share:
+            raise ValueError(f"{group}: test results use a different share from the validation plan")
+        selected = row[score_columns["selected"]].to_numpy(dtype=float)
+        if not np.isfinite(selected).all() or (selected < 0).any():
+            raise ValueError(f"{group}: invalid selected RMSE or MAPE")
+        baseline = current.loc[group, metrics].to_numpy(dtype=float)
+        np.testing.assert_allclose(row[score_columns["current"]].to_numpy(dtype=float), baseline, rtol=0, atol=1e-6)
+        check = valid.loc[group, share]
+        if check.rows != current.at[group, "validation_rows"] or (row.test_rows, row.test_cells) != (
+                cohort.at[group, "matched_cycles"], cohort.at[group, "test_cells"]):
+            raise ValueError(f"{group}: the validation or test cohort changed")
+        np.testing.assert_allclose(selected[:2], [check.rmse_pp, check.mape_pct], rtol=0, atol=1e-8)
+        if share == 0:
+            np.testing.assert_allclose(selected, baseline, rtol=0, atol=1e-6)
+            continue
+        # The two fitted stages form one additive predictor with one outer weight.
+        if len(weights) + 1 > MAX_ENSEMBLE_MODELS:
+            raise ValueError(f"{group}: residual blend exceeds the fitted-model budget")
+        names = {families.get(n.partition(" (ширина ")[0], n): n for n in json.loads(current.at[group, "weights"])}
+        names["age_spline_boost"] = "сплайновый Ridge + HistGB по остаткам"
+        displayed = {names[n]: w for n, w in weights.items()}
+        recipes[group] = blend_text(displayed)
+        current.loc[group, metrics] = selected
+        current.at[group, "weights"] = json.dumps(displayed, ensure_ascii=False)
+    return current.reset_index(), recipes
+
+
 def released_protocols(files):
     tables = article_tables(files)
     blends = article_blends(tables, files)
@@ -249,6 +298,8 @@ def report_protocols(files=PROCESSED_RESULTS, *, released=None):
     current = {name: released[name] for comparisons in REPORT_SECTIONS.values() for name, _ in comparisons}
     name = "Peng · online"
     current[name] = selected_peng(current[name][0], files)
+    name = "Zhao PGKAN · online"
+    current[name] = selected_zhao(current[name], files)
     return current
 
 
@@ -326,7 +377,13 @@ def papers_overview():
             if name == "Peng · online":
                 continue
             lines.extend(["", f'<a id="{GROUP_ANCHORS[name]}"></a>', "", f"#### {mode} · {label}", ""])
-            lines.extend(dataset_table(tables[name], blends[name], yohannes=name.startswith("Yohannes"), collapsible=True))
+            groups, recipes = current[name]
+            if name == "Zhao PGKAN · online" and (PROCESSED_RESULTS / "pgkan_age_residual").is_dir():
+                lines.extend(["В XJTU и TJU на валидации выбран вес 20% для двухступенчатого предиктора. "
+                              "Ridge оценивает тренд по возрасту, HistGB по признакам зарядки предсказывает поправку к нему. "
+                              "Эти две модели дают общий прогноз. На MIT и HUST выбран вес 0%. "
+                              "[Сравнение с предыдущим ансамблем и отдельным кандидатом](processed_results/pgkan_age_residual/README.md)", ""])
+            lines.extend(dataset_table(groups, recipes, yohannes=name.startswith("Yohannes"), collapsible=True))
     overview = "\n".join(lines).strip()
     lines = []
     lines += ["", "### Что совпадает с протоколами статей", "",
@@ -346,6 +403,8 @@ def papers_overview():
         lines += dataset_table(data, blends[name], yohannes=name.startswith("Yohannes"))
         if name == "Peng · online":
             lines += ["", f"Здесь приведён архивный ансамбль Peng. [Текущий ансамбль и сравнение с таблицей 10](README.md#{GROUP_ANCHORS[name]})"]
+        if name == "Zhao PGKAN · online" and (PROCESSED_RESULTS / "pgkan_age_residual").is_dir():
+            lines += ["", f"Здесь приведён архивный ансамбль ReCharge на разбиении Zhao. [Актуальные результаты по четырём группам](README.md#{GROUP_ANCHORS[name]})"]
     lines += ["", "Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса и обработка прогноза Peng](processed_results/peng_physics_final/plans.json) · [Параметры итогового фильтра](processed_results/peng_damage_filter/plans.json) · [Веса остальных online-ансамблей](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
     return overview, "\n".join(lines).strip()
 

@@ -10,15 +10,17 @@ from torch import nn
 
 from soh.causal_capacity import BasisRegressor, Candidate
 from soh.constants import DEFAULT_SEED
+from soh.metrics import pooled_scores
 
 
 def scores(y, p):
     y, p = np.asarray(y, float), np.asarray(p, float)
-    if not np.isfinite(p).all() or (y <= 0).any():
-        raise ValueError("Invalid predictions/targets for MAPE")
-    return {"rmse_pp": 100 * np.sqrt(np.mean((p - y) ** 2)),
-            "mape_pct": 100 * np.mean(abs(p - y) / y),
-            "mae_pp": 100 * np.mean(abs(p - y))}
+    if y.ndim == 2 and y.shape[1] == 1:
+        y = y[:, 0]
+    if p.ndim == 2 and p.shape[1] == 1:
+        p = p[:, 0]
+    rmse, mape = pooled_scores(y, p)
+    return {"rmse_pp": rmse, "mape_pct": mape, "mae_pp": 100 * np.mean(abs(p - y))}
 
 
 def neural_fit(x, y, cells, valid, y_valid, *, width, monotone, seed):
