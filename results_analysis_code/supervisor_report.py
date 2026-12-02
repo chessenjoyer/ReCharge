@@ -141,6 +141,77 @@ def methods(doc, sections, summaries, files):
                           "Контроль — предыдущий ансамбль ReCharge на тех же батареях.")
 
 
+def pooled_xjtu(doc, files):
+    results = files.parent / "experiments/xjtu_pooled_physics/results"
+    scores = pd.read_csv(results / "comparison.csv").set_index("group", verify_integrity=True)
+    released = pd.read_csv(files / "peng_online_selection/comparison.csv").set_index("group").loc[scores.index]
+    shared = pd.read_csv(results / "model_scores.csv").query("model == 'shared'").set_index("group").loc[scores.index]
+
+    def metrics(frame, prefix):
+        return frame[[prefix + "_rmse_pp", prefix + "_mape_pct"]].to_numpy()
+
+    def metric_pair(values):
+        return " / ".join(number(value) for value in values)
+
+    page(doc, "Совместное обучение ансамблей на XJTU")
+    doc.add_paragraph("Сравнили три схемы на одних и тех же 13 тестовых ячейках и 5 587 циклах шести режимов XJTU. "
+                      "Раздельная схема обучает модели только на батареях своего режима. В двух общих схемах "
+                      "базовые модели обучены на батареях всех режимов. Состав и веса ансамблей выбирали "
+                      "по валидационным батареям. Веса единого ансамбля зафиксировали сразу для всех шести режимов.")
+    base = metrics(scores, "release")
+    common = metrics(scores, "shared")
+    schemes = [
+        ("Раздельное, свои веса", metrics(released, "val_selected"), base),
+        ("Общее, свои веса", metrics(scores, "val"), metrics(scores, "test")),
+        ("Общее, единые веса", metrics(shared, "val"), common),
+    ]
+    doc.add_heading("Средние ошибки шести режимов", level=2)
+    rows = []
+    for label, valid, test in schemes:
+        mean = test.mean(axis=0)
+        gain = 100 * (1 - mean / base.mean(axis=0))
+        delta = [number(value, 1) + "%" for value in gain] if test is not base else ["—", "—"]
+        validation = metric_pair(valid.mean(axis=0))
+        if test is base:
+            validation = "**" + validation + "**"
+        values = [metric_pair(mean), *delta]
+        if test is common:
+            values = ["**" + value + "**" for value in values]
+        rows.append([label, validation, *values])
+    table(doc, ["Обучение моделей и выбор весов", "Валидация\nRMSE / MAPE", "Тест\nRMSE / MAPE",
+                "Снижение RMSE", "Снижение MAPE"], rows, [1.73, 1.48, 1.48, 1.02, 1.02], size=9.5)
+    doc.add_paragraph("RMSE указана в процентных пунктах SoH, MAPE — в процентах. Каждый режим имеет равный вес. "
+                      "Снижение на тесте рассчитано относительно раздельной схемы по значениям до округления. "
+                      "Валидационные ошибки ансамблей рассчитаны на данных подбора весов.")
+    doc.add_heading("Тестовые ошибки по режимам XJTU", level=2)
+    rows = []
+    for group, separate, pooled in zip(scores.index, base, common, strict=True):
+        separate_text, pooled_text = metric_pair(separate), metric_pair(pooled)
+        if (separate < pooled).all():
+            separate_text = "**" + separate_text + "**"
+        elif (pooled < separate).all():
+            pooled_text = "**" + pooled_text + "**"
+        rows.append([group.removeprefix("XJTU-"), separate_text, pooled_text])
+    table(doc, ["Режим", "Раздельная схема\nRMSE / MAPE", "Единый ансамбль\nRMSE / MAPE"],
+          rows, [1.71, 2.45, 2.57], size=9.5, padding=1)
+    doc.add_heading("Исключение для режима R2.5", level=2)
+    i = scores.index.get_loc("XJTU-R2.5")
+    base_r25, shared_r25 = base[i], common[i]
+    growth = 100 * (shared_r25 / base_r25 - 1)
+    both_better = ((common < base).all(axis=1)).sum()
+    doc.add_paragraph(f"Единый ансамбль снизил обе тестовые ошибки в {both_better} из {len(scores)} режимов. "
+                      f"Тест XJTU-R2.5 включает 1 123 цикла двух ячеек (№ 4 и № 8). "
+                      f"Раздельное обучение дало {metric_pair(base_r25)}, "
+                      f"общее с едиными весами — {metric_pair(shared_r25)}. "
+                      f"Переход к единому ансамблю повысил RMSE на {number(growth[0], 1)}% и MAPE на {number(growth[1], 1)}%.")
+    doc.add_paragraph("Для охвата всех шести режимов на этой выборке предпочтителен один общий ансамбль. "
+                      "В него вошли TabPFN (48%), MLP (18%), PINN4SOH (14%), CatBoost (13%) и RBF (7%). "
+                      "Раздельная и общая схемы различаются составом моделей, поэтому снижение ошибок "
+                      "характеризует переход между схемами в целом.")
+    source_link(doc.add_paragraph("По каждому режиму доступны прогнозы и составы ансамблей."),
+                REPO + "/blob/main/experiments/xjtu_pooled_physics/TABLES.md", "Результаты XJTU")
+
+
 def design(doc, files):
     page(doc, "Методика и ограничения")
     doc.add_heading("Из зарядки в признаки", level=2)
@@ -263,6 +334,7 @@ def write_report(files, out, figure, protocols, sections, summaries):
     doc = new_document()
     introduction(doc, peng, summaries["Peng · online"], files, figure)
     methods(doc, sections, summaries, files)
+    pooled_xjtu(doc, files)
     author_selection(doc)
     design(doc, files)
     bibliography(doc, files)
