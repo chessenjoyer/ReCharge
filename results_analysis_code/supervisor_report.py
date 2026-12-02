@@ -27,6 +27,7 @@ PAPERS = {
 }
 
 REPO = "https://github.com/chessenjoyer/ReCharge"
+MODEL_COLUMNS = ["Ансамбль\nвалидация", "Ансамбль\nтест", "Одна модель\nвалидация", "Одна модель\nтест"]
 
 
 def number(value, digits=4):
@@ -104,7 +105,7 @@ def peng_results(doc, data, recipes):
     for label, row in [*((r.group, r) for _, r in data.iterrows()), ("Итого", total)]:
         paper, ensemble, single = publication.tests(row, ["our", "single"])
         rows.append([label, paper.split(" / ")[0], pair(row, "our_val"), ensemble, pair(row, "single_val"), single])
-    table(doc, ["Группа", "Peng\nтест", "Ансамбль\nвалидация", "Ансамбль\nтест", "Одна модель\nвалидация", "Одна модель\nтест"],
+    table(doc, ["Группа", "Peng\nтест", *MODEL_COLUMNS],
           rows, [1.01, .64, 1.28, 1.28, 1.29, 1.29], size=9)
     doc.add_heading("Где остался разрыв", level=2)
     diff = (data.set_index("group").our_rmse - data.set_index("group").paper_rmse_pp).sort_values(ascending=False)
@@ -138,9 +139,9 @@ def methods(doc, protocols):
             row = publication.summary(data, overall_scores(data))
             paper, ensemble, single = publication.tests(row, ["our", "single"])
             rows.append([label + "\n" + mode.lower(), paper.replace(" (справочно)", "\nспр."), pair(row, "our_val"), ensemble,
-                         "В " + pair(row, "single_val") + "\nТ " + single])
-    table(doc, ["Протокол", "Статья\nтест", "Ансамбль\nвалидация", "Ансамбль\nтест", "Одна модель\nВ и Т"],
-          rows, [1.55, 1.13, 1.28, 1.3, 1.53], size=9.4)
+                         pair(row, "single_val"), single])
+    table(doc, ["Протокол", "Статья\nтест", *MODEL_COLUMNS],
+          rows, [1.46, 1.09, 1.06, 1.06, 1.06, 1.06], size=9)
     doc.add_heading("Как читать результаты", level=2)
     doc.add_paragraph("Liu и Wang online проверены на 66 751 общих тестовых циклах. Одинаковые показатели ReCharge "
                       "соответствуют одним и тем же предсказаниям. В offline-сравнении Wang авторский код усредняет "
@@ -207,7 +208,7 @@ def appendix(doc, protocols):
     for index, (name, (data, recipes)) in enumerate((p for p in protocols.items() if p[0] != "Peng · online"), 1):
         heading = doc.add_heading(f"Приложение {index}   {name.replace(' · ', '   ')}", level=1)
         heading.paragraph_format.page_break_before = index > 1
-        doc.add_paragraph("В — валидация по всем циклам группы. Т — тест. Пара чисел — RMSE в п.п. SoH / MAPE в %. "
+        doc.add_paragraph("Ошибку на валидации считаем по всем отложенным циклам группы. Пара чисел — RMSE в п.п. SoH / MAPE в %. "
                           "Жирным выделена меньшая сопоставимая тестовая ошибка. «Спр.» означает различие протоколов.")
         rows = []
         for _, row in data.iterrows():
@@ -216,10 +217,9 @@ def appendix(doc, protocols):
             paper = paper.replace(" (справочно)", " (спр.)")
             author = row.paper_model if pd.notna(row.paper_model) else ""
             rows.append([label + "\n" + row.single_model, (str(author) + "\n" + paper).strip(),
-                         "В " + pair(row, "our_val") + "\nТ " + ensemble,
-                         "В " + pair(row, "single_val") + "\nТ " + single, clean_recipe(recipes[row.group])])
-        table(doc, ["Группа и одиночная модель", "Статья, тест", "Ансамбль", "Одна модель", "Состав ансамбля и фильтр"], rows,
-              [1.81, 1.33, 1.52, 1.52, 4.02], size=9.25, padding=1.5)
+                         pair(row, "our_val"), ensemble, pair(row, "single_val"), single, clean_recipe(recipes[row.group])])
+        table(doc, ["Группа и одиночная модель", "Статья\nтест", *MODEL_COLUMNS, "Состав ансамбля и фильтр"], rows,
+              [1.57, 1.12, 1.11, 1.11, 1.11, 1.11, 3.07], size=9.25, padding=1.5)
 
 
 def current_report(files, out):

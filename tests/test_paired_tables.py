@@ -1,7 +1,7 @@
 import pytest
 import pandas as pd
 
-from benchmarks.update_blend_readme import overall_scores, paired_cells
+from benchmarks.update_blend_readme import article_cells, overall_scores, validation_cells
 from soh.metrics import pool_error_summaries, pooled_scores
 
 
@@ -19,21 +19,23 @@ def test_pooled_validation_gives_each_cycle_equal_weight():
 
 def test_missing_validation_does_not_change_test_ranking():
     row = {
-        "author_rmse": 1.0, "author_mape": 1.7,
+        "paper_rmse_pp": 1.0, "paper_mape_pct": 1.7,
+        "paper_rmse_digits": 4, "paper_mape_digits": 4,
+        "comparable_rmse": True, "comparable_mape": True,
         "blend_val_rmse": 1.1, "blend_val_mape": 1.3,
         "blend_rmse": 1.2, "blend_mape": 1.5,
         "single_val_rmse": 1.0, "single_val_mape": 1.4,
         "single_rmse": 1.3, "single_mape": 1.8,
     }
-    author, blend, single = paired_cells(row, "author", "blend", "single")
-    assert author == "В —<br>Т **1,0000** / 1,7000"
-    assert blend == "В 1,1000 / **1,3000**<br>Т 1,2000 / **1,5000**"
-    assert single == "В **1,0000** / 1,4000<br>Т 1,3000 / 1,8000"
+    author, blend, single = article_cells(row, "blend", "single")
+    assert author == ("—", "**1,0000** / 1,7000")
+    assert blend == ("1,1000 / **1,3000**", "1,2000 / **1,5000**")
+    assert single == ("**1,0000** / 1,4000", "1,3000 / 1,8000")
 
 
 def test_partial_pair_is_not_silently_rendered_as_missing():
     with pytest.raises(ValueError, match="Incomplete RMSE / MAPE"):
-        paired_cells({"blend_val_rmse": 0.0}, "blend")
+        validation_cells({"blend_val_rmse": 0.0}, ["blend"])
 
 
 def test_overview_pools_all_validation_cycles_and_preserves_test_protocol():

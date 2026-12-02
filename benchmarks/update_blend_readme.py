@@ -46,21 +46,17 @@ def mark_lowest(*cells):
     return [" / ".join(row) for row in parts]
 
 
-def paired_cells(row, *methods):
-    """Bold each metric within one split only; missing validation remains explicit."""
-    formatted = [[] for _ in methods]
-    for label, suffix in (("В", "_val"), ("Т", "")):
-        pairs = {}
-        for i, method in enumerate(methods):
-            scores = [row.get(f"{method}{suffix}_{metric}", np.nan) for metric in ("rmse", "mape")]
-            if np.isfinite(scores).all():
-                pairs[i] = " / ".join(f"{v:.4f}".replace(".", ",") for v in scores)
-            elif any(np.isfinite(scores)):
-                raise ValueError(f"Incomplete RMSE / MAPE pair for {method}")
-        values = dict(zip(pairs, mark_lowest(*pairs.values()), strict=True))
-        for i, cell in enumerate(formatted):
-            cell.append(f"{label} {values.get(i, '—')}")
-    return ["<br>".join(cell) for cell in formatted]
+def validation_cells(row, methods):
+    """Rank the locally evaluated models on the same validation split."""
+    pairs = {}
+    for method in methods:
+        scores = [row.get(f"{method}_val_{metric}", np.nan) for metric in ("rmse", "mape")]
+        if np.isfinite(scores).all():
+            pairs[method] = " / ".join(publication.decimal(v, 4) for v in scores)
+        elif any(np.isfinite(scores)):
+            raise ValueError(f"Incomplete RMSE / MAPE pair for {method}")
+    ranked = dict(zip(pairs, mark_lowest(*pairs.values()), strict=True))
+    return [ranked.get(method, "—") for method in methods]
 
 
 def overall_scores(groups):
@@ -79,13 +75,16 @@ def overall_scores(groups):
 
 
 def article_cells(row, *methods):
-    """Keep local validation separate from the measurements transcribed from the paper."""
-    local = paired_cells(row, *methods)
+    """Return one (validation, test) pair per column group, starting with the paper."""
     test = publication.tests(row, methods)
+    for method in methods:
+        scores = [row.get(f"{method}_{metric}", np.nan) for metric in ("rmse", "mape")]
+        if any(np.isfinite(scores)) and not np.isfinite(scores).all():
+            raise ValueError(f"Incomplete RMSE / MAPE pair for {method}")
     published_val = [row.get(k, np.nan) for k in ("paper_val_rmse_pp", "paper_val_mape_pct")]
-    val = " / ".join(publication.decimal(v, 4) if pd.notna(v) else "—" for v in published_val)
-    first = f"В {val if any(pd.notna(v) for v in published_val) else '—'}<br>Т {test[0]}"
-    return [first, *(v.partition("<br>")[0] + "<br>Т " + t for v, t in zip(local, test[1:], strict=True))]
+    val = (" / ".join(publication.decimal(v, 4) if pd.notna(v) else "—" for v in published_val)
+           if any(pd.notna(v) for v in published_val) else "—")
+    return [(val, test[0]), *zip(validation_cells(row, methods), test[1:], strict=True)]
 
 
 def attach_singles(tables, files=PROCESSED_RESULTS):
@@ -119,19 +118,24 @@ def attach_singles(tables, files=PROCESSED_RESULTS):
         tables[name] = table.merge(single, on="group", validate="one_to_one")
 
 
-def score_row(label, scores):
-    paper, ensemble, single = scores
-    paper = paper.replace(" (справочно)", " (спр.)")
-    return f"| {label}<br>{paper} | {ensemble} | {single} |"
+def score_table(first_column, rows):
+    """The paper gets a validation column only when a source provides that result."""
+    show_paper_val = any(paper[0] != "—" for _, (paper, _, _) in rows)
+    headings = [first_column]
+    if show_paper_val:
+        headings.append("Статья (валидация)")
+    headings.extend(["Статья (тест)", "Ансамбль (валидация)", "Ансамбль (тест)",
+                     "Одиночная модель (валидация)", "Одиночная модель (тест)"])
+    lines = ["| " + " | ".join(headings) + " |", "|---|" + "---:|" * (len(headings) - 1)]
+    for label, (paper, ensemble, single) in rows:
+        values = [label, *(paper if show_paper_val else paper[1:]), *ensemble, *single]
+        lines.append("| " + " | ".join(values) + " |")
+    return lines
 
 
 def dataset_table(data, blends, *, yohannes=False, ensemble="our", fold_models=False):
     """Keep the scores together and list model names and weights below them."""
-    lines = [
-        publication.sources(data), "",
-        "| Группа · статья | Ансамбль | Одиночная |",
-        "|---|---:|---:|",
-    ]
+    rows = []
     model_notes = []
     model_names = data.paper_model.dropna().unique()
     common_model = model_names[0] if len(model_names) == 1 and data.paper_model.notna().all() else None
@@ -139,11 +143,12 @@ def dataset_table(data, blends, *, yohannes=False, ensemble="our", fold_models=F
         group = row["group"]
         label = YOHANNES_DATASETS[group] if yohannes else group
         table_label = label.replace("|", r"\|")
-        lines.append(score_row(f"**{table_label}**", article_cells(row, ensemble, "single")))
+        rows.append((f"**{table_label}**", article_cells(row, ensemble, "single")))
         paper_model = f" · в статье {row.paper_model}" if common_model is None and pd.notna(row.paper_model) else ""
         model_notes.append(f"- **{label}**{paper_model} · одиночная `{row.single_model}`<br>Ансамбль — {blends[group]}")
     means = publication.summary(data, overall_scores(data))
-    lines.extend([score_row("**Итого**", article_cells(means, ensemble, "single")), ""])
+    rows.append(("**Итого**", article_cells(means, ensemble, "single")))
+    lines = [publication.sources(data), "", *score_table("Группа", rows), ""]
     if fold_models:
         lines.extend(["<details>", "<summary>Модели и веса по группам</summary>", ""])
     else:
@@ -239,26 +244,28 @@ def papers_overview():
     peng_cycles = f"{peng.cycles.sum():,}".replace(",", " ")
     matched_cycles = f"{shared.liu.sum():,}".replace(",", " ")
 
-    score_legend = "Под названием протокола или группы указаны ошибки из статьи. Значения с пометкой «спр.» исключены из подсчёта побед из-за различий в протоколах."
-    lines = [score_legend, ""]
+    lines = []
     for mode, comparisons in REPORT_SECTIONS.items():
         lines.extend([f"### {mode}", ""])
         if mode == "Online":
             lines.append("Для оценки SoH доступны измерения до момента прогноза. Нормировку обучаем на тренировочных батареях.")
         else:
             lines.append("Для ретроспективной оценки доступна полная запись тестовой батареи, включая будущие циклы.")
-        lines.extend(["", "| Протокол · статья | Ансамбль | Одиночная |", "|---|---:|---:|"])
+        rows = []
+        validation_counts = {}
         wins_by_study = []
         for name, label in comparisons:
             groups, _ = current[name]
             total = publication.summary(groups, overall_scores(groups))
             wins = publication.wins(groups, "our")
-            author, study_method = label.split(" · ", 1)
-            count = f"{int(groups.validation_rows.sum()):,}".replace(",", " ")
-            caption = f"**{author}**<br>{study_method}<br>{count} циклов валидации"
-            lines.append(score_row(caption, article_cells(total, "our", "single")))
+            validation_counts.setdefault(int(groups.validation_rows.sum()), []).append(label)
+            rows.append((f"**{label}**", article_cells(total, "our", "single")))
             if wins != "—":
                 wins_by_study.append(f"{label.split(' · ')[0]} — {wins.replace(' · обе', ' по обеим метрикам').replace(' · RMSE', ' по RMSE')}")
+        lines.extend(["", *score_table("Протокол", rows), ""])
+        counts = [f"{', '.join(names)} — " + f"{count:,}".replace(",", " ")
+                  for count, names in validation_counts.items()]
+        lines.append("**Число циклов на валидации.** " + ". ".join(counts) + ".")
         if wins_by_study:
             lines.extend(["", "**Группы, где ансамбль точнее статьи на тесте.** " + ", ".join(wins_by_study) + "."])
         lines.append("")
@@ -295,8 +302,8 @@ def papers_overview():
               "| Yohannes IAW-PI-EKAN | В итоговом offline-сравнении тестовые метки совпали с архивом на восьми наборах. | В публикации усредняются ошибки десяти сетей. Ошибку усреднённого прогноза и результат онлайн-обработки до или после заряда проверили отдельно. [Сверка с архивом](processed_results/yohannes_chemistries/matched_offline.csv) · [Online-повтор](processed_results/online_neural_blends/comparisons.csv) |",
               "", f"**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает {example.online_rows} циклов. После сопоставления с Liu остаётся {example.shared_rows} общих циклов. У выбранных для каждого протокола моделей ReCharge RMSE составляет {number(tables['Peng · online'].set_index('group').at['XJTU-2C', 'our_rmse'])} п.п. на первом наборе строк и {number(tables['Liu PIKAN · online'].set_index('group').at['XJTU_B1', 'our_rmse'])} п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Результаты Peng](processed_results/peng_online_refinement/comparison.csv) · [Результаты Liu](processed_results/online_neural_blends/comparisons.csv)",
               "", "У Wang ошибки в статье приведены в таблице 2. Для отдельной проверки также подсчитано среднее ошибок десяти архивных запусков. [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Проверка по чекпойнтам](processed_results/author_refit/wang_archive.csv)"]
-    lines += ["", "В таблицах В — валидация, Т — тест. После буквы приведены RMSE (п.п. SoH) / MAPE (%). Прочерк означает отсутствие подтверждённого значения для указанной выборки. У Wang на offline-тесте воспроизведено деление на сегменты по скачкам SoH и деление на прогноз в формуле MAPE. MIT исключён из счётчика побед, поскольку таблица 2 расходится с приложением S6 и авторским архивом. Веса ансамблей показаны для каждой группы. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. [Конфигурации и метрики валидации](processed_results/online_neural_blends/capacity_curves.csv) · [Сверка с таблицей Wang](processed_results/selections/wang_paper_scoring.csv)"]
-    lines += ["", score_legend, "", "<details>", "<summary>Как в статьях выбирали модели и эпохи</summary>", ""]
+    lines += ["", "В столбцах с метриками указаны RMSE (п.п. SoH) / MAPE (%). Справочные значения статьи исключены из подсчёта побед. Прочерк означает отсутствие подтверждённого значения для указанной выборки. У Wang на offline-тесте воспроизведено деление на сегменты по скачкам SoH и деление на прогноз в формуле MAPE. MIT исключён из счётчика побед, поскольку таблица 2 расходится с приложением S6 и авторским архивом. Веса ансамблей показаны для каждой группы. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. [Конфигурации и метрики валидации](processed_results/online_neural_blends/capacity_curves.csv) · [Сверка с таблицей Wang](processed_results/selections/wang_paper_scoring.csv)"]
+    lines += ["", "<details>", "<summary>Как в статьях выбирали модели и эпохи</summary>", ""]
     for study, method, url in SELECTION:
         lines.append(f"- **{study}.** {method} [Источник]({url})")
     lines += ["", "</details>"]
