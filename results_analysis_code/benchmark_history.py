@@ -67,7 +67,7 @@ def scaling_comparison():
     lines += ["", "<details>", "<summary>Сопоставление с опубликованными весами Liu на общих циклах</summary>", "",
               "После авторской фильтрации у всех пяти вариантов остаётся 66 751 общий цикл. "
               "Взяли по одному опубликованному чекпойнту Liu для каждой группы и пересчитали ошибки по тем же меткам. "
-              "Таблица 7.1 статьи отдельно усредняет авторские запуски.", "",
+              "Раздел 7.1 репозитория Liu отдельно приводит сводку авторских запусков.", "",
               "| Модель | Режим | Средняя RMSE, п.п. | Средняя MAPE, % |", "|---|---|---:|---:|"]
     for (model, mode), group in paired.groupby(["model", "mode"], sort=False):
         if group["group"].nunique() != 11 or group.scored_rows.sum() != 66751:
@@ -81,8 +81,15 @@ def scaling_comparison():
 
 
 def format_history(table):
+    printed = pd.read_csv(PROCESSED_RESULTS / "selections/published_article_metrics.csv")
+    peng = printed[printed.protocol.eq("Peng · online") & printed.group.isin(table.index)].set_index("group", verify_integrity=True)
+    if set(peng.index) != set(table.index):
+        raise ValueError("Missing groups in Peng Table 10")
+    table = table.copy()
+    table["peng_rmse_pp"] = peng.paper_rmse_pp
+    table["peng_best_model"] = peng.paper_model
     both = ((table.blend_rmse_pp < table.single_rmse_pp) & (table.blend_mape_pct < table.single_mape_pct)).sum()
-    wins = (table.blend_rmse_pp < table.peng_rmse_pp).sum()
+    wins = (table.blend_rmse_pp.round(3) < table.peng_rmse_pp).sum()
     tabm = pd.read_csv(PROCESSED_RESULTS / "peng_tabm/summary.csv").set_index(["model", "unit"], verify_integrity=True)
     stack = tabm.loc["new_cell_bagged"].sort_index()
     paper = table.peng_rmse_pp.reindex(stack.index)
@@ -92,7 +99,7 @@ def format_history(table):
         f"**На 11 группах Peng** наименьшую среднюю ошибку дал ансамбль с подбором весов по батареям и TabM среди кандидатов — "
         f"**{number(stack.macro_rmse_pp.mean())} п.п. RMSE / {number(stack.macro_mape_pct.mean())}% MAPE**. "
         f"Предыдущий ансамбль с трендами дал {pair(table.mean(numeric_only=True), 'causal')}. "
-        f"RMSE нового варианта ниже опубликованного минимума Peng в {stack.macro_rmse_pp.lt(paper).sum()} из 11 групп. "
+        f"RMSE нового варианта ниже опубликованного минимума Peng в {stack.macro_rmse_pp.round(3).lt(paper).sum()} из 11 групп. "
         f"95%-й парный интервал изменения RMSE относительно предыдущего ансамбля составил "
         f"[{number(interval.lower_95)}; {number(interval.upper_95)}] п.п. и включает ноль. "
         "[Парная проверка по батареям](processed_results/full_suite/tabm_paired_intervals.csv)",
@@ -113,7 +120,7 @@ def format_history(table):
              for m in ("rmse_pp", "mape_pct")]
     lines += ["", f"Относительно одиночной модели, выбранной по валидации, средняя RMSE снизилась на **{gains[0]}**, "
               f"MAPE — на **{gains[1]}**. Группы с RMSE ниже опубликованного минимума Peng — "
-              + ", ".join(unit for unit in table.index if stack.at[unit, "macro_rmse_pp"] < paper[unit]) + "."]
+              + ", ".join(unit for unit in table.index if round(stack.at[unit, "macro_rmse_pp"], 3) < paper[unit]) + "."]
     lines += [
         "", "Положительный процент означает снижение RMSE относительно минимума среди моделей статьи в этой группе. "
         "Веса подобраны на батареях разработки. Итог по группе — медиана пяти оценок на разных обучающих контекстах. "

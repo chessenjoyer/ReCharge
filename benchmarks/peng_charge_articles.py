@@ -29,14 +29,18 @@ def windows(cells, bounds):
     return trailing_windows(inputs.astype(np.float32), ids)
 
 
-def fit(name, source, query, context, api, nominal, seed, device, epochs, beta, validation=None):
+def fit(name, source, query, context, api, nominal, seed, device, epochs, beta, validation=None,
+        label_indices=None):
     ids, _ = cell_rows(source)
     qids, _ = cell_rows(query)
     if set(ids) & set(qids):
         raise ValueError("Source and query batteries overlap")
     bounds = source_bounds(source)
     labels = targets(source, nominal)
-    idx, _ = training_context(api, labels, seed, context)
+    if label_indices is None:
+        idx, _ = training_context(api, labels, seed, context)
+    else:
+        idx = label_indices
     idx = np.sort(idx)
     center, scale = labels[idx].mean(), max(labels[idx].std(), 1e-6)
     x = torch.as_tensor(windows(source, bounds)[idx], device=device)
@@ -85,27 +89,67 @@ def fit(name, source, query, context, api, nominal, seed, device, epochs, beta, 
     return best_prediction, best_epoch
 
 
-def select_epochs(train, folds, nominal, models, fit_model, max_epochs, output, archive):
+def nested_epochs(source, context, api, nominal, models, fit_model, max_epochs):
+    """Choose epochs using only the cells and the labelled rows of the outer training context."""
+    outer_cells, outer_rows = cell_rows(source)
+    outer_indices, _ = training_context(api, targets(source, nominal), 0, context)
+    allowed = pd.MultiIndex.from_arrays([outer_cells[outer_indices], outer_rows[outer_indices]])
+    records = []
+    for inner, (dev, tune) in enumerate(source_folds(source)):
+        dev_keys = pd.MultiIndex.from_arrays(cell_rows(dev))
+        use_dev = np.flatnonzero(dev_keys.isin(allowed))
+        cells, rows = cell_rows(tune)
+        use_tune = pd.MultiIndex.from_arrays([cells, rows]).isin(allowed)
+        if len(use_dev) + int(use_tune.sum()) != len(allowed):
+            raise ValueError("Inner split does not match the outer training context")
+        if not len(use_dev) or set(cells[use_tune]) != set(cells):
+            raise ValueError("Inner split has a battery without labelled cycles")
+        observed = targets(tune, nominal)
+        masks = [(cells == name) & use_tune for name in sorted(set(cells))]
+        evaluation = [(mask, observed[mask]) for mask in masks]
+        for model in models:
+            _, epoch = fit_model(model, dev, tune, None, seed=0, epochs=max_epochs,
+                                 validation=evaluation, label_indices=use_dev)
+            records.append(dict(inner_fold=inner, model=model, epoch=epoch, train_rows=len(use_dev),
+                                validation_rows=int(use_tune.sum()), train_cells=[c.cell_id for c in dev],
+                                validation_cells=[c.cell_id for c in tune]))
+    plan = {m: int(np.median([r["epoch"] for r in records if r["model"] == m])) for m in models}
+    return plan, records
+
+
+def select_epochs(train, folds, nominal, models, fit_model, max_epochs, output, archive, nested_api=None):
     epochs = {m:[] for m in models}
     validation_results = []
+    nested_record = []
     for i, ((source, valid), context) in enumerate(zip(source_folds(train), folds, strict=True)):
         if [c.cell_id for c in source] != context["source"] or [c.cell_id for c in valid] != context["valid"]:
             raise ValueError("Published validation folds differ")
-        y = targets(valid, nominal)
         ids, rows = cell_rows(valid)
         fold_predictions = {}
-        masks = [ids==cell for cell in np.unique(ids)]
-        validation = [(mask,y[mask]) for mask in masks]
+        validation = None
+        if nested_api is None:
+            y = targets(valid, nominal)
+            masks = [ids==cell for cell in np.unique(ids)]
+            validation = [(mask,y[mask]) for mask in masks]
+            budget = dict.fromkeys(models, max_epochs)
+        else:
+            budget, details = nested_epochs(source, context, nested_api, nominal, models, fit_model, max_epochs)
+            nested_record.append(dict(outer_fold=i, train_cells=context["source"], validation_cells=context["valid"],
+                                      context_sha256=context["sample_sha256"], epochs=budget, inner=details))
         for m in models:
-            p, epoch = fit_model(m, source, valid, context, seed=0, epochs=max_epochs, validation=validation)
+            p, epoch = fit_model(m, source, valid, context, seed=0, epochs=budget[m], validation=validation)
             epochs[m].append(epoch)
             fold_predictions[m] = p
+        y = targets(valid, nominal)
+        for m,p in fold_predictions.items():
             _, detail = summarize(ids, y, p)
-            validation_results.append(detail.assign(fold=i, model=m, epoch=epoch))
+            validation_results.append(detail.assign(fold=i, model=m, epoch=epochs[m][-1]))
         if archive:
             np.savez_compressed(archive/f"fold_{i}.npz", cell=ids, original_row=rows, target=y, **fold_predictions)
         print(f"{output.name} validation fold {i+1} completed", flush=True)
     plan = {m:int(np.median(v)) for m,v in epochs.items()}
+    if nested_record:
+        locked(output/"inner_folds.json", nested_record)
     locked(output/"refit_epochs.json", plan)
     pd.concat(validation_results).to_csv(output/"validation_cells.csv", index=False)
 
@@ -139,26 +183,37 @@ def run(args, group):
     if archive:
         archive.mkdir(parents=True, exist_ok=True)
     api = author_api((args.sources/"peng_srl_soh").resolve())
-    roster = article_archive(args.sources/"peng_srl_soh")[0][group]
+    reference = args.reference / group
+    if args.nested_epochs and args.stage == "validation":
+        # Only the development-row manifest is needed here; held-out files are opened at scoring.
+        index = pd.read_csv(reference/"oof_predictions.csv.gz", usecols=["cell","original_row"])
+        rows = index.groupby("cell").original_row
+        roster = dict(unit=group, rows_kept=rows.size().to_dict(), first_record_index=rows.min().to_dict(),
+                      per_cell={})
+    else:
+        roster = article_archive(args.sources/"peng_srl_soh")[0][group]
     dataset, batch = next((d,b) for g,d,b in api.data.FIT_UNITS if g == group)
     train_paths, test_paths = split_paths(args.sources/"wang_pinn4soh_full/data", dataset, batch, roster, api)
     train = read_cells(train_paths, roster, api)
-    reference = args.reference / group
     nominal = nominal_capacity(dataset, batch, api)
     models = MODELS if dataset in BETA else MODELS[:-1]
     if args.attention_only:
         models = MODELS[:2]
     beta = BETA.get(dataset, 0.)
-    locked(output/"protocol.json", dict(group=group, models=models, max_epochs=args.epochs,
+    protocol = dict(group=group, models=models, max_epochs=args.epochs,
            window=10, raw_features=16, padding="repeat first observation of this cell",
            pair="previous labelled record within training cell", beta=beta, patience=12,
            val_seed=0, test_seeds=list(range(5)), batch_size=256, lr=.001, device=args.device,
            deterministic=True, torch_version=str(torch.__version__),
-           validation="battery-macro RMSE", refit_epochs="median of three best validation epochs"))
+           validation="battery-macro RMSE", refit_epochs="median of three best validation epochs")
+    if args.nested_epochs:
+        protocol["outer_epoch_selection"] = "median of three inner battery folds, outer labelled context only"
+    locked(output/"protocol.json", protocol)
     fit_model = partial(fit, api=api, nominal=nominal, device=args.device, beta=beta)
     if args.stage in ("validation","all"):
         folds = json.loads((reference/"selection.json").read_bytes())["folds"]
-        select_epochs(train, folds, nominal, models, fit_model, args.epochs, output, archive)
+        select_epochs(train, folds, nominal, models, fit_model, args.epochs, output, archive,
+                      nested_api=api if args.nested_epochs else None)
     if args.stage in ("test","all"):
         plan = json.loads((output/"refit_epochs.json").read_bytes())
         if set(plan) != set(models) or any(type(n) is not int or not 1 <= n <= args.epochs for n in plan.values()):
@@ -177,6 +232,8 @@ if __name__ == "__main__":
     groups.add_argument("--all-groups", action="store_true", help="Use every group listed by Peng.")
     parser.add_argument("--attention-only", action="store_true",
                         help="Train the paired CNN–Transformer models used by the online blend.")
+    parser.add_argument("--nested-epochs", action="store_true",
+                        help="Choose the epoch inside the training cells of each validation fold.")
     parser.add_argument("--predictions", type=Path, help="Optional directory for cycle-level forecasts.")
     parser.add_argument("--stage", choices=("validation","test","all"), default="all",
                         help="Select epochs on development cells, score test cells with frozen epochs, or run both.")

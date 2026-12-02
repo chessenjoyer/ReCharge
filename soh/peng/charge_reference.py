@@ -7,13 +7,10 @@ import pandas as pd
 from soh.blend_selection import mix
 from soh.constants import PROCESSED_RESULTS
 from soh.peng import additive_gp, bias, damage_filter
-from soh.peng.data import read_cells, source_folds
+from soh.peng.data import read_cells
 from soh.peng.ensemble import component_count, layout, trend
 from soh.peng.history import lag_corrected_level
 from soh.peng.run_data import row_index
-
-
-AGE_MODEL = "age_reference"
 
 
 def components(plan):
@@ -59,33 +56,21 @@ def reference(group, plan, frame, splits, *, calibration=None):
 
 
 class CurrentEnsemble:
-    """Return each group's individual model columns, exact final forecast and recipe."""
+    """Return sensor models and filters for active Peng blends; historical replay is explicit."""
 
     def __init__(self):
         self.anchors = json.loads((PROCESSED_RESULTS / "peng_physics_final/plans.json").read_bytes())
         self.filters = json.loads((PROCESSED_RESULTS / "peng_damage_filter/plans.json").read_bytes())
 
-    def _replay(self, group, frame, splits):
+    def _active(self, group, frame):
         plan = self.anchors[group.name]
         weights = dict(components(plan))
         frame = frame.loc[:, ["target", *weights]].copy()
         processing = _causal_filters(plan)
-        calibration = None
-        if plan["selected"] == "bias":
-            correction = plan["bias"]
-            if correction["method"] != "age" or processing["holt_span"] != 1:
-                raise ValueError(f"Unknown published age calibration in {group.name}")
-            calibration = _calibration(group, plan, frame.drop(columns="target"), splits)
-            # The median training-cell SoH curve is a fitted predictor in its own right.
-            frame[AGE_MODEL] = calibration.base + calibration.age
-            weight = correction["weight"]
-            weights = {name: (1 - weight) * value for name, value in weights.items()}
-            weights[AGE_MODEL] = weight
-        pred = reference(group, plan, frame, splits, calibration=calibration)
         params = self.filters[group.name]["params"]
         if params:
             processing["damage_filter"] = params
-            pred = postprocess(pred, frame, {"damage_filter": params})
+        pred = postprocess(mix(frame, weights), frame, processing)
         if not np.isfinite(pred).all():
             raise ValueError(f"Incomplete ensemble forecasts in {group.name}")
         recipe = {"weights": weights, "model_count": component_count(weights), "postprocessing": processing}
@@ -94,13 +79,18 @@ class CurrentEnsemble:
     def validation(self, group):
         weights = components(self.anchors[group.name])
         frame = group.validation_frame(weights, additive_gp.predictions)
-        splits = [(src, valid, 0, ctx) for (src, valid), ctx in
-                  zip(source_folds(group.train), group.folds, strict=True)]
-        return self._replay(group, frame, splits)
+        return self._active(group, frame)
 
-    def test(self, group):
-        heldout = read_cells(group.test_paths, group.roster, group.api)
-        contexts = json.loads((group.reference / "contexts.json").read_bytes())
-        for seed, frame, _ in group.test_frames(components(self.anchors[group.name]), additive_gp.predictions):
-            frame, pred, _ = self._replay(group, frame, [(group.train, heldout, seed, contexts[str(seed)])])
+    def test(self, group, *, historical_comparison=False):
+        """Only the archived test comparator may replay its original age calibration."""
+        plan = self.anchors[group.name]
+        replay_age = historical_comparison and plan["selected"] == "bias"
+        if replay_age:
+            heldout = read_cells(group.test_paths, group.roster, group.api)
+            contexts = json.loads((group.reference / "contexts.json").read_bytes())
+        for seed, frame, _ in group.test_frames(components(plan), additive_gp.predictions):
+            frame, pred, _ = self._active(group, frame)
+            if replay_age:
+                pred = reference(group, plan, frame, [(group.train, heldout, seed, contexts[str(seed)])])
+                pred = postprocess(pred, frame, {"damage_filter": self.filters[group.name]["params"]})
             yield seed, frame, pred

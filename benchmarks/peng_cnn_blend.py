@@ -11,15 +11,15 @@ from threadpoolctl import threadpool_limits
 
 from soh.blend_selection import mix
 from soh.constants import MAX_ENSEMBLE_MODELS, PROCESSED_RESULTS
-from soh.metrics import summarize
+from soh.metrics import pooled_scores, summarize
 from soh.peng.charge_blend import select_weights
-from soh.peng.charge_reference import CurrentEnsemble, postprocess
-from soh.peng.data import author_api
+from soh.peng.charge_reference import CurrentEnsemble, postprocess, reference
+from soh.peng.data import author_api, source_folds
 from soh.peng.ensemble import component_count
 from soh.peng.evaluation import paired_risk
 from soh.peng.history import KEY, align
 from soh.peng.protocol import locked
-from soh.peng.run_data import load_groups
+from soh.peng.run_data import load_groups, row_index
 
 
 CNN = ("cnn_transformer", "cnn_cbam_transformer")
@@ -41,6 +41,8 @@ def add_cnn(frame, paths, expected_cells):
 
 def choose(frame, incumbent, current_recipe):
     """Compare the original ensemble, refitted base models, and refits with CNNs on validation."""
+    if "age_reference" in frame or "age_reference" in current_recipe["weights"]:
+        raise ValueError("The archived age_reference is not an active ensemble component")
     cells = frame.index.get_level_values("cell").to_numpy()
     truth = frame.target.to_numpy()
 
@@ -89,19 +91,47 @@ def choose(frame, incumbent, current_recipe):
     return {"selected": best, "without_cnn": control}, rows
 
 
-def select_all(artifacts, forecasts, out, baseline):
-    plans, audit = {}, []
+def validation_frames(artifacts, forecasts, baseline):
     for group in load_groups(artifacts):
         frame, old, recipe = baseline.validation(group)
         paths = [forecasts / group.name / f"fold_{k}.npz" for k in range(len(group.folds))]
         frame = add_cnn(frame, paths, [f["valid"] for f in group.folds])
+        yield group, frame, old, recipe
+
+
+def pooled_validation(group, frame, old, baseline, plans):
+    anchor = baseline.anchors[group.name]
+    if anchor["selected"] == "bias":
+        splits = [(src, val, 0, manifest) for (src, val), manifest
+                  in zip(source_folds(group.train), group.folds, strict=True)]
+        archived = reference(group, anchor, frame, splits)
+        old = postprocess(archived, frame, {"damage_filter": baseline.filters[group.name]["params"]})
+    cells = frame.index.get_level_values("cell")
+    expected = row_index(group.train)
+    if (frame.index.has_duplicates or len(frame) != len(expected) or not frame.index.isin(expected).all()
+            or set(cells) != {c for fold in group.folds for c in fold["valid"]}):
+        raise ValueError(f"{group.name}: incomplete or repeated validation rows")
+    row = dict(group=group.name, validation_rows=len(frame), validation_cells=cells.nunique())
+    estimates = {"current": old}
+    for method, plan in plans.items():
+        estimates[method] = postprocess(mix(frame, plan["weights"]), frame, plan["postprocessing"])
+    for method, forecast in estimates.items():
+        row[f"{method}_val_rmse"], row[f"{method}_val_mape"] = pooled_scores(frame.target, forecast)
+    return row
+
+
+def select_all(artifacts, forecasts, out, baseline):
+    plans, audit, pooled = {}, [], []
+    for group, frame, old, recipe in validation_frames(artifacts, forecasts, baseline):
         plans[group.name], candidates = choose(frame, old, recipe)
         audit.extend(dict(group=group.name, **c) for c in candidates)
+        pooled.append(pooled_validation(group, frame, old, baseline, plans[group.name]))
         print(f"Validation complete: {group.name}", flush=True)
     if len(plans) != 11:
         raise ValueError("Expected 11 validation groups")
     locked(out/"plans.json", plans)
     pd.DataFrame(audit).to_csv(out/"validation.csv", index=False)
+    pd.DataFrame(pooled).to_csv(out/"by_group_validation.csv", index=False)
 
 
 def score_all(artifacts, forecasts, out, baseline):
@@ -110,15 +140,16 @@ def score_all(artifacts, forecasts, out, baseline):
     previous = previous.set_index(["group", "seed"], verify_integrity=True)
     cells = []
     for group in load_groups(artifacts):
-        for seed, frame, old in baseline.test(group):
+        for seed, frame, old in baseline.test(group, historical_comparison=True):
             path = forecasts / group.name / f"test_{seed}.npz"
             frame = add_cnn(frame, [path], [group.roster["per_cell"]])
             predictions = {"current": old}
             for method, plan in plans[group.name].items():
                 if component_count(plan["weights"]) != plan["model_count"] or plan["model_count"] > MAX_ENSEMBLE_MODELS:
                     raise ValueError(f"Invalid model budget in {group.name}")
-                predictions[method] = (old if plan["kind"] == "incumbent" else
-                                       postprocess(mix(frame, plan["weights"]), frame, plan["postprocessing"]))
+                if "age_reference" in plan["weights"]:
+                    raise ValueError("This plan uses the removed age_reference. Rerun selection.")
+                predictions[method] = postprocess(mix(frame, plan["weights"]), frame, plan["postprocessing"])
             for method, p in predictions.items():
                 scores, detail = summarize(frame.index.get_level_values("cell").to_numpy(), frame.target.to_numpy(), p)
                 if method == "current":
@@ -160,7 +191,7 @@ def main(argv=None):
                         help="Train both CNNs for each stage; test runs after validation weights are saved.")
     parser.add_argument("--device", choices=("auto","cuda","cpu"), default="auto",
                         help="Device for CNN training (default: CUDA if available, otherwise CPU).")
-    parser.add_argument("--stage", choices=("all","select","score"), default="all")
+    parser.add_argument("--stage", choices=("all","select","score","validation-metrics"), default="all")
     args = parser.parse_args(argv)
     artifacts = args.artifacts.resolve()
     output = args.output or artifacts / "peng_cnn_blend"
@@ -168,6 +199,13 @@ def main(argv=None):
     output.mkdir(parents=True, exist_ok=True)
     current = CurrentEnsemble()
     with threadpool_limits(limits=2):
+        if args.stage == "validation-metrics":
+            plans = json.loads((output / "plans.json").read_bytes())
+            pooled = [pooled_validation(group, frame, old, current, plans[group.name])
+                      for group, frame, old, _ in validation_frames(artifacts, forecasts, current)]
+            if len(pooled) != 11 or {row["group"] for row in pooled} != set(plans):
+                raise ValueError("Expected one pooled validation result per frozen group")
+            pd.DataFrame(pooled).to_csv(output / "by_group_validation.csv", index=False)
         if args.stage in ("select","all"):
             if args.train_cnn:
                 train_cnn(artifacts, forecasts, output, args.device, "validation")

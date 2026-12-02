@@ -1,0 +1,47 @@
+import pytest
+import pandas as pd
+
+from benchmarks.update_blend_readme import overall_scores, paired_cells
+from soh.metrics import pool_error_summaries, pooled_scores
+
+
+def test_pooled_validation_gives_each_cycle_equal_weight():
+    # Three exact cycles from one cell and one missed cycle from a second cell.
+    rmse, mape = pooled_scores([1., 1., 1., .5], [1., 1., 1., .4])
+    assert rmse == pytest.approx(5.)
+    assert mape == pytest.approx(5.)
+    summary = pd.DataFrame({"rows": [3, 1], "rmse_pp": [0., 10.], "mape_pct": [0., 20.]})
+    pooled = pool_error_summaries(summary)
+    assert pooled.rows == 4
+    assert pooled.rmse_pp == pytest.approx(rmse)
+    assert pooled.mape_pct == pytest.approx(mape)
+
+
+def test_missing_validation_does_not_change_test_ranking():
+    row = {
+        "author_rmse": 1.0, "author_mape": 1.7,
+        "blend_val_rmse": 1.1, "blend_val_mape": 1.3,
+        "blend_rmse": 1.2, "blend_mape": 1.5,
+        "single_val_rmse": 1.0, "single_val_mape": 1.4,
+        "single_rmse": 1.3, "single_mape": 1.8,
+    }
+    author, blend, single = paired_cells(row, "author", "blend", "single")
+    assert author == "В —<br>Т **1,0000** / 1,7000"
+    assert blend == "В 1,1000 / **1,3000**<br>Т 1,2000 / **1,5000**"
+    assert single == "В **1,0000** / 1,4000<br>Т 1,3000 / 1,8000"
+
+
+def test_partial_pair_is_not_silently_rendered_as_missing():
+    with pytest.raises(ValueError, match="Incomplete RMSE / MAPE"):
+        paired_cells({"blend_val_rmse": 0.0}, "blend")
+
+
+def test_overview_pools_all_validation_cycles_and_preserves_test_protocol():
+    groups = pd.DataFrame({
+        "validation_rows": [3, 1],
+        "our_val_rmse": [0., 10.], "our_val_mape": [0., 20.],
+        "our_rmse": [1., 3.], "our_mape": [4., 8.],
+    })
+    result = overall_scores(groups)
+    assert (result.our_val_rmse, result.our_val_mape) == pytest.approx((5., 5.))
+    assert (result.our_rmse, result.our_mape) == pytest.approx((2., 6.))

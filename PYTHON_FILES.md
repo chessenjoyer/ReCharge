@@ -43,6 +43,7 @@
 | [peng_sequence_capacity.py](benchmarks/peng_sequence_capacity.py) | Source-battery validation of wider KANs and sequence encoders on XJTU-2C. |
 | [peng_charge_articles.py](benchmarks/peng_charge_articles.py) | Сравнивает CNN–Transformer с CBAM и без него, GRU со штрафом направления и без него на батареях Peng. |
 | [peng_cnn_blend.py](benchmarks/peng_cnn_blend.py) | Запуск эксперимента на 11 группах Peng. `select_all` фиксирует веса по валидации, `score_all` читает сохранённый план и оценивает тест. |
+| [peng_cnn_stability.py](benchmarks/peng_cnn_stability.py) | Сравнивает подбор весов на 3C и satellite. Этап `select` фиксирует планы по валидации, `score` рассчитывает ошибки на тестовых батареях. |
 | [peng_initial_charge.py](benchmarks/peng_initial_charge.py) | Оценивает SoH после первых 0,1 А·ч на исходных кривых XJTU-2C и сравнивает два варианта внимания. |
 | [peng_tabm.py](benchmarks/peng_tabm.py) | Evaluate the official TabM on Peng's fixed battery splits with source-only selection. |
 | [peng_tabpfn_views.py](benchmarks/peng_tabpfn_views.py) | Evaluate a fixed, equal-weight blend of the three Peng TabPFN inputs. |
@@ -79,8 +80,20 @@
 | Файл | Назначение |
 |---|---|
 | [peng_plot.py](results_analysis_code/peng_plot.py) | Сравнение ошибок выбранных моделей ReCharge и повтора Peng по каждой группе. |
+| [peng_cnn_cell_errors.py](results_analysis_code/peng_cnn_cell_errors.py) | Считает ошибки по батареям и третям истории, отключает CNN для сравнения и строит график. |
+| [peng_cnn_weight_sensitivity.py](results_analysis_code/peng_cnn_weight_sensitivity.py) | Повторяет подбор весов с исключением целых батарей или целых фолдов. |
+| [article_singles.py](results_analysis_code/article_singles.py) | Восстанавливает метрики одиночных моделей для таблиц сравнения с публикациями. |
+| [published_table.py](results_analysis_code/published_table.py) | Показывает ошибки в точности первоисточника и считает выигрыш только на сопоставимых тестах. |
+| [wang_paper_scoring.py](results_analysis_code/wang_paper_scoring.py) | Повторяет авторский расчёт ошибок из таблицы 2 Wang на архивных прогнозах и прогнозах ReCharge. |
+| [b5_profile_validation.py](results_analysis_code/b5_profile_validation.py) | Повторяет калибровку offline-ансамбля XJTU B5 внутри обучающих фолдов и сохраняет прогноз каждого валидационного цикла. |
+| [peng_single_pool.py](results_analysis_code/peng_single_pool.py) | Собирает прогнозы одиночных кандидатов Peng на общих валидационных циклах и восстанавливает тестовый прогноз выбранной модели. |
+| [matched_single_validation.py](results_analysis_code/matched_single_validation.py) | Воспроизводит прогнозы по валидационным батареям для 15 одиночных кандидатов на разбиениях Zhao и архивного Liu. |
+| [offline_single_models.py](results_analysis_code/offline_single_models.py) | Выбирает одиночную модель по валидации offline и рассчитывает её ошибки по правилам тестов Liu и Wang. |
+| [protocol_validation.py](results_analysis_code/protocol_validation.py) | Восстанавливает валидационные ошибки фиксированных ансамблей для сравнений с Liu, Zhao и Yohannes. |
+| [peng_author_validation.py](results_analysis_code/peng_author_validation.py) | Оценивает зафиксированные конфигурации таблицы 10 Peng на валидационных циклах ReCharge. |
 | [peng_physics_plot.py](results_analysis_code/peng_physics_plot.py) | График сравнения физических моделей, смесей и предыдущего результата Peng. |
 | [article_tables.py](results_analysis_code/article_tables.py) | Paired author and ReCharge metrics for the published README and Word report. |
+| [published_table.py](results_analysis_code/published_table.py) | Отображает опубликованные метрики с исходной точностью и считает победы только для сопоставимых групп. |
 | [benchmark_history.py](results_analysis_code/benchmark_history.py) | Render historical benchmark tables for BENCHMARKS.md. |
 | [check_release.py](results_analysis_code/check_release.py) | Compatibility entry point for `python -m benchmarks.check_release`. |
 | [legacy_supervisor_report.py](results_analysis_code/legacy_supervisor_report.py) | Render the historical report for result directories predating the neural blends. |
@@ -149,6 +162,7 @@
 | [challengers.py](soh/peng/challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
 | [charge_attention.py](soh/peng/charge_attention.py) | CNN–Transformer и модуль CBAM из эксперимента по мотивам CCT-Net. |
 | [charge_blend.py](soh/peng/charge_blend.py) | Выбор весов и состава ансамбля до пяти моделей на валидационных прогнозах. |
+| [stable_charge_blend.py](soh/peng/stable_charge_blend.py) | Проверяет, даёт ли изменение доли CNN устойчивое снижение ошибок на исключённых валидационных батареях. |
 | [charge_reference.py](soh/peng/charge_reference.py) | Восстанавливает действующий ансамбль и возвращает прогнозы его отдельных моделей. Здесь же применяется общая причинная фильтрация для старого и нового бенчмарков. |
 | [charge_consistency.py](soh/peng/charge_consistency.py) | GRU и штраф за ошибку направления изменения SoH из статьи о SC-PINN, формула 18. |
 | [initial_charge.py](soh/peng/initial_charge.py) | Читает исходные MAT-записи XJTU, выделяет первые 0,1 А·ч и переводит сигналы на равномерную сетку по заряду. |

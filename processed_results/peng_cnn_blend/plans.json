@@ -173,8 +173,8 @@
   },
   "XJTU-2C": {
     "selected": {
-      "kind": "blend",
-      "model_count": 3,
+      "kind": "incumbent",
+      "model_count": 5,
       "postprocessing": {
         "damage_filter": {
           "damage": 0.05,
@@ -184,14 +184,16 @@
         "holt_span": 1
       },
       "weights": {
-        "age_reference": 0.48,
-        "pi_rbf_trend": 0.16,
-        "tabpfn_history": 0.36
+        "catboost_d6": 0.11660034403088372,
+        "histgb_l31": 0.022833660308074964,
+        "pi_rbf_trend": 0.15270403739412391,
+        "tabpfn_history": 0.49339607798603363,
+        "tabpfn_raw": 0.21446588028088376
       }
     },
     "without_cnn": {
-      "kind": "blend",
-      "model_count": 3,
+      "kind": "incumbent",
+      "model_count": 5,
       "postprocessing": {
         "damage_filter": {
           "damage": 0.05,
@@ -201,9 +203,11 @@
         "holt_span": 1
       },
       "weights": {
-        "age_reference": 0.48,
-        "pi_rbf_trend": 0.16,
-        "tabpfn_history": 0.36
+        "catboost_d6": 0.11660034403088372,
+        "histgb_l31": 0.022833660308074964,
+        "pi_rbf_trend": 0.15270403739412391,
+        "tabpfn_history": 0.49339607798603363,
+        "tabpfn_raw": 0.21446588028088376
       }
     }
   },
