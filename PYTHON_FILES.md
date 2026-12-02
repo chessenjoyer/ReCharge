@@ -41,6 +41,8 @@
 | [peng_pipeline.py](benchmarks/peng_pipeline.py) | Fit the ReCharge blend on the strict-online splits and contexts of Peng Table 10. |
 | [peng_ridge_residual.py](benchmarks/peng_ridge_residual.py) | Test an additive boosting correction to Ridge on five strict-online Peng groups. |
 | [peng_sequence_capacity.py](benchmarks/peng_sequence_capacity.py) | Source-battery validation of wider KANs and sequence encoders on XJTU-2C. |
+| [peng_charge_articles.py](benchmarks/peng_charge_articles.py) | Сравнивает CNN–Transformer с CBAM и без него, GRU со штрафом направления и без него на батареях Peng. |
+| [peng_initial_charge.py](benchmarks/peng_initial_charge.py) | Оценивает SoH после первых 0,1 А·ч на исходных кривых XJTU-2C и сравнивает два варианта внимания. |
 | [peng_tabm.py](benchmarks/peng_tabm.py) | Evaluate the official TabM on Peng's fixed battery splits with source-only selection. |
 | [peng_tabpfn_views.py](benchmarks/peng_tabpfn_views.py) | Evaluate a fixed, equal-weight blend of the three Peng TabPFN inputs. |
 | [peng_tuned.py](benchmarks/peng_tuned.py) | Retrain and tune strict-online models on Peng's eleven Table 10 splits. |
@@ -144,6 +146,9 @@
 |---|---|
 | [__init__.py](soh/peng/__init__.py) | Пакет протокола Peng. |
 | [challengers.py](soh/peng/challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
+| [charge_attention.py](soh/peng/charge_attention.py) | CNN–Transformer и модуль CBAM из эксперимента по мотивам CCT-Net. |
+| [charge_consistency.py](soh/peng/charge_consistency.py) | GRU и штраф за ошибку направления изменения SoH из статьи о SC-PINN, формула 18. |
+| [initial_charge.py](soh/peng/initial_charge.py) | Читает исходные MAT-записи XJTU, выделяет первые 0,1 А·ч и переводит сигналы на равномерную сетку по заряду. |
 | [data.py](soh/peng/data.py) | Peng Table 10 battery splits, strict-online reader, and causal feature views. |
 | [exposure.py](soh/peng/exposure.py) | Восемь режимов заряда, накопленная экспозиция, ограничение на скорости деградации и две физические абляции. |
 | [neural_exposure.py](soh/peng/neural_exposure.py) | Сеть DamageNet, внутренний выбор эпохи по батареям и переобучение на полном контексте. |
