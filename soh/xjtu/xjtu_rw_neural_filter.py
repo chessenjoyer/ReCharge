@@ -42,12 +42,13 @@ def make_inputs(meta, x, base):
 
 
 class CausalFilter(nn.Module):
-    def __init__(self, n, config):
+    def __init__(self, n, config, hidden=(20, 12)):
         super().__init__()
         self.config = config
-        self.mlp = nn.Sequential(nn.Linear(n, 20), nn.SiLU(), nn.Linear(20, 12), nn.SiLU(), nn.Linear(12, 2))
+        first, second = hidden
+        self.mlp = nn.Sequential(nn.Linear(n, first), nn.SiLU(), nn.Linear(first, second), nn.SiLU(), nn.Linear(second, 2))
         if config.recovery_limit:
-            self.recovery = nn.Sequential(nn.Linear(n, 12), nn.SiLU(), nn.Linear(12, 1))
+            self.recovery = nn.Sequential(nn.Linear(n, second), nn.SiLU(), nn.Linear(second, 1))
 
     def forward(self, batch):
         level, drift = self.mlp(batch["signals"]).T

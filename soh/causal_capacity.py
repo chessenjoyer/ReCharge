@@ -18,6 +18,7 @@ class Candidate:
     view: str
     family: str
     physics_strength: float = 0.0
+    rbf_centres: int = 240
 
 
 CANDIDATES = (
@@ -83,7 +84,7 @@ class BasisRegressor:
             self.splines.fit(np.clip(latent, -6, 6))
             alpha = 0.12
         else:
-            ids = np.random.default_rng(self.seed).choice(len(y), min(240, len(y)), replace=False)
+            ids = np.random.default_rng(self.seed).choice(len(y), min(self.candidate.rbf_centres, len(y)), replace=False)
             self.centres = latent[ids]
             self.bandwidth = max(np.median(pdist(self.centres, metric="sqeuclidean")) * 0.45, 1e-6)
             alpha = 0.025

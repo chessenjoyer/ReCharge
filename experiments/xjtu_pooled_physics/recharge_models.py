@@ -40,7 +40,7 @@ def inner_split(protocol, source, seed):
     return ([c for c in source if c.cell_id not in held], [c for c in source if c.cell_id in held])
 
 
-def radial(source, query, selected, y, seed):
+def radial(source, query, selected, y, seed, rbf_centres=240):
     bounds = source_bounds(source)
     x = charge_views(source, *bounds)["trend"][selected]
     q = charge_views(query, *bounds)["trend"]
@@ -48,33 +48,37 @@ def radial(source, query, selected, y, seed):
     forecasts = {}
     for family in CANDIDATES:
         if family.name in ("pi_rbf_trend", "rbf_trend"):
-            est = fit_candidate(family, x, y[selected], cells[selected], rows[selected], seed)
+            est = fit_candidate(replace(family, rbf_centres=rbf_centres), x, y[selected], cells[selected], rows[selected], seed)
             forecasts[family.name] = est.predict(q)
     return forecasts
 
 
-def damage(source, query, y, selected, train_idx, stop_idx, seed):
+def damage(source, query, y, selected, train_idx, stop_idx, seed, *, n_regimes=exposure.REGIMES,
+           hidden=neural_exposure.HIDDEN):
     ids, _ = cell_rows(source)
     sensors = np.concatenate([c.X for c in source])
-    inner_regimes = exposure.fit_regimes(sensors[train_idx], seed)
+    inner_regimes = exposure.fit_regimes(sensors[train_idx], seed, n_regimes)
     inner_data = neural_exposure.fingerprint_design(source, inner_regimes)
-    _, best, stopped = neural_exposure.train(inner_data, y, ids, train_idx, seed, MAX_EPOCHS, stop_idx)
-    regimes = exposure.fit_regimes(sensors[selected], seed)
+    _, best, stopped = neural_exposure.train(inner_data, y, ids, train_idx, seed, MAX_EPOCHS, stop_idx,
+                                             n_regimes=n_regimes, hidden=hidden)
+    regimes = exposure.fit_regimes(sensors[selected], seed, n_regimes)
     full = neural_exposure.fingerprint_design(source, regimes)
-    model, _, _ = neural_exposure.train(full, y, ids, selected, seed, best)
+    model, _, _ = neural_exposure.train(full, y, ids, selected, seed, best, n_regimes=n_regimes, hidden=hidden)
     model.eval()
     q = neural_exposure.fingerprint_design(query, regimes)
     with torch.inference_mode():
         pred = model(*neural_exposure.tensors(q)).numpy()
-    coeffs = exposure.fit_coefficients(full[0][selected], y[selected], ids[selected], constrain_damage=False)
-    cols = np.r_[0:1 + source[0].X.shape[1] + exposure.REGIMES, full[0].shape[1]-exposure.REGIMES:full[0].shape[1]]
-    no_recovery = exposure.fit_coefficients(full[0][selected][:, cols], y[selected], ids[selected])
+    coeffs = exposure.fit_coefficients(full[0][selected], y[selected], ids[selected], constrain_damage=False,
+                                       n_regimes=n_regimes)
+    cols = np.r_[0:1 + source[0].X.shape[1] + n_regimes, full[0].shape[1]-n_regimes:full[0].shape[1]]
+    no_recovery = exposure.fit_coefficients(full[0][selected][:, cols], y[selected], ids[selected], n_regimes=n_regimes)
     forecasts = {"neural_exposure": pred, "exposure_damage": q[0] @ model.linear.cpu().numpy(),
                  "exposure_unconstrained": q[0] @ coeffs, "exposure_without_recovery": q[0][:, cols] @ no_recovery}
     return forecasts, best, stopped
 
 
-def train_split(protocol, source_by_group, heldout_by_group, seed, label, audit, full_labels=False):
+def train_split(protocol, source_by_group, heldout_by_group, seed, label, audit, full_labels=False,
+                *, rbf_centres=240, gru_width=32, n_regimes=exposure.REGIMES):
     source = tagged_cells(protocol, flatten(source_by_group))
     query = tagged_cells(protocol, flatten(heldout_by_group))
     ids, _ = cell_rows(source)
@@ -102,13 +106,13 @@ def train_split(protocol, source_by_group, heldout_by_group, seed, label, audit,
     shared = dict(split=label, seed=seed, training_batteries=len(set(ids)), query_batteries=len(set(qids)),
                   train_rows_available=len(ids), labeled_rows=len(selected), internal_fit_cells=len(inner),
                   internal_stop_cells=len(stop), internal_fit_rows=len(inner_idx), internal_stop_rows=len(stop_idx))
-    forecasts = radial(source, query, selected, y, seed)
-    physical, best, stopped = damage(source, query, y, selected, inner_idx, stop_idx, seed)
+    forecasts = radial(source, query, selected, y, seed, rbf_centres)
+    physical, best, stopped = damage(source, query, y, selected, inner_idx, stop_idx, seed, n_regimes=n_regimes)
     forecasts.update(physical)
     audit.append(dict(**shared, model="neural_exposure", best_epoch=best, stop_epoch=stopped))
     for model_name, name in GRU.items():
         args = dict(context=None, api=protocol.api, nominal=NOMINAL_AH, seed=seed,
-                    device="cpu", beta=BETA["XJTU"])
+                    device="cpu", beta=BETA["XJTU"], gru_width=gru_width)
         _, epoch = fit_gru(name, inner, stop, **args, epochs=MAX_EPOCHS,
                            validation=validation, label_indices=np.flatnonzero(allowed[~stop_mask]))
         forecasts[model_name], _ = fit_gru(name, source, query, **args, epochs=epoch, label_indices=selected)

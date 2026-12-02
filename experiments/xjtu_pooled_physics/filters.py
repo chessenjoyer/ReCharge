@@ -29,12 +29,12 @@ EPOCHS, BATCHES, CHECK_EVERY, PATIENCE = 200, 8, 5, 15
 SEEDS = tuple(range(5))
 
 
-def anchor(protocol, source, query, seed):
+def anchor(protocol, source, query, seed, *, depth=5):
     x, y, ids, z = protocol.design(source, query, tagged=True)
     _, inverse, counts = np.unique(ids, return_inverse=True, return_counts=True)
     weight = 1. / counts[inverse]
     keep = [*range(17), *range(81, 87)]
-    tree = CatBoostRegressor(iterations=160, depth=5, learning_rate=.055, l2_leaf_reg=4,
+    tree = CatBoostRegressor(iterations=160, depth=depth, learning_rate=.055, l2_leaf_reg=4,
                              random_seed=seed, thread_count=2, verbose=False, allow_writing_files=False)
     tree.fit(x[:, keep], y, sample_weight=weight / weight.mean())
     return tree.predict(z[:, keep])
@@ -61,7 +61,7 @@ def frame(protocol, cells, *, labels=False):
     return rows.assign(cycle=rows.original_row), np.concatenate([cell.X for cell in cells])
 
 
-def fit_filter(cfg, fit, seed, limit, stop=None):
+def fit_filter(cfg, fit, seed, limit, stop=None, *, hidden=(20, 12)):
     rows, raw, base = fit
     data = make_inputs(rows, raw, base)
     scale = normalization(data["signals"])
@@ -70,7 +70,7 @@ def fit_filter(cfg, fit, seed, limit, stop=None):
     cycle = torch.tensor(rows.cycle.to_numpy())
     earlier, later = (torch.as_tensor(part) for part in physics_pairs(rows))
     torch.manual_seed(seed)
-    net = CausalFilter(len(scale[0]), cfg)
+    net = CausalFilter(len(scale[0]), cfg, hidden=hidden)
     opt = torch.optim.AdamW(net.parameters(), lr=.006, weight_decay=.03)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, EPOCHS, eta_min=.0005)
     row_rng = torch.Generator().manual_seed(seed + 600)
@@ -104,7 +104,7 @@ def fit_filter(cfg, fit, seed, limit, stop=None):
     return net.eval(), scale, best, epoch
 
 
-def estimate(protocol, source, query, seed, log, split):
+def estimate(protocol, source, query, seed, log, split, *, hidden=(20, 12)):
     rng = np.random.default_rng(seed)
     held = {str(rng.choice([c.cell_id for c in source if protocol.group_of[c.cell_id] == group]))
             for group in protocol.rosters}
@@ -119,8 +119,8 @@ def estimate(protocol, source, query, seed, log, split):
     evaluation, b = frame(protocol, query)
     result = {BASE: base}
     for name, cfg in CONFIG.items():
-        _, _, best, last = fit_filter(cfg, fit_stop, seed, EPOCHS, stop_data)
-        net, scale, _, _ = fit_filter(cfg, src, seed, best)
+        _, _, best, last = fit_filter(cfg, fit_stop, seed, EPOCHS, stop_data, hidden=hidden)
+        net, scale, _, _ = fit_filter(cfg, src, seed, best, hidden=hidden)
         result[name] = predict(net, scale, evaluation, b, base, "cpu")[0]
         log.append(dict(split=split, seed=seed, model=name, stopping_cells=sorted(held),
                         fit_cells=sorted(c.cell_id for c in inner), best_epoch=best, stop_epoch=last))

@@ -22,24 +22,25 @@ def fingerprint_design(cells, regimes):
     return np.concatenate(matrices), np.concatenate(first_charge)
 
 
-def head(inputs, outputs):
-    layers = nn.Sequential(nn.Linear(inputs, HIDDEN), nn.Tanh(), nn.Linear(HIDDEN, outputs))
+def head(inputs, outputs, hidden=HIDDEN):
+    layers = nn.Sequential(nn.Linear(inputs, hidden), nn.Tanh(), nn.Linear(hidden, outputs))
     nn.init.zeros_(layers[-1].weight)
     nn.init.zeros_(layers[-1].bias)
     return layers
 
 
 class DamageNet(nn.Module):
-    def __init__(self, coefficients, sensors):
+    def __init__(self, coefficients, sensors, n_regimes=exposure.REGIMES, hidden=HIDDEN):
         super().__init__()
         self.register_buffer("linear", torch.as_tensor(coefficients, dtype=torch.float32))
-        self.n_level = 1 + sensors + exposure.REGIMES
-        self.rate = head(sensors, exposure.REGIMES)
-        self.transient = head(sensors + exposure.REGIMES, 1)
+        self.n_regimes = n_regimes
+        self.n_level = 1 + sensors + n_regimes
+        self.rate = head(sensors, n_regimes, hidden)
+        self.transient = head(sensors + n_regimes, 1, hidden)
 
     def parts(self, x, fingerprint):
         # A fixed first-charge fingerprint makes each rate constant during the life of one cell.
-        n = exposure.REGIMES
+        n = self.n_regimes
         multiplier = torch.exp(.7 * torch.tanh(self.rate(fingerprint)))
         damage = (-x[:, -n:] * self.linear[-n:] * multiplier).sum(dim=1)
         features = x[:, self.n_level:-n]
@@ -49,19 +50,19 @@ class DamageNet(nn.Module):
 
     def forward(self, x, fingerprint):
         damage, transient = self.parts(x, fingerprint)
-        return x[:, :-exposure.REGIMES] @ self.linear[:-exposure.REGIMES] - damage + transient
+        return x[:, :-self.n_regimes] @ self.linear[:-self.n_regimes] - damage + transient
 
 
 def tensors(data, indices=None):
     return tuple(torch.as_tensor(a if indices is None else a[indices], dtype=torch.float32) for a in data)
 
 
-def train(data, y, cells, indices, seed, epochs, stop_indices=None):
+def train(data, y, cells, indices, seed, epochs, stop_indices=None, *, n_regimes=exposure.REGIMES, hidden=HIDDEN):
     x, fp = tensors(data, indices)
-    coefficients = exposure.fit_coefficients(data[0][indices], y[indices], cells[indices])
+    coefficients = exposure.fit_coefficients(data[0][indices], y[indices], cells[indices], n_regimes=n_regimes)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
-        model = DamageNet(coefficients, fp.shape[1])
+        model = DamageNet(coefficients, fp.shape[1], n_regimes, hidden)
     optimizer = torch.optim.AdamW(model.parameters(), lr=.005, weight_decay=.01)
     truth = torch.as_tensor(y[indices], dtype=torch.float32)
     _, ids, counts = np.unique(cells[indices], return_inverse=True, return_counts=True)

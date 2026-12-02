@@ -75,7 +75,7 @@ def training_pairs(cells, seed):
     raise ValueError("Insufficient adjacent training charges")
 
 
-def design(protocol, train, query, seed):
+def design(protocol, train, query, seed, *, pair_sampler=None):
     if {c.cell_id for c in train} & {c.cell_id for c in query}:
         raise ValueError("A query battery appears in the source")
     bounds = source_bounds(train)
@@ -84,8 +84,11 @@ def design(protocol, train, query, seed):
         return torch.tensor(x, dtype=torch.float32)
     x, q = features(train), features(query)
     y = torch.tensor(targets(train, NOMINAL_AH), dtype=torch.float32)[:, None]
-    pos = training_pairs(train, seed)
-    return (x[pos], x[pos+1], y[pos], y[pos+1]), q
+    def at(pos):
+        return x[pos], x[pos+1], y[pos], y[pos+1]
+    if pair_sampler is None:
+        return at(training_pairs(train, seed)), q
+    return lambda epoch: at(pair_sampler(train, seed, epoch)), q
 
 
 def fit(create, name, data, query, seed, epochs, monitor=None):
@@ -107,10 +110,11 @@ def fit(create, name, data, query, seed, epochs, monitor=None):
     best_epoch, best_error = 0, np.inf
     for epoch in range(1, epochs + 1):
         model.train()
-        batches = torch.randperm(len(data[0]), generator=rng).split(BATCH)
+        epoch_data = data(epoch) if callable(data) else data
+        batches = torch.randperm(len(epoch_data[0]), generator=rng).split(BATCH)
         if name == "yohannes_pi_ekan":
             for ix in batches:
-                a, b, y1, y2 = (v[ix] for v in data)
+                a, b, y1, y2 = (v[ix] for v in epoch_data)
                 pred, residual = model.compute_pde_residual(torch.cat([a, b]))
                 u1, u2 = pred.chunk(2)
                 mse = F.mse_loss(pred, torch.cat([y1, y2]))
@@ -122,7 +126,7 @@ def fit(create, name, data, query, seed, epochs, monitor=None):
                 torch.nn.utils.clip_grad_norm_(model.parameters(), args.gradient_clip_norm)
                 optimizer.step()
         else:
-            model.train_one_epoch(epoch, (tuple(v[ix] for v in data) for ix in batches))
+            model.train_one_epoch(epoch, (tuple(v[ix] for v in epoch_data) for ix in batches))
             model.scheduler.step()
         model.eval()
         if monitor is not None:
@@ -137,7 +141,7 @@ def fit(create, name, data, query, seed, epochs, monitor=None):
     return (best_epoch, epoch, best_error) if monitor is not None else forecast()
 
 
-def evaluate(protocol, name, create, fold, seed):
+def evaluate(protocol, name, create, fold, seed, *, pair_sampler=None):
     dev, held = protocol.split(fold)
     source, query = flatten(dev), flatten(held)
     rng = np.random.default_rng(seed)
@@ -145,10 +149,10 @@ def evaluate(protocol, name, create, fold, seed):
         [v.cell_id for v in dev[g]], max(1, round(len(dev[g])*.2)), replace=False)}
     train = [c for c in source if c.cell_id not in stop_names]
     stop = [c for c in source if c.cell_id in stop_names]
-    data, q = design(protocol, train, stop, seed)
+    data, q = design(protocol, train, stop, seed, pair_sampler=pair_sampler)
     _, ids, counts = np.unique(cell_rows(stop)[0], return_inverse=True, return_counts=True)
     best, last, error = fit(create, name, data, q, seed, EPOCHS, (targets(stop, NOMINAL_AH), ids, counts))
-    data, q = design(protocol, source, query, seed)
+    data, q = design(protocol, source, query, seed, pair_sampler=pair_sampler)
     predictions = fit(create, name, data, q, seed, best)
     if not np.isfinite(predictions).all():
         raise ValueError("Non-finite refit predictions")

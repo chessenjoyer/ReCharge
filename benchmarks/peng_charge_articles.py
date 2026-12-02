@@ -30,7 +30,7 @@ def windows(cells, bounds):
 
 
 def fit(name, source, query, context, api, nominal, seed, device, epochs, beta, validation=None,
-        label_indices=None):
+        label_indices=None, gru_width=32):
     ids, _ = cell_rows(source)
     qids, _ = cell_rows(query)
     if set(ids) & set(qids):
@@ -50,7 +50,7 @@ def fit(name, source, query, context, api, nominal, seed, device, epochs, beta, 
     paired = torch.as_tensor(np.r_[False, ids[idx][1:] == ids[idx][:-1]], device=device)
     torch.manual_seed(seed)
     network = (ChargeAttentionNet(x.shape[-1], use_cbam=name=="cnn_cbam_transformer")
-               if name.startswith("cnn") else ChargeConsistencyGRU(x.shape[-1])).to(device)
+               if name.startswith("cnn") else ChargeConsistencyGRU(x.shape[-1], gru_width)).to(device)
     torch.manual_seed(seed)
     rng = torch.Generator(device=device).manual_seed(seed)
     optimizer = torch.optim.AdamW(network.parameters(), lr=.001)

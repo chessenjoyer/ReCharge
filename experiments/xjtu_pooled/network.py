@@ -10,18 +10,18 @@ PATIENCE = 6
 
 
 class ChargeMLP(nn.Module):
-    def __init__(self, features):
+    def __init__(self, features, width=32):
         super().__init__()
         self.linear = nn.Linear(features, 1)
         self.nonlinear = nn.Sequential(
-            nn.Linear(features, 32), nn.SiLU(), nn.Linear(32, 16), nn.SiLU(), nn.Linear(16, 1)
+            nn.Linear(features, width), nn.SiLU(), nn.Linear(width, width // 2), nn.SiLU(), nn.Linear(width // 2, 1)
         )
 
     def forward(self, x):
         return (self.linear(x) + self.nonlinear(x)).squeeze(-1)
 
 
-def _train(x, y, cell_ids, query, seed, epochs, validation=None):
+def _train(x, y, cell_ids, query, seed, epochs, validation=None, width=32):
     rows = [np.flatnonzero(cell_ids == name) for name in np.unique(cell_ids)]
     # The scaler gives each battery the same total weight, as does each training epoch.
     weight = np.zeros(len(y))
@@ -38,7 +38,7 @@ def _train(x, y, cell_ids, query, seed, epochs, validation=None):
 
     train_x, query_x = inputs(x), inputs(query)
     train_y = torch.as_tensor((y - mean) / std, dtype=torch.float32)
-    model = ChargeMLP(x.shape[1])
+    model = ChargeMLP(x.shape[1], width)
     optim = torch.optim.AdamW(model.parameters(), lr=0.003, weight_decay=0.001)
     rng = np.random.default_rng(seed)
     per_cell = min(256, max(1, 4096 // len(rows)))
@@ -69,7 +69,7 @@ def _train(x, y, cell_ids, query, seed, epochs, validation=None):
         return model(query_x).numpy().astype(float) * std + mean
 
 
-def predict(x, y, cells, query, seed):
+def predict(x, y, cells, query, seed, *, width=32):
     """Choose epochs on development batteries, refit on all supplied cells, and predict SoH."""
     x = np.asarray(x, dtype=np.float64)
     query = np.asarray(query, dtype=np.float64)
@@ -104,8 +104,8 @@ def predict(x, y, cells, query, seed):
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(int(seed))
             best = _train(x[~valid], y[~valid], cells[~valid], x[valid], seed, MAX_EPOCHS,
-                          validation=(y[valid], cells[valid]))
+                          validation=(y[valid], cells[valid]), width=width)
             torch.manual_seed(int(seed))
-            return _train(x, y, cells, query, seed, best)
+            return _train(x, y, cells, query, seed, best, width=width)
     finally:
         torch.set_num_threads(threads)

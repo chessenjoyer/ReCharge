@@ -21,11 +21,11 @@ def memberships(sensors, centers, bandwidth_sq):
     return weights / weights.sum(axis=1, keepdims=True)
 
 
-def fit_regimes(observed, seed):
+def fit_regimes(observed, seed, n_regimes=REGIMES):
     """Learn charge regimes from the sampled training sensor rows."""
     scaler = StandardScaler().fit(observed)
     z = np.clip(scaler.transform(observed), -8, 8)
-    centers = KMeans(n_clusters=REGIMES, random_state=seed, n_init=3).fit(z).cluster_centers_
+    centers = KMeans(n_clusters=n_regimes, random_state=seed, n_init=3).fit(z).cluster_centers_
     nearest = np.min(cdist(z, centers, "sqeuclidean"), axis=1)
     return scaler, centers, max(float(np.median(nearest)), .1)
 
@@ -42,18 +42,18 @@ def design(cell, scaler, centers, bandwidth_sq):
     return np.column_stack((level, reversible, -exposure))
 
 
-def fit_coefficients(x, y, ids, constrain_damage=True):
+def fit_coefficients(x, y, ids, constrain_damage=True, *, n_regimes=REGIMES):
     _, cells, counts = np.unique(ids, return_inverse=True, return_counts=True)
     row_weight = np.sqrt(len(y) / (len(counts) * counts[cells]))
     penalty = np.ones(x.shape[1])
     penalty[0] = 0.
-    penalty[-REGIMES:] = .1
+    penalty[-n_regimes:] = .1
     matrix = np.vstack((row_weight[:, None] * x, np.diag(np.sqrt(penalty))))
     response = np.r_[row_weight * y, np.zeros(x.shape[1])]
     if not constrain_damage:
         return np.linalg.lstsq(matrix, response, rcond=None)[0]
     lower = np.full(x.shape[1], -np.inf)
-    lower[-REGIMES:] = 0.
+    lower[-n_regimes:] = 0.
     fit = lsq_linear(matrix, response, bounds=(lower, np.inf), method="bvls", tol=1e-10)
     if not fit.success:
         raise ValueError(f"Exposure fit did not converge: {fit.message}")

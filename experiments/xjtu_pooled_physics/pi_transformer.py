@@ -54,9 +54,9 @@ def pairs(ids, rows, selected):
     return torch.as_tensor(left), torch.as_tensor(right), torch.as_tensor(delta, dtype=torch.float32)
 
 
-def fit(train_x, train_y, train_pairs, query_x, seed, weight, epochs, validation=None):
+def fit(train_x, train_y, train_pairs, query_x, seed, weight, epochs, validation=None, *, width=WIDTH):
     torch.manual_seed(seed)
-    model = CausalTransformer(WINDOW, WIDTH, HEADS, train_x[0].shape[-1])
+    model = CausalTransformer(WINDOW, width, HEADS, train_x[0].shape[-1])
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=1e-5)
     rng = torch.Generator().manual_seed(seed)
     left, right, delta = train_pairs
@@ -97,14 +97,14 @@ def fit(train_x, train_y, train_pairs, query_x, seed, weight, epochs, validation
     return infer(model, query_x).numpy().ravel(), epoch, float(rate)
 
 
-def train_split(protocol, raw_source, raw_query, seed, label, audit):
+def train_split(protocol, raw_source, raw_query, seed, label, audit, *, full_labels=False, width=WIDTH):
     source = tagged_cells(protocol, flatten(raw_source))
     query = tagged_cells(protocol, flatten(raw_query))
     ids, rows = cell_rows(source)
     if set(ids) & {c.cell_id for c in query}:
         raise ValueError("Overlapping train and query batteries")
     y = targets(source, NOMINAL_AH)
-    selected = np.sort(training_context(protocol.api, y, seed)[0])
+    selected = np.arange(len(y)) if full_labels else np.sort(training_context(protocol.api, y, seed)[0])
     inner, stop = inner_split(protocol, source, seed)
     held = np.isin(ids, [c.cell_id for c in stop])
     allowed = np.isin(np.arange(len(y)), selected)
@@ -122,8 +122,8 @@ def train_split(protocol, raw_source, raw_query, seed, label, audit):
     forecasts = {}
     for name, strength in MODELS.items():
         best, stopped, inner_rate = fit(inner_x, y[~held], inner_pairs, stop_x, seed, strength, EPOCHS,
-                                        validation=(y[held][stop_used], cell_codes, counts))
-        forecasts[name], _, rate = fit(train_x, y, train_pairs, query_x, seed, strength, best)
+                                        validation=(y[held][stop_used], cell_codes, counts), width=width)
+        forecasts[name], _, rate = fit(train_x, y, train_pairs, query_x, seed, strength, best, width=width)
         if not np.isfinite(forecasts[name]).all():
             raise ValueError(f"Non-finite estimates for {name}")
         audit.append(dict(split=label, seed=seed, model=name, inner_rate=inner_rate, train_rate=rate,

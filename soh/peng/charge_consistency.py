@@ -10,10 +10,10 @@ from torch import Tensor, nn
 class ChargeConsistencyGRU(nn.Module):
     """Estimate SoH at the last charge in a chronological feature window."""
 
-    def __init__(self, input_dim: int):
+    def __init__(self, input_dim: int, width: int = 32):
         super().__init__()
-        self.encoder = nn.GRU(input_dim, 32, batch_first=True)
-        self.readout = nn.Sequential(nn.Dropout(0.2), nn.Linear(32, 1))
+        self.encoder = nn.GRU(input_dim, width, batch_first=True)
+        self.readout = nn.Sequential(nn.Dropout(0.2), nn.Linear(width, 1))
 
     def forward(self, x: Tensor) -> Tensor:
         _, state = self.encoder(x)
