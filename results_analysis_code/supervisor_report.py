@@ -27,7 +27,7 @@ PAPERS = {
 }
 
 REPO = "https://github.com/chessenjoyer/ReCharge"
-MODEL_COLUMNS = ["Ансамбль\nвалидация", "Ансамбль\nтест", "Одна модель\nвалидация", "Одна модель\nтест"]
+MODEL_COLUMNS = ["Ансамбль\nвалидация", "Ансамбль\nтест", "Одиночная\nвалидация", "Одиночная\nтест"]
 
 
 def number(value, digits=4):
@@ -94,51 +94,27 @@ def introduction(doc, peng, files, figure):
     doc.add_paragraph("Рисунок 1. Положительное значение означает меньшую RMSE у ReCharge. "
                       "Каждая полоса сравнивает модели внутри одного режима испытаний.", style="Caption")
 
-
-def peng_results(doc, data, recipes):
-    page(doc, "Результаты на батареях Peng")
-    doc.add_paragraph("Числа в парах — RMSE в процентных пунктах SoH и MAPE в процентах. "
-                      "В столбце статьи приведён минимум тестовой RMSE среди моделей таблицы 10 для данной группы. "
-                      "MAPE и результаты валидации в этой таблице автор не приводит.")
-    rows = []
-    total = publication.summary(data, overall_scores(data))
-    for label, row in [*((r.group, r) for _, r in data.iterrows()), ("Итого", total)]:
-        paper, ensemble, single = publication.tests(row, ["our", "single"])
-        rows.append([label, paper.split(" / ")[0], pair(row, "our_val"), ensemble, pair(row, "single_val"), single])
-    table(doc, ["Группа", "Peng\nтест", *MODEL_COLUMNS],
-          rows, [1.01, .64, 1.28, 1.28, 1.29, 1.29], size=9)
+    errors = peng.set_index("group")
+    delta = (errors.our_rmse - errors.paper_rmse_pp).sort_values(ascending=False)
     doc.add_heading("Где остался разрыв", level=2)
-    diff = (data.set_index("group").our_rmse - data.set_index("group").paper_rmse_pp).sort_values(ascending=False)
-    doc.add_paragraph("У ReCharge ошибка выше на " + ", ".join(f"{key} (+{number(value)} п.п.)" for key, value in diff[diff > 0].items())
-                      + ". Самое большое снижение абсолютной ошибки — на " + f"{diff.index[-1]} ({number(-diff.iloc[-1])} п.п.).")
-    doc.add_paragraph("Все циклы отложенных батарей входят в расчёт валидации с равным весом. Для теста сначала "
-                      "усредняем ошибки по ячейкам группы и берём медиану пяти запусков. В итоговой строке теста у каждой "
-                      "группы одинаковый вес. Из-за разных способов усреднения разность итогов валидации и теста "
-                      "сама по себе не измеряет переобучение.")
+    doc.add_paragraph("RMSE ReCharge выше на " + ", ".join(f"{key} (+{number(value)} п.п.)" for key, value in delta[delta > 0].items())
+                      + f". Наибольшее снижение ошибки — на {delta.index[-1]} ({number(-delta.iloc[-1])} п.п.).")
     source_link(doc.add_paragraph("Опубликованные модели и числа — Bo Peng, таблица 10."), "https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010")
-    page(doc, "Какие модели вошли в ансамбли Peng")
-    doc.add_paragraph("Для каждой группы веса фиксировали по трём валидационным фолдам с разделением по батареям. "
-                      "Каждую валидационную ячейку предсказывали модели, обученные на других ячейках. "
-                      "Одиночную модель выбирали по RMSE всех валидационных циклов группы, при равенстве — по MAPE.")
-    rows = [[r.group, r.paper_model, r.single_model, clean_recipe(recipes[r.group])] for r in data.itertuples()]
-    table(doc, ["Группа", "Модель Peng", "Одна модель ReCharge", "Ансамбль ReCharge и фильтр"], rows, [.95, 1.02, 1.49, 3.33], size=9)
-    doc.add_paragraph("raw — признаки текущей зарядки, history — признаки с доступной историей, trend — тренд. "
-                      "Веса дают 100% с погрешностью округления. Для TabM в таблице приведён общий вес двух выходов. "
-                      "Фильтр износа и восстановления применяется к последовательности прогнозов.")
 
 
 def methods(doc, protocols):
     page(doc, "Протоколы и условия сравнения")
     doc.add_paragraph("В статье и у ReCharge могут совпадать названия наборов и различаться метки, тестовые циклы, "
                       "момент прогноза и способ усреднения. Итоги ниже относятся к указанным разбиениям. "
-                      "«Спр.» отмечает опубликованную цифру из другого протокола или с другим охватом.")
+                      "«Спр.» отмечает опубликованную цифру из другого протокола или с другим охватом. "
+                      "В строке сводки объединены группы с разными моделями и весами. Номер приложения отсылает к выбранным составам.")
     rows = []
     for mode, entries in REPORT_SECTIONS.items():
         for key, label in entries:
             data, _ = protocols[key]
             row = publication.summary(data, overall_scores(data))
             paper, ensemble, single = publication.tests(row, ["our", "single"])
-            rows.append([label + "\n" + mode.lower(), paper.replace(" (справочно)", "\nспр."), pair(row, "our_val"), ensemble,
+            rows.append([f"{label}\n{mode.lower()} · прил. {len(rows) + 1}", paper.replace(" (справочно)", "\nспр."), pair(row, "our_val"), ensemble,
                          pair(row, "single_val"), single])
     table(doc, ["Протокол", "Статья\nтест", *MODEL_COLUMNS],
           rows, [1.46, 1.09, 1.06, 1.06, 1.06, 1.06], size=9)
@@ -170,7 +146,8 @@ def design(doc):
                       "неотрицательные веса с суммой 1 по валидационным прогнозам. Батареи получают равный вес при сравнении "
                       "кандидатов. Если активных компонент больше пяти, удаляем по одной и повторяем подбор. "
                       "Для новых смесей уточняем веса переносами по одному процентному пункту. Выбор учитывает обе "
-                      "ошибки и разброс изменений между батареями. На тесте применяем зафиксированные веса и причинный фильтр.")
+                      "ошибки и разброс изменений между батареями. Одиночную модель выбираем по RMSE всех валидационных циклов "
+                      "группы, при равенстве — по MAPE. На тесте применяем зафиксированные веса и выбранный причинный фильтр.")
     doc.add_heading("Граница доказательства", level=2)
     doc.add_paragraph("Публичные тестовые батареи уже изучались по ходу исследований. Даже при подборе весов Peng только на "
                       "валидации результаты нуждаются в проверке на новой партии. В offline Liu и Wang семь из одиннадцати "
@@ -196,8 +173,8 @@ def bibliography(doc):
         ("Состав ансамблей Peng, веса и фильтры.", "processed_results/peng_cnn_blend/plans.json"),
         ("Порядок запуска, зависимости и описание входных данных.", "GUIDE.md")]:
         source_link(doc.add_paragraph(label), REPO + "/blob/main/" + file)
-    doc.add_paragraph("В приложении приведены валидация, тест и состав моделей по группам каждого из остальных протоколов. "
-                      "Для испытаний Peng эти данные собраны в начале отчёта. Пустая позиция метрики обозначена прочерком.")
+    doc.add_paragraph("В приложениях 1–9 приведены метрики и модели для каждой группы. "
+                      "Каждый процент в составе ансамбля показывает вклад компоненты в прогноз. Проценты округлены. Для TabM указан общий вес двух выходов. Прочерк означает, что опубликованное значение не подтверждено.")
 
 
 def appendix(doc, protocols):
@@ -205,30 +182,35 @@ def appendix(doc, protocols):
     sec.orientation = WD_ORIENT.LANDSCAPE
     sec.page_width, sec.page_height = Inches(11.69), Inches(8.27)
     sec.top_margin, sec.bottom_margin = Inches(.48), Inches(.5)
-    for index, (name, (data, recipes)) in enumerate((p for p in protocols.items() if p[0] != "Peng · online"), 1):
+    sec.left_margin = sec.right_margin = Inches(.47)
+    for index, (name, (data, recipes)) in enumerate(protocols.items(), 1):
         heading = doc.add_heading(f"Приложение {index}   {name.replace(' · ', '   ')}", level=1)
         heading.paragraph_format.page_break_before = index > 1
-        doc.add_paragraph("Ошибку на валидации считаем по всем отложенным циклам группы. Пара чисел — RMSE в п.п. SoH / MAPE в %. "
-                          "Жирным выделена меньшая сопоставимая тестовая ошибка. «Спр.» означает различие протоколов.")
+        heading.paragraph_format.space_before = Pt(0)
+        doc.add_paragraph("RMSE (п.п. SoH) / MAPE (%). Жирным выделена меньшая сопоставимая тестовая ошибка. «Спр.» отмечает различие протоколов.")
+        if name == "Peng · online":
+            doc.add_paragraph("Ориентир — минимум RMSE из таблицы 10. Ошибка ReCharge — медиана пяти запусков с равным весом тестовых батарей.")
         rows = []
         for _, row in data.iterrows():
             paper, ensemble, single = publication.tests(row, ["our", "single"])
             label = FOLDERS.get(row.group, row.group) if name.startswith("Yohannes") else row.group
             paper = paper.replace(" (справочно)", " (спр.)")
             author = row.paper_model if pd.notna(row.paper_model) else ""
-            rows.append([label + "\n" + row.single_model, (str(author) + "\n" + paper).strip(),
+            model = row.single_model
+            if pd.notna(row.single_filter) and row.single_filter != "none":
+                model += "\nФильтр " + row.single_filter
+            rows.append([label + "\n" + model, (str(author) + "\n" + paper).strip(),
                          pair(row, "our_val"), ensemble, pair(row, "single_val"), single, clean_recipe(recipes[row.group])])
-        table(doc, ["Группа и одиночная модель", "Статья\nтест", *MODEL_COLUMNS, "Состав ансамбля и фильтр"], rows,
-              [1.57, 1.12, 1.11, 1.11, 1.11, 1.11, 3.07], size=9.25, padding=1.5)
+        table(doc, ["Группа и лучшая одиночная модель", "Статья\nтест", *MODEL_COLUMNS, "Итоговая модель или ансамбль с весами и фильтром"], rows,
+              [1.57, 1.12, 1.11, 1.11, 1.11, 1.11, 3.60], size=9.25, padding=1)
 
 
 def current_report(files, out):
     protocols = report_protocols(files)
-    peng, recipes = protocols["Peng · online"]
+    peng, _ = protocols["Peng · online"]
     doc = new_document()
     with TemporaryDirectory() as path:
         introduction(doc, peng, files, Path(path) / "peng.png")
-    peng_results(doc, peng, recipes)
     methods(doc, protocols)
     design(doc)
     bibliography(doc)

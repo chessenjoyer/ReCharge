@@ -1,6 +1,6 @@
 import pandas as pd
 
-from benchmarks.update_blend_readme import article_cells, score_table
+from benchmarks.update_blend_readme import article_cells, dataset_table, score_table
 from results_analysis_code.published_table import summary, wins
 
 
@@ -35,3 +35,19 @@ def test_published_validation_has_its_own_column_when_present():
     assert "Статья (валидация)" in table[0]
     assert table[-2].split(" | ")[1:3] == ["—", "5 / 6"]
     assert table[-1].split(" | ")[1:3] == ["7 / —", "8 / 9"]
+
+
+def test_group_row_shows_models_weights_and_filters_but_total_contains_only_metrics():
+    data = pd.DataFrame([dict(
+        group="Batch 1", validation_rows=2, paper_model="PIKAN", table=None, source=None, scope=None,
+        paper_rmse_pp=None, paper_mape_pct=None, our_val_rmse=1., our_val_mape=2., our_rmse=3., our_mape=4.,
+        single_model="ridge", single_filter="center7", single_val_rmse=2., single_val_mape=3., single_rmse=4., single_mape=5.,
+    )])
+    recipes = {"Batch 1": "`PLS + RBF` 60% + `ridge` 40%<br>Холт (3)"}
+    lines = dataset_table(data, recipes)
+    group, total = lines[-2:]
+    cells = group.strip("| ").split(" | ")
+    assert cells[1].endswith("<br>PIKAN")
+    assert cells[3].endswith("<br>`PLS + RBF` 60%<br>`ridge` 40%<br>Холт (3)")
+    assert cells[5].endswith("<br>`ridge`<br>Фильтр `center7`")
+    assert "**Итого**" in total and "<br>" not in total

@@ -160,7 +160,8 @@ def blend_text(weights):
 
 def article_blends(tables, root):
     peng = json.loads((root / "peng_tabm/weights.json").read_bytes())
-    recipes = {row["label"]: row["components"] for row in read_best_observed(root)}
+    recipes = {row["label"]: row["components"] + (" 100%" if row["model_count"] == 1 else "")
+               for row in read_best_observed(root)}
     # Wang's archive comparison scores the same liu_test_predictions on Wang's matched rows.
     blends = {"Liu PIKAN · offline": recipes, "Wang PINN · offline": recipes,
               "Peng · online": {row["unit"]: blend_text(row["cell_bagged"]) for row in peng}}

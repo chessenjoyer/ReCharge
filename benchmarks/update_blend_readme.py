@@ -32,6 +32,18 @@ REPORT_SECTIONS = {
     ],
 }
 
+GROUP_ANCHORS = {
+    "Peng · online": "peng-online",
+    "Liu PIKAN · online": "liu-online",
+    "Wang PINN · online": "wang-online",
+    "Zhao PGKAN · online": "zhao-online",
+    "Yohannes · online · до заряда": "yohannes-online-before-charge",
+    "Yohannes · online · после заряда": "yohannes-online-after-charge",
+    "Liu PIKAN · offline": "liu-offline",
+    "Wang PINN · offline": "wang-offline",
+    "Yohannes · offline · среднее ошибок": "yohannes-offline",
+}
+
 
 def mark_lowest(*cells):
     """Compare displayed RMSE and MAPE separately; a lone RMSE has no MAPE."""
@@ -92,7 +104,7 @@ def attach_singles(tables, files=PROCESSED_RESULTS):
     sources = pd.concat([pd.read_csv(folder / name) for name in ("article_singles.csv", "offline_single.csv")])
     if not sources.validation_aggregation.eq("pooled_cycles").all():
         raise ValueError("Recompute single-model validation over all held-out cycles")
-    sources = sources.rename(columns={"model": "single_model", "rmse_pp": "single_rmse", "mape_pct": "single_mape",
+    sources = sources.rename(columns={"model": "single_model", "filter": "single_filter", "rmse_pp": "single_rmse", "mape_pct": "single_mape",
                                      "validation_rmse_pp": "single_val_rmse", "validation_mape_pct": "single_val_mape"})
     key = ["protocol", "group"]
     extra = pd.read_csv(folder / "protocol_validation.csv")
@@ -112,7 +124,7 @@ def attach_singles(tables, files=PROCESSED_RESULTS):
     sources = sources.reset_index()
     for name, table in tables.items():
         single = sources.loc[sources.protocol.eq(name), ["group", "single_model", "single_rmse", "single_mape",
-            "single_val_rmse", "single_val_mape", "author_val_rmse", "author_val_mape", "our_val_rmse", "our_val_mape", "validation_rows"]]
+            "single_val_rmse", "single_val_mape", "author_val_rmse", "author_val_mape", "our_val_rmse", "our_val_mape", "validation_rows", "single_filter"]]
         if set(single.group) != set(table.group) or single.iloc[:, :6].isna().any().any():
             raise ValueError(f"{name}: missing paired single-model results")
         tables[name] = table.merge(single, on="group", validate="one_to_one")
@@ -129,36 +141,29 @@ def score_table(first_column, rows):
     lines = ["| " + " | ".join(headings) + " |", "|---|" + "---:|" * (len(headings) - 1)]
     for label, (paper, ensemble, single) in rows:
         values = [label, *(paper if show_paper_val else paper[1:]), *ensemble, *single]
-        lines.append("| " + " | ".join(values) + " |")
+        lines.append("| " + " | ".join(value.replace("|", r"\|") for value in values) + " |")
     return lines
 
 
-def dataset_table(data, blends, *, yohannes=False, ensemble="our", fold_models=False):
-    """Keep the scores together and list model names and weights below them."""
+def dataset_table(data, blends, *, yohannes=False, ensemble="our"):
+    """Put the compared models and the recorded ensemble recipe on the corresponding test cells."""
     rows = []
-    model_notes = []
-    model_names = data.paper_model.dropna().unique()
-    common_model = model_names[0] if len(model_names) == 1 and data.paper_model.notna().all() else None
     for _, row in data.iterrows():
         group = row["group"]
         label = YOHANNES_DATASETS[group] if yohannes else group
-        table_label = label.replace("|", r"\|")
-        rows.append((f"**{table_label}**", article_cells(row, ensemble, "single")))
-        paper_model = f" · в статье {row.paper_model}" if common_model is None and pd.notna(row.paper_model) else ""
-        model_notes.append(f"- **{label}**{paper_model} · одиночная `{row.single_model}`<br>Ансамбль — {blends[group]}")
+        paper, blend, single = article_cells(row, ensemble, "single")
+        if pd.notna(row.paper_model):
+            paper = (paper[0], f"{paper[1]}<br>{row.paper_model}")
+        recipe = blends[group].replace("% + ", "%<br>")
+        blend = (blend[0], f"{blend[1]}<br>{recipe}")
+        single_test = f"{single[1]}<br>`{row.single_model}`"
+        if pd.notna(row.single_filter) and row.single_filter != "none":
+            single_test += f"<br>Фильтр `{row.single_filter}`"
+        single = (single[0], single_test)
+        rows.append((f"**{label}**", (paper, blend, single)))
     means = publication.summary(data, overall_scores(data))
     rows.append(("**Итого**", article_cells(means, ensemble, "single")))
-    lines = [publication.sources(data), "", *score_table("Группа", rows), ""]
-    if fold_models:
-        lines.extend(["<details>", "<summary>Модели и веса по группам</summary>", ""])
-    else:
-        lines.extend(["**Модели и веса по группам**", ""])
-    if common_model is not None:
-        lines.extend([f"Модель в статье — {common_model}.", ""])
-    lines.extend(model_notes)
-    if fold_models:
-        lines.extend(["", "</details>"])
-    return lines
+    return [publication.sources(data), "", *score_table("Группа", rows)]
 
 
 def selected_peng(reference, files=PROCESSED_RESULTS):
@@ -259,7 +264,7 @@ def papers_overview():
             total = publication.summary(groups, overall_scores(groups))
             wins = publication.wins(groups, "our")
             validation_counts.setdefault(int(groups.validation_rows.sum()), []).append(label)
-            rows.append((f"**{label}**", article_cells(total, "our", "single")))
+            rows.append((f"**[{label}](#{GROUP_ANCHORS[name]})**", article_cells(total, "our", "single")))
             if wins != "—":
                 wins_by_study.append(f"{label.split(' · ')[0]} — {wins.replace(' · обе', ' по обеим метрикам').replace(' · RMSE', ' по RMSE')}")
         lines.extend(["", *score_table("Протокол", rows), ""])
@@ -274,10 +279,11 @@ def papers_overview():
         else:
             lines.extend(["У Wang десять сопоставимых групп. Оценка ретроспективная: на выбор части конфигураций ReCharge повлиял тест. Авторская MAPE использует прогноз в знаменателе, ошибки усредняются по сегментам. На MIT таблица 2 и приложение S6 расходятся. У Yohannes взято среднее ошибок десяти запусков из таблицы S4. [Условия отбора](#условия-сравнения) · [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Приложение Yohannes](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)", ""])
 
-    lines.extend(["## Метрики и ансамбли по датасетам", "", "### Bo Peng · Deployable Self-Referenced Features · online", "",
+    lines.extend(["## Метрики и ансамбли по датасетам", "", f'<a id="{GROUP_ANCHORS["Peng · online"]}"></a>', "",
+                  "### Bo Peng · Deployable Self-Referenced Features · online", "",
                   "Одиночную модель выбираем по RMSE на всех валидационных циклах группы, при равенстве — по MAPE. Рассмотрено от 39 до 42 кандидатов на группу. На тесте даём батареям равный вес внутри группы и берём медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv)", ""])
     groups, recipes = current["Peng · online"]
-    lines.extend(dataset_table(groups, recipes, fold_models=True))
+    lines.extend(dataset_table(groups, recipes))
     lines.extend(["", "Веса ансамбля подбираем по трём валидационным фолдам с разделением по батареям. Сумма весов равна единице, в ансамбле до пяти моделей. [Алгоритм подбора](processed_results/peng_cnn_blend/README.md#как-выбираем-модели-и-веса) · [Зафиксированные веса](processed_results/peng_cnn_blend/plans.json)", "",
                   "### Когда можно оценить SoH в режиме online", "",
                   "У Peng, Liu, Wang и Zhao для оценки текущего цикла нужны признаки его зарядки. В опытах Yohannes до заряда используем семь признаков последней завершённой зарядки и историю до неё. После заряда доступны признаки текущей зарядки. Этот режим также охватывает первую запись батареи. [Признаки и разбиения Yohannes](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)", "",
@@ -287,9 +293,8 @@ def papers_overview():
         for name, label in comparisons:
             if name == "Peng · online":
                 continue
-            lines.extend(["", "<details>", f"<summary>{mode} · {label}</summary>", ""])
+            lines.extend(["", f'<a id="{GROUP_ANCHORS[name]}"></a>', "", f"#### {mode} · {label}", ""])
             lines.extend(dataset_table(tables[name], blends[name], yohannes=name.startswith("Yohannes")))
-            lines.extend(["", "</details>"])
     overview = "\n".join(lines).strip()
     lines = []
     lines += ["", "### Что совпадает с протоколами статей", "",
@@ -308,11 +313,10 @@ def papers_overview():
         lines.append(f"- **{study}.** {method} [Источник]({url})")
     lines += ["", "</details>"]
     for name, data in tables.items():
-        lines += ["", "<details>", f"<summary>{name} — результаты по группам</summary>", ""]
+        lines += ["", f"### {name} — результаты по группам", ""]
         lines += dataset_table(data, blends[name], yohannes=name.startswith("Yohannes"))
         if name == "Peng · online":
-            lines += ["", "Здесь приведён архивный ансамбль Peng. [Текущий ансамбль и сравнение с таблицей 10](README.md#bo-peng--deployable-self-referenced-features--online)"]
-        lines += ["", "</details>"]
+            lines += ["", f"Здесь приведён архивный ансамбль Peng. [Текущий ансамбль и сравнение с таблицей 10](README.md#{GROUP_ANCHORS[name]})"]
     lines += ["", "Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса и обработка прогноза Peng](processed_results/peng_physics_final/plans.json) · [Параметры итогового фильтра](processed_results/peng_damage_filter/plans.json) · [Веса остальных online-ансамблей](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
     return overview, "\n".join(lines).strip()
 
