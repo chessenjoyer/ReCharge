@@ -51,3 +51,12 @@ def test_group_row_shows_models_weights_and_filters_but_total_contains_only_metr
     assert cells[3].endswith("<br>`PLS + RBF` 60%<br>`ridge` 40%<br>Холт (3)")
     assert cells[5].endswith("<br>`ridge`<br>Фильтр `center7`")
     assert "**Итого**" in total and "<br>" not in total
+
+    readme = dataset_table(data, recipes, collapsible=True)
+    assert readme[0] == "<details>" and readme[-1] == "</details>"
+    header, _, group, total = [line for line in readme if line.startswith("|")]
+    headings = header.strip("| ").split(" | ")
+    cells = dict(zip(headings, group.strip("| ").split(" | "), strict=True))
+    assert cells["Ансамбль (тест)"] == "**3,0000** / **4,0000**"
+    assert cells["Состав ансамбля и веса"] == "`PLS + RBF` 60%<br>`ridge` 40%<br>Холт (3)"
+    assert total.endswith("| — |")

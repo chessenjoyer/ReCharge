@@ -130,7 +130,7 @@ def attach_singles(tables, files=PROCESSED_RESULTS):
         tables[name] = table.merge(single, on="group", validate="one_to_one")
 
 
-def score_table(first_column, rows):
+def score_table(first_column, rows, *, recipes=None):
     """The paper gets a validation column only when a source provides that result."""
     show_paper_val = any(paper[0] != "—" for _, (paper, _, _) in rows)
     headings = [first_column]
@@ -138,16 +138,29 @@ def score_table(first_column, rows):
         headings.append("Статья (валидация)")
     headings.extend(["Статья (тест)", "Ансамбль (валидация)", "Ансамбль (тест)",
                      "Одиночная модель (валидация)", "Одиночная модель (тест)"])
-    lines = ["| " + " | ".join(headings) + " |", "|---|" + "---:|" * (len(headings) - 1)]
-    for label, (paper, ensemble, single) in rows:
+    alignment = "|---|" + "---:|" * (len(headings) - 1)
+    if recipes is not None:
+        if len(recipes) != len(rows):
+            raise ValueError("Expected one ensemble description per row")
+        headings.append("Состав ансамбля и веса")
+        alignment += "---|"
+    lines = ["| " + " | ".join(headings) + " |", alignment]
+    for i, (label, (paper, ensemble, single)) in enumerate(rows):
         values = [label, *(paper if show_paper_val else paper[1:]), *ensemble, *single]
+        if recipes is not None:
+            values.append(recipes[i])
         lines.append("| " + " | ".join(value.replace("|", r"\|") for value in values) + " |")
     return lines
 
 
-def dataset_table(data, blends, *, yohannes=False, ensemble="our"):
-    """Put the compared models and the recorded ensemble recipe on the corresponding test cells."""
+def folded(title, content):
+    return ["<details>", f"<summary>{title}</summary>", "", *content, "", "</details>"]
+
+
+def dataset_table(data, blends, *, yohannes=False, ensemble="our", collapsible=False):
+    """Keep the main README's recipes in a separate column and the archive layout intact."""
     rows = []
+    recipes = []
     for _, row in data.iterrows():
         group = row["group"]
         label = YOHANNES_DATASETS[group] if yohannes else group
@@ -155,7 +168,10 @@ def dataset_table(data, blends, *, yohannes=False, ensemble="our"):
         if pd.notna(row.paper_model):
             paper = (paper[0], f"{paper[1]}<br>{row.paper_model}")
         recipe = blends[group].replace("% + ", "%<br>")
-        blend = (blend[0], f"{blend[1]}<br>{recipe}")
+        if collapsible:
+            recipes.append(recipe)
+        else:
+            blend = (blend[0], f"{blend[1]}<br>{recipe}")
         single_test = f"{single[1]}<br>`{row.single_model}`"
         if pd.notna(row.single_filter) and row.single_filter != "none":
             single_test += f"<br>Фильтр `{row.single_filter}`"
@@ -163,7 +179,11 @@ def dataset_table(data, blends, *, yohannes=False, ensemble="our"):
         rows.append((f"**{label}**", (paper, blend, single)))
     means = publication.summary(data, overall_scores(data))
     rows.append(("**Итого**", article_cells(means, ensemble, "single")))
-    return [publication.sources(data), "", *score_table("Группа", rows)]
+    source = publication.sources(data)
+    if collapsible:
+        table = score_table("Группа", rows, recipes=[*recipes, "—"])
+        return folded(f"Метрики и составы ансамблей по группам ({len(data)})", [source, "", *table])
+    return [source, "", *score_table("Группа", rows)]
 
 
 def selected_peng(reference, files=PROCESSED_RESULTS):
@@ -257,6 +277,7 @@ def papers_overview():
         else:
             lines.append("Для ретроспективной оценки доступна полная запись тестовой батареи, включая будущие циклы.")
         rows = []
+        recipe_links = []
         validation_counts = {}
         wins_by_study = []
         for name, label in comparisons:
@@ -264,10 +285,12 @@ def papers_overview():
             total = publication.summary(groups, overall_scores(groups))
             wins = publication.wins(groups, "our")
             validation_counts.setdefault(int(groups.validation_rows.sum()), []).append(label)
-            rows.append((f"**[{label}](#{GROUP_ANCHORS[name]})**", article_cells(total, "our", "single")))
+            rows.append((f"**{label}**", article_cells(total, "our", "single")))
+            recipe_links.append(f"[По группам ({len(groups)})](#{GROUP_ANCHORS[name]})")
             if wins != "—":
                 wins_by_study.append(f"{label.split(' · ')[0]} — {wins.replace(' · обе', ' по обеим метрикам').replace(' · RMSE', ' по RMSE')}")
-        lines.extend(["", *score_table("Протокол", rows), ""])
+        table = score_table("Протокол", rows, recipes=recipe_links)
+        lines.extend(["", *folded(f"Сводная таблица {mode.lower()}", table), ""])
         counts = [f"{', '.join(names)} — " + f"{count:,}".replace(",", " ")
                   for count, names in validation_counts.items()]
         lines.append("**Число циклов на валидации.** " + ". ".join(counts) + ".")
@@ -283,7 +306,7 @@ def papers_overview():
                   "### Bo Peng · Deployable Self-Referenced Features · online", "",
                   "Одиночную модель выбираем по RMSE на всех валидационных циклах группы, при равенстве — по MAPE. Рассмотрено от 39 до 42 кандидатов на группу. На тесте даём батареям равный вес внутри группы и берём медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv)", ""])
     groups, recipes = current["Peng · online"]
-    lines.extend(dataset_table(groups, recipes))
+    lines.extend(dataset_table(groups, recipes, collapsible=True))
     lines.extend(["", "Веса ансамбля подбираем по трём валидационным фолдам с разделением по батареям. Сумма весов равна единице, в ансамбле до пяти моделей. [Алгоритм подбора](processed_results/peng_cnn_blend/README.md#как-выбираем-модели-и-веса) · [Зафиксированные веса](processed_results/peng_cnn_blend/plans.json)", "",
                   "### Когда можно оценить SoH в режиме online", "",
                   "У Peng, Liu, Wang и Zhao для оценки текущего цикла нужны признаки его зарядки. В опытах Yohannes до заряда используем семь признаков последней завершённой зарядки и историю до неё. После заряда доступны признаки текущей зарядки. Этот режим также охватывает первую запись батареи. [Признаки и разбиения Yohannes](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)", "",
@@ -294,7 +317,7 @@ def papers_overview():
             if name == "Peng · online":
                 continue
             lines.extend(["", f'<a id="{GROUP_ANCHORS[name]}"></a>', "", f"#### {mode} · {label}", ""])
-            lines.extend(dataset_table(tables[name], blends[name], yohannes=name.startswith("Yohannes")))
+            lines.extend(dataset_table(tables[name], blends[name], yohannes=name.startswith("Yohannes"), collapsible=True))
     overview = "\n".join(lines).strip()
     lines = []
     lines += ["", "### Что совпадает с протоколами статей", "",
