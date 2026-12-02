@@ -12,25 +12,19 @@ import pandas as pd
 import torch
 
 from soh.blend_selection import cell_bagged_weights, mix, validation_score
-from soh.constants import AUTHOR_REFIT_COMMITS, PROCESSED_RESULTS
+from soh.constants import AUTHOR_REFIT_COMMITS, MAX_ENSEMBLE_MODELS, PROCESSED_RESULTS, XJTU_PENG2026_COMMIT
 from soh.cycle_data import verify_commit
 from soh.metrics import summarize
-from soh.peng.data import read_cells, source_folds, WANG_DATA_COMMIT
+from soh.peng.data import author_api, read_cells, source_folds, WANG_DATA_COMMIT
+from soh.peng import liu_models
 from soh.peng.liu_models import NAMES, fit_predict, load_classes, matrices, stopping_data
+from soh.peng.protocol import locked
+from soh.peng.ensemble import component_count
 from soh.peng.run_data import load_groups, row_index
 
 
 def empty(*args):
     return {}
-
-
-def locked(path, record):
-    text = json.dumps(record, indent=2, sort_keys=True) + "\n"
-    if path.exists() and path.read_text() != text:
-        raise ValueError(f"Protocol changed: use a fresh output directory ({path})")
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
 
 
 def predictions(folder, classes, source, query, group, seed, manifest, device, epochs, warmup, patience):
@@ -44,23 +38,29 @@ def predictions(folder, classes, source, query, group, seed, manifest, device, e
            query_rows=len(data[3]), adjacent_pairs=int((data[2] != torch.arange(len(data[0]), device=device)).sum())))
     result = pd.DataFrame(index=row_index(query))
     for name in NAMES:
-        path = folder/(name+".npy")
-        if not path.exists():
-            start = time.monotonic()
-            best = epochs
-            if patience:
-                record = folder/(name+"_epochs.json")
-                if not record.exists():
-                    selection = fit_predict(name, classes[name], inner, seed, device, epochs, warmup,
-                                            monitor=(labels, cell_ids, patience))
-                    locked(record, selection)
-                best = json.loads(record.read_bytes())["best_epoch"]
-            values = fit_predict(name, classes[name], data, seed, device, epochs, warmup, limit=best)
-            with path.with_suffix(".tmp").open("wb") as file:
-                np.save(file, values)
-            path.with_suffix(".tmp").replace(path)
-            print(folder.parent.name, folder.name, name, "epoch", best, "seconds", round(time.monotonic()-start, 1), flush=True)
-        result[name] = np.load(path, allow_pickle=False)
+        path = folder / f"{name}.npy"
+        if path.exists():
+            result[name] = np.load(path, allow_pickle=False)
+            continue
+
+        start = time.monotonic()
+        best_epoch = epochs
+        if patience:
+            record = folder / f"{name}_epochs.json"
+            if not record.exists():
+                selection = fit_predict(name, classes[name], inner, seed, device, epochs, warmup,
+                                        monitor=(labels, cell_ids, patience))
+                locked(record, selection)
+            best_epoch = json.loads(record.read_bytes())["best_epoch"]
+
+        values = fit_predict(name, classes[name], data, seed, device, epochs, warmup, limit=best_epoch)
+        temp = path.with_suffix(".tmp")
+        with temp.open("wb") as file:
+            np.save(file, values)
+        temp.replace(path)
+        result[name] = values
+        print(folder.parent.name, folder.name, name, "epoch", best_epoch,
+              "seconds", round(time.monotonic() - start, 1), flush=True)
     if not np.isfinite(result).all().all():
         raise ValueError("Invalid forecast cache")
     return result
@@ -73,7 +73,7 @@ def select(frame, incumbent):
     for pool in (list(NAMES), [*incumbent, *NAMES]):
         w = cell_bagged_weights(frame[pool], y, ids)
         weights = {k: float(v) for k,v in zip(pool,w,strict=True) if v > 0}
-        if sum(2 if k.startswith("tabm_") else 1 for k in weights) <= 5:
+        if component_count(weights) <= MAX_ENSEMBLE_MODELS:
             options.append(weights)
         else:
             for k in weights:
@@ -128,6 +128,22 @@ def run_group(job):
     return evaluate(group, out/name, classes, device, plan, epochs, warmup, patience)
 
 
+def write_comparison(out, records, plans):
+    """Compare median seed errors to the previously published Peng and incumbent results."""
+    metrics = pd.DataFrame(records).groupby(["group","model"])[["macro_rmse_pp","macro_mape_pct"]].median()
+    metrics.to_csv(out/"models.csv")
+    ref = pd.read_csv(PROCESSED_RESULTS/"online_neural_blends/comparisons.csv")
+    ref = ref.loc[ref.protocol == "Peng · online"].set_index("group")
+    result = ref[["author_model","author_paper_rmse","author_rmse","author_mape","rows"]].copy()
+    for name in ("current","extended"):
+        values = metrics.xs(name,level="model").reindex(result.index)
+        result[[name+"_rmse",name+"_mape"]] = values.to_numpy()
+    np.testing.assert_allclose(result[["current_rmse","current_mape"]], ref[["our_rmse","our_mape"]], atol=3e-6,rtol=0)
+    result["weights"] = [json.dumps(plans[k]["weights"],sort_keys=True) for k in result.index]
+    result.to_csv(out/"comparison.csv")
+    print(result.drop(columns="weights").round(4).to_string(),flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", required=True, type=Path)
@@ -149,14 +165,11 @@ def main():
     liu = sources/"upstream_pikan"
     verify_commit(liu, AUTHOR_REFIT_COMMITS["liu"])
     verify_commit(sources/"wang_pinn4soh_full", WANG_DATA_COMMIT)
-    from soh.constants import XJTU_PENG2026_COMMIT
     verify_commit(sources/"peng_srl_soh", XJTU_PENG2026_COMMIT)
-    from soh.peng import liu_models
     locked(out/"protocol.json", dict(liu=AUTHOR_REFIT_COMMITS["liu"], epochs=args.epochs, warmup_epochs=args.warmup_epochs, models=NAMES,
            device=args.device, patience=args.patience, stopping_metric="cell_macro_rmse_pp" if args.patience else None,
            seed_validation=0, test_seeds=list(range(5)),
            model_code=hashlib.sha256(Path(liu_models.__file__).read_bytes()).hexdigest()))
-    from soh.peng.data import author_api
     names = [unit for unit, _, _ in author_api(sources/"peng_srl_soh").data.FIT_UNITS]
     if len(set(names)) != 11:
         raise ValueError("Expected all 11 groups before scoring")
@@ -169,18 +182,8 @@ def main():
         for scores in launch(run_group, [(*base, name, plans[name]) for name in names]):
             records.extend(scores)
             pd.DataFrame(records).to_csv(out/"by_seed.csv", index=False)
-    metrics = pd.DataFrame(records).groupby(["group","model"])[["macro_rmse_pp","macro_mape_pct"]].median()
-    metrics.to_csv(out/"models.csv")
-    ref = pd.read_csv(PROCESSED_RESULTS/"online_neural_blends/comparisons.csv")
-    ref = ref.loc[ref.protocol == "Peng · online"].set_index("group")
-    result = ref[["author_model","author_paper_rmse","author_rmse","author_mape","rows"]].copy()
-    for name in ("current","extended"):
-        values = metrics.xs(name,level="model").reindex(result.index)
-        result[[name+"_rmse",name+"_mape"]] = values.to_numpy()
-    np.testing.assert_allclose(result[["current_rmse","current_mape"]], ref[["our_rmse","our_mape"]], atol=3e-6,rtol=0)
-    result["weights"] = [json.dumps(plans[k]["weights"],sort_keys=True) for k in result.index]
-    result.to_csv(out/"comparison.csv")
-    print(result.drop(columns="weights").round(4).to_string(),flush=True)
+    write_comparison(out, records, plans)
+
 
 
 if __name__ == "__main__":

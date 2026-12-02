@@ -10,6 +10,33 @@ import pandas as pd
 from soh.peng.liu_models import NAMES
 
 
+def audit_epochs(run, groups, patience, cap):
+    """Verify battery isolation and early-stopping records for every fitted model."""
+    epochs = []
+    for group in groups:
+        for stage in [*(f"fold{i}" for i in range(3)), *(f"seed{i}" for i in range(5))]:
+            folder = run / group / stage
+            split = json.loads((folder / "stopping_split.json").read_bytes())
+            context = json.loads((folder / "context.json").read_bytes())
+            fit, stop = set(split["fit_cells"]), set(split["stop_cells"])
+            training = fit | stop
+            if (not fit or not stop or not fit.isdisjoint(stop)
+                    or training != set(context["source"]) or not training.isdisjoint(context["query"])):
+                raise ValueError(f"Incorrect early-stopping battery split in {folder}")
+            if split["fit_rows"] + split["stop_rows"] != context["rows"]:
+                raise ValueError(f"Incorrect early-stopping row counts in {folder}")
+            for name in NAMES:
+                record = json.loads((folder / f"{name}_epochs.json").read_bytes())
+                curve = np.asarray(record["curve_rmse_pp"])
+                best, last = record["best_epoch"], record["stopped_epoch"]
+                if not curve.size or not np.isfinite(curve).all() or best != 1 + curve.argmin():
+                    raise ValueError(f"Invalid best epoch for {name} in {folder}")
+                if last != len(curve) or last > cap or (last < cap and last - best != patience):
+                    raise ValueError(f"Invalid stopping epoch for {name} in {folder}")
+                epochs.append((group, stage, name, best, last, curve.min()))
+    return pd.DataFrame(epochs, columns=["group","stage","model","best_epoch","stopped_epoch","best_rmse_pp"])
+
+
 def report(run, short, output):
     protocol = json.loads((run / "protocol.json").read_bytes())
     patience, cap = protocol["patience"], protocol["epochs"]
@@ -20,27 +47,11 @@ def report(run, short, output):
     unchanged = ["author_rmse", "author_mape", "current_rmse", "current_mape", "rows"]
     np.testing.assert_allclose(long[unchanged], old[unchanged], atol=1e-8, rtol=0)
     metrics = pd.read_csv(run / "by_seed.csv")
-    assert len(long) == 11 and len(metrics) == 550
-    assert not metrics.duplicated(["group", "model", "seed"]).any()
-    epochs = []
-    for group in long.index:
-        for stage in [*(f"fold{i}" for i in range(3)), *(f"seed{i}" for i in range(5))]:
-            folder = run / group / stage
-            split = json.loads((folder / "stopping_split.json").read_bytes())
-            context = json.loads((folder / "context.json").read_bytes())
-            fit, stop = set(split["fit_cells"]), set(split["stop_cells"])
-            assert fit and stop and fit.isdisjoint(stop)
-            assert fit | stop == set(context["source"])
-            assert (fit | stop).isdisjoint(context["query"])
-            assert split["fit_rows"] + split["stop_rows"] == context["rows"]
-            for name in NAMES:
-                record = json.loads((folder / f"{name}_epochs.json").read_bytes())
-                curve = np.asarray(record["curve_rmse_pp"])
-                best, last = record["best_epoch"], record["stopped_epoch"]
-                assert np.isfinite(curve).all() and best == 1 + curve.argmin()
-                assert len(curve) == last <= cap and (last == cap or last-best == patience)
-                epochs.append((group, stage, name, best, last, curve.min()))
-    epoch_table = pd.DataFrame(epochs, columns=["group","stage","model","best_epoch","stopped_epoch","best_rmse_pp"])
+    expected_keys = pd.MultiIndex.from_product([long.index, (*NAMES, "current", "extended"), range(5)])
+    actual_keys = pd.MultiIndex.from_frame(metrics[["group", "model", "seed"]])
+    if len(long) != 11 or actual_keys.has_duplicates or set(actual_keys) != set(expected_keys):
+        raise ValueError("Expected five refits per model and group")
+    epoch_table = audit_epochs(run, long.index, patience, cap)
     result = long[["author_model", *unchanged, "extended_rmse", "extended_mape", "weights"]].copy()
     result["short_rmse"] = old.extended_rmse
     result["short_mape"] = old.extended_mape

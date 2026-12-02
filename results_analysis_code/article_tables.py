@@ -8,6 +8,69 @@ import pandas as pd
 from soh.release.summary import read_best_observed
 
 
+def refined_peng(root, current):
+    """Use the jointly selected Peng result when the optional refinement was run."""
+    folder = root / "peng_physics_final"
+    if not folder.is_dir():
+        folder = root / "peng_online_refinement"
+    comparison, choices = folder / "comparison.csv", folder / "plans.json"
+    if not comparison.exists() and not choices.exists():
+        return current
+
+    measured = pd.read_csv(comparison).set_index("group", verify_integrity=True)
+    plans = json.loads(choices.read_bytes())
+    if set(current.group) != set(measured.index) or set(plans) != set(measured.index):
+        raise ValueError("Incomplete Peng refinement")
+    result = current.set_index("group", verify_integrity=True).copy()
+    measured = measured.loc[result.index]
+    columns = ["author_rmse", "author_mape"]
+    np.testing.assert_allclose(measured[columns], result[columns], rtol=0, atol=1e-8)
+    for group, row in measured.iterrows():
+        plan = plans[group]
+        selected = plan["selected"]
+        if selected != row.choice:
+            raise ValueError(f"Different Peng selection for {group}")
+        base = plan["base"]
+        recipe = base if selected in ("holt", "bias", "temporal") else plan[selected]
+        weights = recipe["anchor_weights"] if selected == "observer" else recipe["weights"]
+        notes = []
+        if recipe["span"] > 1:
+            notes.append(f"Холт, span {recipe['span']}")
+        if selected == "bias":
+            correction = plan["bias"]
+            notes.append(f"поправка `{correction['method']}`, вес {correction['weight']:g}")
+        elif selected == "temporal":
+            correction = plan["temporal"]
+            direction = ", только нисходящий дрейф" if correction["downward_only"] else ""
+            notes.append(f"EMA с поправкой на запаздывание, span {correction['span']}{direction}")
+        elif selected == "observer":
+            notes.append(f"наблюдатель с моделью `{recipe['model']}`, span {recipe['correction_span']}")
+        result.loc[group, ["our_rmse", "our_mape"]] = row[["selected_rmse", "selected_mape"]].to_numpy(dtype=float)
+        result.at[group, "weights"] = json.dumps(weights, sort_keys=True)
+        result.at[group, "postprocessing"] = "; ".join(notes)
+    if not np.isfinite(result[["our_rmse", "our_mape"]]).all().all():
+        raise ValueError("Missing selected Peng predictions")
+    filter_dir = root / "peng_damage_filter"
+    if filter_dir.is_dir():
+        filtered = pd.read_csv(filter_dir / "by_group.csv").set_index(["group", "method"], verify_integrity=True)
+        choices = json.loads((filter_dir / "plans.json").read_bytes())
+        if set(choices) != set(result.index) or len(filtered) != 2 * len(result):
+            raise ValueError("Incomplete two-state filter benchmark")
+        for group, plan in choices.items():
+            columns = ["our_rmse", "our_mape"]
+            baseline = filtered.loc[(group, "base")].to_numpy(dtype=float)
+            final = filtered.loc[(group, "selected")].to_numpy(dtype=float)
+            np.testing.assert_allclose(result.loc[group, columns].to_numpy(dtype=float), baseline, rtol=0, atol=2e-6)
+            if plan["params"] is None:
+                np.testing.assert_array_equal(final, baseline)
+                continue
+            result.loc[group, columns] = final
+            coefficients = " / ".join(f"{plan['params'][k]:g}" for k in ("damage", "gain", "retention"))
+            details = [result.at[group, "postprocessing"], f"фильтр износа и восстановления (kD / kR / ρ = {coefficients})"]
+            result.at[group, "postprocessing"] = "; ".join(filter(None, details))
+    return result.reset_index()
+
+
 def article_tables(root):
     def read(path):
         return pd.read_csv(root / path)
@@ -61,6 +124,7 @@ def article_tables(root):
         results[f"Yohannes · offline · {title}"] = paired(y, "dataset",
             [base + "_rmse_pp", base + "_mape_pct"], ["rmse_pp", "mape_pct"]).assign(author_model="IAW-PI-EKAN × 10")
     if not (root / "online_neural_blends/comparisons.csv").exists():
+        results["Peng · online"] = refined_peng(root, results["Peng · online"])
         return results
     extension = read("online_neural_blends/comparisons.csv")
     for name, rows in extension.groupby("protocol", sort=False):
@@ -73,6 +137,7 @@ def article_tables(root):
         if name == "Peng · online":
             data["paper_rmse"] = rows.author_paper_rmse
         results[name] = data
+    results["Peng · online"] = refined_peng(root, results["Peng · online"])
     return results
 
 
@@ -114,6 +179,10 @@ def article_blends(tables, root):
     for title, frame in tables.items():
         if "weights" in frame:
             blends[title] = {r.group: blend_text(json.loads(r.weights)) for r in frame.itertuples()}
+        if "postprocessing" in frame:
+            for row in frame.itertuples():
+                if row.postprocessing:
+                    blends[title][row.group] += "<br>" + row.postprocessing
         if set(frame.group) != set(blends[title]):
             raise ValueError(f"Model composition does not match the evaluated groups for {title}")
     return blends

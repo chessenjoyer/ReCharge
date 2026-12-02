@@ -100,6 +100,18 @@ def test_trend_is_prefix_invariant_and_resets_on_missing_cycle():
     np.testing.assert_allclose(trend(x[:4], rows[:4], [slice(0,4)], 3), out[:4])
 
 
+def test_lag_compensation_resets_and_never_uses_future_cycles():
+    from soh.peng.history import lag_corrected_level
+
+    x = np.array([.90, .92, .91, .87, .86, .84, .83])
+    rows = np.array([0, 1, 2, 4, 5, 0, 1])
+    for downward in (False, True):
+        prediction = lag_corrected_level(x, rows, [slice(0,5), slice(5,7)], 4, downward)
+        np.testing.assert_allclose(prediction[[0,3,5]], x[[0,3,5]])
+        prefix = lag_corrected_level(x[:2], rows[:2], [slice(0,2)], 4, downward)
+        np.testing.assert_allclose(prefix, prediction[:2])
+
+
 def test_trajectory_features_and_forecast_use_only_available_query_history(tmp_path):
     from soh.peng.trajectory import TRAJECTORY, predictions
     rng = np.random.default_rng(31)

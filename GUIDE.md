@@ -5,6 +5,7 @@
 | Задача | Команда | Что получите |
 |---|---|---|
 | Посмотреть результаты без обучения | `python -m benchmarks.summary --table final` | Сравнение с таблицей 7.1 Liu по 11 группам. Для Peng откройте [готовые таблицы](README.md#recharge-и-результаты-статей). |
+| Повторить итоговый эксперимент Peng | `python -m benchmarks.peng_refinement --physics --artifacts artifacts --output artifacts/peng_physics_replay` | Подбор вариантов на 11 группах, 5 тестовых запусков для каждой группы. [Входные данные и результаты](benchmarks/README.md#итоговый-прогон-peng) |
 | Проверить сохранённые результаты | `python -m benchmarks.check_release` | Сверка разбиений, таблиц и снимка ноутбука. |
 | Посмотреть этапы полного запуска | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --list` | Последовательность команд и фактические пути к данным. |
 | Запустить основной пайплайн | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --device cuda` | Обучение, оценка, таблицы и логи отдельных этапов. Требуются локальные данные и веса авторов. |
@@ -25,15 +26,18 @@
 
 ## В каком порядке читать код
 
-Возьмите один пример — оценку SoH на батареях Peng. В [ноутбуке с Ridge и бустингом](Notebooks/Peng_Ridge_boosting.ipynb) можно посмотреть исходные строки и пройти эксперимент по шагам.
+Начните с [итогового отчёта Peng](processed_results/peng_physics_final/README.md). Столбцы `selected_rmse` и `selected_mape` в [сводной таблице](processed_results/peng_physics_final/comparison.csv) относятся к варианту, выбранному на валидации. Столбцы с `_alone` показывают, как каждый регрессор работает самостоятельно.
 
-| Шаг | Файл и функция | Что искать |
+| Шаг | Файл | Что смотреть |
 |---|---|---|
-| 1. Из CSV в признаки | [soh/peng/data.py](soh/peng/data.py) · `read_cells`, `source_bounds`, `build_features` | Какие циклы попадают в выборку, на каких батареях обучается скейлер и где отдельно читается целевая ёмкость. |
-| 2. Обучить кандидата | [soh/peng/tuned_models.py](soh/peng/tuned_models.py) · `predict_trial` | Как табличная модель получает признаки обучающих батарей и выдаёт прогноз для отложенных. |
-| 3. Обучить модель по окну | [soh/sequence_models.py](soh/sequence_models.py) · `trailing_windows`, `fit_window_model`, `search_widths` | Как формируются последние десять циклов и как валидация выбирает размер сети. Этот же код используют сравнения с Liu, Zhao и Yohannes. |
-| 4. Выбрать ансамбль | [soh/blend_selection.py](soh/blend_selection.py) · `freeze_blend` | Как подбираются веса на отложенных обучающих батареях. [Порядок обучения и оценки для Peng](benchmarks/peng_online_neural_blends.py) |
-| 5. Посчитать ошибку | [soh/metrics.py](soh/metrics.py) · `summarize` | Сначала RMSE и MAPE каждой батареи, затем среднее по батареям. [Результаты по группам](BENCHMARKS.md#результаты-по-группам) |
+| 1. Прочитать батареи | [data.py](soh/peng/data.py) | `read_cells` сохраняет строки с конечными зарядными признаками. `targets` отдельно читает ёмкость и делит её на номинальную. `training_context` сверяет выбранные обучающие строки с протоколом Peng. |
+| 2. Получить признаки и базовый прогноз | [exposure.py](soh/peng/exposure.py) | `fit_regimes` находит восемь режимов заряда на обучающей выборке. `design` для каждого цикла накапливает экспозицию и вычисляет отклонение от медленного уровня. `fit_coefficients` ограничивает скорости необратимой потери снизу нулём. |
+| 3. Сравнить физические модели | [neural_exposure.py](soh/peng/neural_exposure.py) · [physical_gp.py](soh/peng/physical_gp.py) | `DamageNet` корректирует скорости деградации по признакам первого заряда и добавляет знакопеременную поправку. `exposure_prior` задаёт средний прогноз для гауссовского процесса. |
+| 4. Выбрать вариант | [peng_refinement.py](benchmarks/peng_refinement.py) | `select` сравнивает модели, смеси, поправки и наблюдатель на валидационных батареях. `run` сохраняет выбор сразу для всех групп в `plans.json`, затем передаёт его в `score_group`. |
+| Применить итоговый фильтр | [damage_filter.py](soh/peng/damage_filter.py) · [peng_damage_filter.py](benchmarks/peng_damage_filter.py) | `states` разделяет прогноз на убывающий уровень и временное отклонение. Решение о применении фильтра принимается отдельно для каждой группы. [Две команды для повторения](benchmarks/README.md#итоговый-прогон-peng) |
+| 5. Проверить результат | [metrics.py](soh/metrics.py) · [сохранённые ошибки каждого запуска](processed_results/peng_physics_final/by_seed.csv) | `summarize` вычисляет RMSE и MAPE отдельно по каждой батарее, затем усредняет. Для группы в отчёт идёт медиана пяти запусков. |
+
+Работу с исходными строками в интерактивном режиме показывает [ноутбук Peng с Ridge и бустингом](Notebooks/Peng_Ridge_boosting.ipynb). Для эксперимента с физическими моделями используйте команду с `--physics` из таблицы выше.
 
 Для полного запуска нужны [full_run.py](benchmarks/full_run.py) и [список этапов](benchmarks/stages.py). Для подготовки отчёта используются [сводные таблицы статей](results_analysis_code/article_tables.py) и [генератор Word](results_analysis_code/supervisor_report.py).
 

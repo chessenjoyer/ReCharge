@@ -10,6 +10,13 @@ from soh.blend_selection import select_blend
 MEASURES = ("macro_rmse_pp", "macro_mape_pct")
 
 
+def paired_risk(errors, baseline):
+    """Worst relative change in the two errors, plus one paired standard error."""
+    relative = (errors - baseline) / baseline.mean(axis=0)
+    upper = relative.mean(axis=0) + relative.std(axis=0, ddof=1) / np.sqrt(len(relative))
+    return float(upper.max())
+
+
 def rank_source_predictions(cells, target, predictions):
     """Choose a single regressor and a sparse convex blend from source OOF only."""
     table = pd.DataFrame({name: summarize(cells, target, values)[0] for name, values in predictions.items()}).T

@@ -106,6 +106,10 @@ def commands(workspace, output, device, pgkan, author_device="release", include_
                            "--peng", output / "peng", "--tabm", output / "tabm", "--output", suite / "online_authors.csv"],
         "peng_neural": ["benchmarks.peng_online_neural_blends", "--sources", sources, "--reference", output / "peng",
                         "--tabm", output / "tabm", "--output", output / "peng_neural", "--device", device],
+        "peng_physics": ["benchmarks.peng_refinement", "--physics", "--artifacts", artifacts,
+                         "--run-dir", output, "--output", published / "peng_physics_final"],
+        "peng_damage_filter": ["benchmarks.peng_damage_filter", "--artifacts", artifacts, "--run-dir", output,
+                               "--anchors", published / "peng_physics_final", "--output", published / "peng_damage_filter"],
         **{f"peng_{model}": ["benchmarks.peng_candidates", "--artifacts", artifacts,
                              "--run-dir", output, "--model", model,
                              "--output", published / "peng_candidates" / model]

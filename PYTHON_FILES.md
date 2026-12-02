@@ -31,6 +31,11 @@
 | [peng_candidate_report.py](benchmarks/peng_candidate_report.py) | Фиксация выбора по OOF и сводка тестовых ошибок. |
 | [peng_online_ablation.py](benchmarks/peng_online_ablation.py) | Validation-only blend refinement and fixed 2 x 2 component ablation for Peng. |
 | [peng_online_challenge.py](benchmarks/peng_online_challenge.py) | Train-only scaled regressors and causal filters on six prespecified Peng cohorts. |
+| [peng_refinement.py](benchmarks/peng_refinement.py) | Итоговый эксперимент Peng с флагом `--physics`. Три фолда по батареям, фиксация варианта на 11 группах, пять тестовых запусков и сравнение абляций. |
+| [peng_damage_filter.py](benchmarks/peng_damage_filter.py) | Проверка физического фильтра на прогнозах выбранных моделей, повтор базовых метрик и расчёт итоговой таблицы. |
+| [peng_causal_stack.py](benchmarks/peng_causal_stack.py) | Предыдущий ансамбль и фильтр Холта для сравнения. |
+| [peng_liu_models.py](benchmarks/peng_liu_models.py) | Обучение восьми сетей Liu и подбор весов на разбиениях Peng. |
+| [peng_liu_report.py](benchmarks/peng_liu_report.py) | Сравнение бюджетов обучения Liu и проверка выбранных эпох. |
 | [peng_online_neural_blends.py](benchmarks/peng_online_neural_blends.py) | Refit online sequence models and old + new blends on each published Peng split. |
 | [peng_original_ml.py](benchmarks/peng_original_ml.py) | Run Peng's original strict-online Ridge and GBDT evaluator on its published cells. |
 | [peng_pipeline.py](benchmarks/peng_pipeline.py) | Fit the ReCharge blend on the strict-online splits and contexts of Peng Table 10. |
@@ -70,6 +75,8 @@
 
 | Файл | Назначение |
 |---|---|
+| [peng_plot.py](results_analysis_code/peng_plot.py) | Сравнение ошибок выбранных моделей ReCharge и повтора Peng по каждой группе. |
+| [peng_physics_plot.py](results_analysis_code/peng_physics_plot.py) | График сравнения физических моделей, смесей и предыдущего результата Peng. |
 | [article_tables.py](results_analysis_code/article_tables.py) | Paired author and ReCharge metrics for the published README and Word report. |
 | [benchmark_history.py](results_analysis_code/benchmark_history.py) | Render historical benchmark tables for BENCHMARKS.md. |
 | [check_release.py](results_analysis_code/check_release.py) | Compatibility entry point for `python -m benchmarks.check_release`. |
@@ -138,6 +145,18 @@
 | [__init__.py](soh/peng/__init__.py) | Пакет протокола Peng. |
 | [challengers.py](soh/peng/challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
 | [data.py](soh/peng/data.py) | Peng Table 10 battery splits, strict-online reader, and causal feature views. |
+| [exposure.py](soh/peng/exposure.py) | Восемь режимов заряда, накопленная экспозиция, ограничение на скорости деградации и две физические абляции. |
+| [neural_exposure.py](soh/peng/neural_exposure.py) | Сеть DamageNet, внутренний выбор эпохи по батареям и переобучение на полном контексте. |
+| [physical_gp.py](soh/peng/physical_gp.py) | Гауссовский процесс с моделью накопленной деградации в качестве среднего прогноза. |
+| [damage_filter.py](soh/peng/damage_filter.py) | Рекурсия двух состояний для оценки длительного снижения ёмкости и обратимых изменений. |
+| [additive_gp.py](soh/peng/additive_gp.py) | Регрессия с отдельными ядрами для зарядных признаков и изменения относительно начала истории. |
+| [pohlmann_gp.py](soh/peng/pohlmann_gp.py) | Регрессия по главным компонентам с составным ядром. |
+| [bias.py](soh/peng/bias.py) | Поправка по траекториям обучающих батарей. |
+| [ensemble.py](soh/peng/ensemble.py) | Фильтр Холта, число компонентов и выбор доли новой модели. |
+| [transfer.py](soh/peng/transfer.py) | PLS и локальная регрессия по похожим циклам обучающих батарей. |
+| [protocol.py](soh/peng/protocol.py) | Фиксация настроек и решений до теста. |
+| [liu_models.py](soh/peng/liu_models.py) | Перенос авторских сетей Liu в online-протокол Peng. |
+| [trajectory.py](soh/peng/trajectory.py) | Ridge и радиальная поправка по истории зарядов. |
 | [evaluation.py](soh/peng/evaluation.py) | Score fixed predictions per battery and aggregate Peng's five refits. |
 | [history.py](soh/peng/history.py) | Alignment and causal filtering of ordered Peng cell trajectories. |
 | [run_data.py](soh/peng/run_data.py) | Read aligned cached forecasts and battery-level folds for the two Peng follow-ups. |
@@ -207,6 +226,8 @@
 | [test_online_neural_windows.py](tests/test_online_neural_windows.py) | Проверки: `test_window_uses_only_same_cell_prefix`, `test_sequence_parameter_budget_matches_trainable_weights` |
 | [test_peng_ablation.py](tests/test_peng_ablation.py) | Проверки: `test_removing_pls_preserves_the_other_components_relative_weights`, `test_every_candidate_blend_counts_tabm_as_two_heads` |
 | [test_peng_online_challenge.py](tests/test_peng_online_challenge.py) | Проверки: `test_history_and_filter_are_causal_and_restart_at_cell_boundary`, `test_model_budget_counts_tabm_heads_and_alignment_rejects_extra_keys`, `test_similarity_uses_only_available_prefix_and_is_independent_of_query_order` |
+| [test_peng_exposure.py](tests/test_peng_exposure.py) | Накопление повреждения, равновесная поправка и причинность признаков. |
+| [test_peng_neural_exposure.py](tests/test_peng_neural_exposure.py) | Неубывающее нейросетевое повреждение, разбиение для ранней остановки и независимость прогноза от будущих измерений. |
 | [test_peng_pipeline.py](tests/test_peng_pipeline.py) | Проверки: `test_heldout_mask_is_independent_of_capacity`, `test_score_per_battery_then_take_median_across_refits` |
 | [test_peng_tabm_alignment.py](tests/test_peng_tabm_alignment.py) | Проверки: `test_tabm_join_rejects_misaligned_forecasts` |
 | [test_peng_tabpfn_views.py](tests/test_peng_tabpfn_views.py) | Проверки: `test_fixed_shape_and_detection_of_query_dependencies` |

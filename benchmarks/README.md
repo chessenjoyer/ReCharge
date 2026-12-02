@@ -2,6 +2,28 @@
 
 Все команды запускаются из корня ReCharge. [Ноутбуки по статьям](../Notebooks/README.md) показывают разбиения и результаты. [stages.py](stages.py) перечисляет входы и выходы этапов, [full_run.py](full_run.py) отвечает за запуск.
 
+## Итоговый прогон Peng
+
+Для повторения опубликованного сравнения нужны каталоги `article_sources/peng_srl_soh`, `article_sources/wang_pinn4soh_full`, `soh_peng_full_20261201`, `soh_peng_tabm_20261201` и `soh_peng_neural_blends_dec01` внутри `artifacts`. Скрипт читает состав исходных ансамблей из [сохранённых весов](../processed_results/peng_causal_stack/weights.json). Установите зависимости PyTorch и scikit-learn из окружения проекта. Команда выполняется из корня репозитория.
+
+```powershell
+python -m benchmarks.peng_refinement --physics --artifacts artifacts --output artifacts/peng_physics_replay
+python -m benchmarks.peng_damage_filter --artifacts artifacts --anchors artifacts/peng_physics_replay --output artifacts/peng_filter_replay
+```
+
+- `--artifacts` задаёт каталог исходных данных и базовых прогнозов. `--output` задаёт отдельный каталог для результатов. Опубликованная копия находится в [peng_physics_final](../processed_results/peng_physics_final/README.md).
+- `--physics` добавляет три регрессора: модель накопленной деградации, её нейросетевое расширение и гауссовский процесс с физическим средним. Проверяются самостоятельные прогнозы, смеси, наблюдатель и две абляции исходной модели. Для сравнения предыдущего набора кандидатов опустите этот флаг и укажите другой каталог вывода. [Предыдущие результаты](../processed_results/peng_online_refinement/README.md)
+- На каждую группу приходится три валидационных фолда по батареям. В каждом контексте Peng доступно до 2 048 обучающих циклов. У нейросети лимит 200 эпох и ранняя остановка после 20 эпох без улучшения внутренней RMSE. Лучшую эпоху используют для переобучения на полном обучающем контексте. Внешние валидационные батареи служат для выбора модели и её доли в ансамбле.
+- `plans.json` хранит веса, параметры обработки и итоговый выбор по каждой группе. `validation_cells.csv` содержит диагностику смещения по валидационным батареям. `by_seed.csv` содержит ошибки всех вариантов на пяти тестовых запусках (seed 0–4), `comparison.csv` — медианы по группам. `neural_epochs.csv` содержит 88 записей подбора эпох для сети.
+
+Вторая команда применяет к прогнозам первого шага фильтр износа и восстановления, выбирая его отдельно по группе на валидации. Файл `by_group.csv` содержит парные метрики исходного и итогового прогнозов. [Таблица и уравнения фильтра](../processed_results/peng_damage_filter/README.md)
+
+Если три набора базовых прогнозов уже созданы командой `full_run` в папках `peng/`, `tabm/` и `peng_neural/`, используйте единый запуск ниже. Результаты окажутся в `artifacts/full_run/published/peng_physics_final/` и `artifacts/full_run/published/peng_damage_filter/`.
+
+```powershell
+python -m benchmarks.full_run --workspace . --output artifacts/full_run --steps peng_physics peng_damage_filter
+```
+
 ## Online-сети и пересчёт ансамблей
 
 Для переноса восьми авторских моделей Liu на все 11 групп Peng используйте [peng_liu_models.py](peng_liu_models.py). [Условия обучения, веса и метрики рядом с текущим ансамблем и Peng](../processed_results/peng_liu_online/README.md)

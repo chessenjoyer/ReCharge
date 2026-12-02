@@ -24,7 +24,7 @@ ReCharge оценивает **состояние батареи по ёмкос�
 | Zhao PGKAN | ReCharge обучен отдельно на четырёх разбиениях Zhao, с теми же тестовыми батареями и номинальной ёмкостью для расчёта SoH. Ошибки пересчитаны на общих циклах. | У Zhao все батчи XJTU образуют одну группу, а батчи TJU — другую. В таблице сравниваются результаты на этих объединённых группах. [Батареи и циклы по четырём разбиениям](processed_results/author_refit/pgkan_online.csv) |
 | Yohannes IAW-PI-EKAN | В итоговом offline-сравнении тестовые метки совпали с архивом на восьми наборах. | Для offline отдельно указаны средняя ошибка десяти авторских сетей и ошибка их усреднённого прогноза. Для online ориентир — локальный повтор IAW-PI-EKAN на доступных входах до или после текущего заряда. [Сверка с архивом](processed_results/yohannes_chemistries/matched_offline.csv) · [Online-повтор](processed_results/online_neural_blends/comparisons.csv) |
 
-**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает 750 циклов. После сопоставления с Liu остаётся 732 общих циклов. У одного и того же ансамбля ReCharge RMSE составляет 1,029 п.п. на первом наборе строк и 1,022 п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Метрики по группам](processed_results/online_neural_blends/comparisons.csv)
+**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает 750 циклов. После сопоставления с Liu остаётся 732 общих циклов. У выбранных для каждого протокола моделей ReCharge RMSE составляет 0,997 п.п. на первом наборе строк и 1,022 п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Результаты Peng](processed_results/peng_online_refinement/comparison.csv) · [Результаты Liu](processed_results/online_neural_blends/comparisons.csv)
 
 В offline-сравнении с Wang в качестве ориентира используется среднее ошибок десяти архивных запусков. [Метрики Wang](processed_results/author_refit/wang_archive.csv)
 
@@ -46,17 +46,17 @@ ReCharge оценивает **состояние батареи по ёмкос�
 
 | Группа | Модель авторов | Статья RMSE | Автор RMSE / MAPE | ReCharge RMSE / MAPE | Состав ReCharge для этой группы |
 |---|---|---:|---:|---:|---|
-| XJTU-2C | GBDT history | **0,830** | 0,834 / **0,644** | 1,029 / 0,894 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28% |
+| XJTU-2C | GBDT history | **0,830** | 0,834 / **0,644** | 0,997 / 0,847 | `tabpfn_history` 49,34% + `tabpfn_raw` 21,45% + `pi_rbf_trend` 15,27% + `catboost_d6` 11,66% + `histgb_l31` 2,28%<br>поправка `age`, вес 0.1; фильтр износа и восстановления (kD / kR / ρ = 0.05 / 0.9 / 0.9) |
 | XJTU-3C | TabPFN raw | 0,780 | **0,779** / **0,659** | 0,853 / 0,665 | `tabpfn_history` 39,88% + `wang_60x3_data` 21,61% + `histgb_l7` 20,39% + `tabpfn_raw` 13,84% + `rbf_trend` 4,28% |
-| XJTU-R2.5 | GBDT raw | 0,841 | 0,847 / 0,690 | **0,805** / **0,659** | `Transformer (ширина 140)` 46,15% + `tabm_history` 24,55% + `spline_trend` 15,63% + `tabpfn_history` 13,67% |
-| XJTU-R3 | GBDT srl | 1,177 | 1,159 / 1,028 | **1,067** / **0,963** | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51% |
-| XJTU-RW | TabPFN raw | 0,607 | **0,602** / **0,528** | 0,732 / 0,681 | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33% |
-| XJTU-satellite | TabPFN history | 0,926 | 0,926 / 0,789 | **0,831** / **0,669** | `tabpfn_raw` 28,87% + `tabm_raw` 26,89% + `histgb_l7` 24,76% + `LSTM (ширина 132)` 19,48% |
+| XJTU-R2.5 | GBDT raw | 0,841 | 0,847 / 0,690 | **0,805** / **0,659** | `transformer` 46,15% + `tabm_history` 24,55% + `spline_trend` 15,63% + `tabpfn_history` 13,67% |
+| XJTU-R3 | GBDT srl | 1,177 | 1,159 / 1,028 | **1,041** / **0,949** | `tabpfn_history` 41,28% + `tabm_history` 28,26% + `rbf_raw` 18,96% + `tabpfn_raw` 11,51%<br>Холт, span 3 |
+| XJTU-RW | TabPFN raw | 0,607 | **0,602** / **0,528** | 0,716 / 0,664 | `tabm_raw` 32,63% + `ridge_0.1` 25,6% + `tabpfn_history` 21,44% + `rbf_raw` 20,33%<br>EMA с поправкой на запаздывание, span 4 |
+| XJTU-satellite | TabPFN history | 0,926 | 0,926 / 0,789 | **0,726** / **0,610** | `additive_charge_gp` 50% + `tabpfn_raw` 17,93% + `tabm_raw` 16,7% + `histgb_l7` 15,37%<br>Холт, span 8 |
 | TJU-1 | TabPFN raw | 0,655 | **0,646** / **0,619** | 0,678 / 0,679 | `tabpfn_raw` 33,25% + `histgb_l31` 24,21% + `spline_trend` 15,42% + `catboost_d6` 14,88% + `tabpfn_history` 12,24% |
-| TJU-2 | TabPFN srl | 0,363 | 0,360 / 0,389 | **0,329** / **0,346** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93% |
-| TJU-3 | GBDT raw | 1,119 | 1,110 / **1,284** | **1,099** / 1,291 | `GRU (ширина 73)` 31,73% + `tabpfn_history` 26,55% + `tabpfn_raw` 15,97% + `KAN (ширина 11)` 13,62% + `Transformer (ширина 96)` 12,13% |
-| HUST | GBDT history | 2,059 | 2,088 / 1,538 | **1,665** / **1,274** | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73% |
-| MIT | TabPFN history | **0,178** | **0,178** / 0,115 | 0,186 / **0,114** | `tabpfn_raw` 58,87% + `tabpfn_history` 32,65% + `spline_trend` 6,17% + `GRU (ширина 106)` 2,26% + `histgb_trend` 0,05% |
+| TJU-2 | TabPFN srl | 0,363 | 0,360 / 0,389 | **0,327** / **0,345** | `pi_rbf_trend` 35,77% + `histgb_l7` 30,14% + `tabpfn_history` 19,17% + `tabm_history` 14,93%<br>Холт, span 3 |
+| TJU-3 | GBDT raw | 1,119 | 1,110 / **1,284** | **1,098** / 1,290 | `gru` 31,73% + `tabpfn_history` 26,55% + `tabpfn_raw` 15,97% + `kan` 13,62% + `transformer` 12,13%<br>EMA с поправкой на запаздывание, span 12 |
+| HUST | GBDT history | 2,059 | 2,088 / 1,538 | **1,643** / **1,262** | `tabm_history` 53,49% + `tabpfn_raw` 16,25% + `spline_trend` 15,54% + `tabpfn_history` 14,73%<br>Холт, span 8; фильтр износа и восстановления (kD / kR / ρ = 0.05 / 0.9 / 0.9) |
+| MIT | TabPFN history | 0,178 | 0,178 / 0,115 | **0,171** / **0,111** | `tabpfn_raw` 58,87% + `tabpfn_history` 32,65% + `spline_trend` 6,17% + `gru` 2,26% + `histgb_trend` 0,05%<br>EMA с поправкой на запаздывание, span 4, только нисходящий дрейф |
 
 </details>
 
@@ -231,7 +231,7 @@ ReCharge оценивает **состояние батареи по ёмкос�
 
 </details>
 
-Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса online по всем группам](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)
+Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса и обработка прогноза Peng](processed_results/peng_physics_final/plans.json) · [Параметры итогового фильтра](processed_results/peng_damage_filter/plans.json) · [Веса остальных online-ансамблей](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)
 
 <!-- article-groups:end -->
 
