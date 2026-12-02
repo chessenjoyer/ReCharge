@@ -5,6 +5,7 @@ import argparse
 import pandas as pd
 
 from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
+from soh.yohannes.chemistry_data import FOLDERS as YOHANNES_DATASETS
 from results_analysis_code.article_tables import article_blends, article_tables, number, peng_cohort, summary_rows
 from results_analysis_code.benchmark_history import format_history
 from results_analysis_code.xjtu_2c_report import SELECTION
@@ -21,6 +22,57 @@ def mark_lowest(*cells):
                 if value == best:
                     parts[j][i] = f"**{parts[j][i]}**"
     return [" / ".join(row) for row in parts]
+
+
+def dataset_table(data, blends, *, yohannes=False):
+    """Render the paired test scores and the recipe that produced each prediction."""
+    lines = [
+        "| Датасет / группа | Модель авторов | RMSE авторов | RMSE ReCharge | MAPE авторов | MAPE ReCharge | Итоговый ансамбль ReCharge |",
+        "|---|---|---:|---:|---:|---:|---|",
+    ]
+
+    def metrics(row):
+        cells = []
+        for metric in ("rmse", "mape"):
+            pair = [f"{row[side + '_' + metric]:.4f}".replace(".", ",") for side in ("author", "our")]
+            cells.extend(mark_lowest(*pair))
+        return " | ".join(cells)
+
+    for _, row in data.iterrows():
+        group = row["group"]
+        label = YOHANNES_DATASETS[group] if yohannes else group
+        lines.append(f"| {label} | {row.author_model} | {metrics(row)} | {blends[group]} |")
+    lines.append(f"| **Среднее по группам** | — | {metrics(data.mean(numeric_only=True))} | — |")
+    return lines
+
+
+def online_timing(tables):
+    before = tables["Yohannes · online · до заряда"].set_index("group", verify_integrity=True)
+    after = tables["Yohannes · online · после заряда"].set_index("group", verify_integrity=True)
+    if set(before.index) != set(after.index) or set(before.index) != set(YOHANNES_DATASETS):
+        raise ValueError("Different Yohannes datasets before and after charge")
+    lines = [
+        "### Когда можно оценить SoH в режиме online", "",
+        "| Протокол ReCharge | Датасеты | До начала зарядки текущего цикла | С данными зарядки текущего цикла |",
+        "|---|---|---|---|",
+        "| Peng | XJTU (6 режимов), TJU (3), HUST, MIT | Не оценивали | 16 признаков зарядного участка текущего цикла и доступная история. |",
+        "| Liu и Wang | XJTU B1–B6, TJU B1–B3, HUST, MIT | Не оценивали | Признаки по текущий цикл включительно. Сравнение на пересечении с тестовыми строками каждого автора. В отдельной сверке с архивом Liu доступен тот же момент оценки. |",
+        "| Zhao | XJTU, TJU, MIT, HUST | Не оценивали | Текущие зарядные признаки и история той же батареи на разбиении Zhao. |",
+        "| Yohannes | 8 наборов в таблице ниже | Признаки предыдущей завершённой зарядки и доступная история. Первая оценка относится ко второй записи. | Признаки текущей завершённой зарядки. Оцениваются все записи, включая первую. |", "",
+        "**Yohannes на восьми наборах.** В каждой ячейке указаны RMSE в п.п. SoH / MAPE в процентах. Ориентир — прогон авторской сети с фиксированными весами для каждого набора. Списки тестовых батарей совпадают. В режиме «после» добавляется первая запись каждой батареи, поэтому разница средних также зависит от состава тестовых строк.", "",
+        "| Датасет | IAW-PI-EKAN до заряда | ReCharge до заряда | IAW-PI-EKAN после заряда | ReCharge после заряда |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for frame in (before, after):
+        frame.loc["Среднее по группам", ["author_rmse", "author_mape", "our_rmse", "our_mape"]] = frame.mean(numeric_only=True)
+    for group in before.index:
+        cells = []
+        for frame in (before, after):
+            scores = [f"{frame.at[group, side + '_rmse']:.4f} / {frame.at[group, side + '_mape']:.4f}".replace(".", ",")
+                      for side in ("author", "our")]
+            cells.extend(mark_lowest(*scores))
+        lines.append(f"| {YOHANNES_DATASETS.get(group, group)} | " + " | ".join(cells) + " |")
+    return lines
 
 
 def papers_overview():
@@ -75,6 +127,26 @@ def papers_overview():
         if mode == "Online":
             paper_rmse = number(summary["Peng · online"][0].paper_rmse)
             lines.extend([f"В таблице 10 Peng опубликована RMSE (в среднем {paper_rmse} п.п.). Пара RMSE / MAPE в строке Peng получена при повторе авторских моделей. Тест Peng охватывает {peng_cycles} циклов. Число общих циклов в парных сравнениях с Liu и Wang — {matched_cycles}. Публичный тест изучался в ходе разработки.", ""])
+            lines.extend(["У Yohannes обе строки оценивают SoH текущего цикла. **До заряда** доступны семь признаков последней завершённой зарядки и история до неё. **После заряда** доступны также признаки текущей зарядки. В семи наборах авторы определили границы участка по количеству А·ч, накопленных к концу этой зарядной сессии. [Как построены входы и метки](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)", ""])
+    lines.extend(["## Метрики и ансамбли по датасетам", "", "### Peng · online", "",
+                  "Ошибки посчитаны на одних и тех же тестовых ячейках для каждой пары. RMSE указана в п.п. SoH, MAPE — в процентах. Для Peng сначала усредняем ошибки батарей внутри группы, затем берём медиану пяти запусков. Последняя строка даёт всем группам равный вес.", ""])
+    lines.extend(dataset_table(tables["Peng · online"], blends["Peng · online"]))
+    lines.extend(["", "В последнем столбце указаны веса базовых моделей до обработки прогноза. У TabM показан общий вес двух голов. Возрастная поправка подмешивает медианную кривую обучающих батарей того же возраста. [Веса моделей](processed_results/peng_physics_final/plans.json) · [Итоговые метрики](processed_results/peng_damage_filter/by_group.csv)", ""])
+    lines.extend(online_timing(tables))
+    lines.extend(["",
+                  "### Другие исследования", "",
+                  "Раскройте нужный протокол, чтобы увидеть сравнение на его тестовых строках и состав ансамбля для каждого набора. [Разбиения и особенности сопоставления](BENCHMARKS.md#что-совпадает-с-протоколами-статей)"])
+    for mode, comparisons in sections.items():
+        for name, label in comparisons:
+            if name == "Peng · online":
+                continue
+            lines.extend(["", "<details>", f"<summary>{mode} · {label}</summary>", ""])
+            lines.extend(dataset_table(tables[name], blends[name], yohannes=name.startswith("Yohannes")))
+            lines.extend(["", "</details>"])
+    archive = "Liu PIKAN (архив) · online"
+    lines.extend(["", "<details>", "<summary>Online · Liu, отдельное сравнение с архивными прогнозами</summary>", ""])
+    lines.extend(dataset_table(tables[archive], blends[archive]))
+    lines.extend(["", "</details>"])
     overview = "\n".join(lines).strip()
     lines = []
     lines += ["", "### Что совпадает с протоколами статей", "",
