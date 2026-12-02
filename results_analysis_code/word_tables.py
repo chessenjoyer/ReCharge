@@ -52,7 +52,7 @@ def page(doc, title):
     heading.paragraph_format.page_break_before = True
 
 
-def source_link(paragraph, url):
+def source_link(paragraph, url, title="Источник"):
     link = OxmlElement("w:hyperlink")
     link.set(qn("r:id"), paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
     run = OxmlElement("w:r")
@@ -62,7 +62,7 @@ def source_link(paragraph, url):
     properties.append(color)
     run.append(properties)
     label = OxmlElement("w:t")
-    label.text = "Источник"
+    label.text = title
     run.append(label)
     link.append(run)
     paragraph.add_run(" ")

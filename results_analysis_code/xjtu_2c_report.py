@@ -5,18 +5,6 @@ import pandas as pd
 
 TEST_HEADER = ["Тест", "Циклы", "ReCharge", "GBDT Peng"]
 VALID_HEADER = ["Вариант на валидации", "RMSE, п.п.", "MAPE, %"]
-SELECTION = [
-    ("Peng", "В таблице 10 выделен минимум тестовой RMSE среди восьми сочетаний модели и признаков для каждой группы. GBDT обучен со стандартными параметрами.",
-     "https://doi.org/10.3390/en19204805"),
-    ("Liu · PIKAN", "В скрипте XJTU эпоху выбирают по валидации, затем среди пар коэффициентов α и β сохраняют пару с минимальной тестовой MAPE. В проверенной версии активен один батч.",
-     "https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L104-L151"),
-    ("Wang · PINN4SOH", "При снижении валидационной MSE тренер обновляет лучшую эпоху и вычисляет тестовую ошибку.",
-     "https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/Model/Model.py#L277-L314"),
-    ("Zhao · PGKAN", "Обновление эпохи также запускает снижение валидационной MSE. Затем тренер вычисляет результат на тесте.",
-     "https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/Model/PGKAN.py#L657-L711"),
-    ("Yohannes · IAW-PI-EKAN", "В опубликованной процедуре случайного поиска конфигурацию выбирают по валидационной MSE.",
-     "https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L2050-L2090"),
-]
 
 
 def result_rows(folder):

@@ -11,7 +11,8 @@ import pandas as pd
 
 from results_analysis_code.article_tables import article_tables, summary_rows
 from results_analysis_code.word_tables import fmt, page, pair, source_link, table
-from results_analysis_code.xjtu_2c_report import SELECTION, TEST_HEADER, VALID_HEADER, result_rows
+from results_analysis_code.paper_selection import SELECTION
+from results_analysis_code.xjtu_2c_report import TEST_HEADER, VALID_HEADER, result_rows
 
 
 def article_overview(doc, files):
@@ -84,11 +85,12 @@ def cycle_comparison(doc, folder):
     table(doc, VALID_HEADER, valid_rows, [3.9, 1.35, 1.35])
     doc.add_paragraph("Лучшая ненулевая поправка постепенно повышала оценку SoH с пределом +0,25 п.п. и характерным временем 150 зарядов. На поздних циклах ансамбль занижал SoH у двух валидационных ячеек и завышал у четырёх. Валидация сохранила исходный ансамбль. Причину различия между батареями предстоит проверить на новых ячейках.")
     doc.add_heading("Как выбирали модели в статьях", level=2)
-    for author, explanation, url in SELECTION:
+    for author, note in SELECTION.items():
         paragraph = doc.add_paragraph()
         paragraph.add_run(author + ". ").bold = True
-        paragraph.add_run(explanation)
-        source_link(paragraph, url)
+        paragraph.add_run(note.selection)
+        title, url = next(iter(note.sources.items()))
+        source_link(paragraph, url, title)
     doc.add_paragraph("Для диплома опубликованный минимум Peng служит ориентиром, выбранным после сравнения на тесте. В ReCharge поправку выбирали на валидационных батареях. Гипотеза возникла при разборе уже известного теста XJTU-2C.")
 
 

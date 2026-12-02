@@ -84,6 +84,7 @@
 | [peng_cnn_weight_sensitivity.py](results_analysis_code/peng_cnn_weight_sensitivity.py) | Повторяет подбор весов с исключением целых батарей или целых фолдов. |
 | [article_singles.py](results_analysis_code/article_singles.py) | Восстанавливает метрики одиночных моделей для таблиц сравнения с публикациями. |
 | [published_table.py](results_analysis_code/published_table.py) | Показывает ошибки в точности первоисточника и считает выигрыш только на сопоставимых тестах. |
+| [paper_selection.py](results_analysis_code/paper_selection.py) | Как авторы пяти статей выбирали модель и эпоху для каждого набора. Общий источник пояснений для README и отчёта. |
 | [wang_paper_scoring.py](results_analysis_code/wang_paper_scoring.py) | Повторяет авторский расчёт ошибок из таблицы 2 Wang на архивных прогнозах и прогнозах ReCharge. |
 | [b5_profile_validation.py](results_analysis_code/b5_profile_validation.py) | Повторяет калибровку offline-ансамбля XJTU B5 внутри обучающих фолдов и сохраняет прогноз каждого валидационного цикла. |
 | [peng_single_pool.py](results_analysis_code/peng_single_pool.py) | Собирает прогнозы одиночных кандидатов Peng на общих валидационных циклах и восстанавливает тестовый прогноз выбранной модели. |

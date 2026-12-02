@@ -15,6 +15,7 @@ from docx.shared import Inches, Pt, RGBColor
 from benchmarks.plot_supervisor import plot_gain
 from benchmarks.update_blend_readme import REPORT_SECTIONS, overall_scores, report_protocols
 from results_analysis_code import published_table as publication
+from results_analysis_code.paper_selection import SELECTION
 from results_analysis_code.word_tables import page, source_link, table
 from soh.yohannes.chemistry_data import FOLDERS
 
@@ -141,7 +142,7 @@ def design(doc):
     doc.add_paragraph("У Yohannes до заряда используются семь признаков последней завершённой зарядки и предшествующая "
                       "история. После заряда доступны семь признаков текущего цикла, включая длительность, наклон, "
                       "стандартное отклонение и другие характеристики напряжения. Первый цикл ячейки появляется только во втором варианте.")
-    doc.add_heading("Как выбирали состав и веса Peng", level=2)
+    doc.add_heading("Как ReCharge выбирал ансамбль для сравнения с Peng", level=2)
     doc.add_paragraph("Прогноз ансамбля — взвешенная сумма прогнозов его компонент. Оптимизатор SLSQP ищет "
                       "неотрицательные веса с суммой 1 по валидационным прогнозам. Батареи получают равный вес при сравнении "
                       "кандидатов. Если активных компонент больше пяти, удаляем по одной и повторяем подбор. "
@@ -158,6 +159,26 @@ def design(doc):
                       "заранее зафиксировать состав ансамбля, сравнить его с физической поправкой и без неё на одних батареях "
                       "и оценить разброс по ячейкам. Текущий результат всего ансамбля не позволяет приписать выигрыш одному фильтру.")
     source_link(doc.add_paragraph("Алгоритм подбора весов и правила выбора модели."), REPO + "/blob/main/processed_results/peng_cnn_blend/README.md")
+
+
+def author_selection(doc):
+    page(doc, "Как авторы выбирали модели")
+    doc.add_paragraph("У одного и того же датасета может быть несколько опубликованных результатов. "
+                      "Ниже указано, по каким данным авторы выбирали модель или эпоху и как получили число в итоговой таблице.")
+    for author, note in SELECTION.items():
+        if author == "Wang":
+            page(doc, "Выбор эпохи по валидации")
+        doc.add_heading(f"{author} · {note.model}", level=2)
+        p = doc.add_paragraph()
+        p.add_run("Датасеты. ").bold = True
+        p.add_run(note.datasets)
+        doc.add_paragraph(note.selection)
+        doc.add_paragraph(note.comparison)
+        links = doc.add_paragraph()
+        for i, (title, url) in enumerate(note.sources.items()):
+            if i:
+                links.add_run("  ·")
+            source_link(links, url, title)
 
 
 def bibliography(doc):
@@ -212,6 +233,7 @@ def current_report(files, out):
     with TemporaryDirectory() as path:
         introduction(doc, peng, files, Path(path) / "peng.png")
     methods(doc, protocols)
+    author_selection(doc)
     design(doc)
     bibliography(doc)
     appendix(doc, protocols)

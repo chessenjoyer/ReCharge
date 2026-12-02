@@ -13,7 +13,7 @@ from soh.yohannes.chemistry_data import FOLDERS as YOHANNES_DATASETS
 from results_analysis_code.article_tables import article_blends, article_tables, blend_text, number, peng_cohort
 from results_analysis_code.benchmark_history import format_history
 from results_analysis_code import published_table as publication
-from results_analysis_code.xjtu_2c_report import SELECTION
+from results_analysis_code.paper_selection import SELECTION
 
 
 REPORT_SECTIONS = {
@@ -302,9 +302,18 @@ def papers_overview():
         else:
             lines.extend(["У Wang десять сопоставимых групп. Оценка ретроспективная: на выбор части конфигураций ReCharge повлиял тест. Авторская MAPE использует прогноз в знаменателе, ошибки усредняются по сегментам. На MIT таблица 2 и приложение S6 расходятся. У Yohannes взято среднее ошибок десяти запусков из таблицы S4. [Условия отбора](#условия-сравнения) · [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Приложение Yohannes](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)", ""])
 
+    lines.extend(["## Как авторы выбирали модели", "",
+                  "Правило относится ко всем перечисленным группам исследования. В столбцах валидации ниже показаны результаты ReCharge. "
+                  "Название победившей конфигурации Peng приведено для каждой группы в столбце «Статья (тест)».", ""])
+    selection_rows = ["| Статья и датасеты | Как выбирали модель или эпоху | Что означает результат на тесте |",
+                      "|---|---|---|"]
+    for author, note in SELECTION.items():
+        sources = " · ".join(f"[{title}]({url})" for title, url in note.sources.items())
+        selection_rows.append(f"| **{author} · {note.model}**<br>{note.datasets} | {note.selection} | {note.comparison} {sources} |")
+    lines.extend([*folded("Правила отбора по пяти статьям и всем датасетам", selection_rows), ""])
     lines.extend(["## Метрики и ансамбли по датасетам", "", f'<a id="{GROUP_ANCHORS["Peng · online"]}"></a>', "",
                   "### Bo Peng · Deployable Self-Referenced Features · online", "",
-                  "Одиночную модель выбираем по RMSE на всех валидационных циклах группы, при равенстве — по MAPE. Рассмотрено от 39 до 42 кандидатов на группу. На тесте даём батареям равный вес внутри группы и берём медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv)", ""])
+                  "В таблице 10 Peng для каждой группы выделен лучший из восьми результатов на тесте. В ReCharge одиночную модель выбираем по RMSE на всех валидационных циклах группы, при равенстве — по MAPE. Рассмотрено от 39 до 42 кандидатов на группу. На тесте даём батареям равный вес внутри группы и берём медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv) · [Как авторы выбирали модели](#как-авторы-выбирали-модели)", ""])
     groups, recipes = current["Peng · online"]
     lines.extend(dataset_table(groups, recipes, collapsible=True))
     lines.extend(["", "Веса ансамбля подбираем по трём валидационным фолдам с разделением по батареям. Сумма весов равна единице, в ансамбле до пяти моделей. [Алгоритм подбора](processed_results/peng_cnn_blend/README.md#как-выбираем-модели-и-веса) · [Зафиксированные веса](processed_results/peng_cnn_blend/plans.json)", "",
@@ -326,15 +335,12 @@ def papers_overview():
               f"| Peng, таблица 10 (online) | {len(peng)} групп, {peng.test_cells.sum()} тестовые батареи и {peng_cycles} циклов. В Pipeline B границы нормировки берутся с обучающих батарей, индекс сохранённой записи делится на 200. | Ошибку сначала считают по каждой батарее, затем усредняют по группе и берут медиану пяти запусков. Статья публикует RMSE. Локальный повтор позволяет проверить также MAPE на тех же батареях. [Таблица 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) · [Локальный повтор](processed_results/full_suite/peng_article_refit.csv) |",
               f"| Liu PIKAN и Wang PINN4SOH, online | У каждого автора совпали списки батарей разработки и теста во всех {len(shared)} группах. Ошибки обеих сторон пересчитаны на {matched_cycles} общих циклах с проверкой меток SoH. | Авторские сети переобучены с seed 42 и исходной обработкой полной записи. ReCharge использует доступную к моменту оценки историю. Разница в ошибке отражает и выбор модели, и доступ к данным. [Сверка батарей, циклов и меток](processed_results/full_suite/online_authors.csv) |",
               "| Liu PIKAN (архив), online | Прогнозы отдельно сопоставлены с сохранённым чекпойнтом Liu по ключу «батарея, цикл» и значению SoH. | Чекпойнт используется для дополнительной локальной сверки. Колонка «Статья» берёт числа только из опубликованного источника, указанного при этом протоколе. [Сверка с чекпойнтом](processed_results/full_suite/matched_liu_checkpoint.csv) · [Источники таблиц](processed_results/selections/published_article_metrics.csv) |",
-              "| Zhao PGKAN | ReCharge обучен отдельно на четырёх разбиениях Zhao, с теми же тестовыми батареями и номинальной ёмкостью для расчёта SoH. Ошибки пересчитаны на общих циклах. | У Zhao все батчи XJTU образуют одну группу, а батчи TJU — другую. В таблице сравниваются результаты на этих объединённых группах. [Батареи и циклы по четырём разбиениям](processed_results/author_refit/pgkan_online.csv) |",
+              "| Zhao PGKAN | ReCharge и локальный повтор PGKAN проверены на четырёх разбиениях открытого кода. Батчи XJTU и TJU объединены внутри каждого набора. | Для TJU код даёт 104 батареи разработки и 26 тестовых, приложение статьи — 105 и 25. В третьем батче код откладывает две батареи, приложение указывает одну. [Приложение, таблица I](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-mmc1.pdf) · [Батареи и циклы повтора](processed_results/author_refit/pgkan_online.csv) |",
               "| Yohannes IAW-PI-EKAN | В итоговом offline-сравнении тестовые метки совпали с архивом на восьми наборах. | В публикации усредняются ошибки десяти сетей. Ошибку усреднённого прогноза и результат онлайн-обработки до или после заряда проверили отдельно. [Сверка с архивом](processed_results/yohannes_chemistries/matched_offline.csv) · [Online-повтор](processed_results/online_neural_blends/comparisons.csv) |",
               "", f"**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает {example.online_rows} циклов. После сопоставления с Liu остаётся {example.shared_rows} общих циклов. У выбранных для каждого протокола моделей ReCharge RMSE составляет {number(tables['Peng · online'].set_index('group').at['XJTU-2C', 'our_rmse'])} п.п. на первом наборе строк и {number(tables['Liu PIKAN · online'].set_index('group').at['XJTU_B1', 'our_rmse'])} п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Результаты Peng](processed_results/peng_online_refinement/comparison.csv) · [Результаты Liu](processed_results/online_neural_blends/comparisons.csv)",
               "", "У Wang ошибки в статье приведены в таблице 2. Для отдельной проверки также подсчитано среднее ошибок десяти архивных запусков. [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Проверка по чекпойнтам](processed_results/author_refit/wang_archive.csv)"]
     lines += ["", "В столбцах с метриками указаны RMSE (п.п. SoH) / MAPE (%). Справочные значения статьи исключены из подсчёта побед. Прочерк означает отсутствие подтверждённого значения для указанной выборки. У Wang на offline-тесте воспроизведено деление на сегменты по скачкам SoH и деление на прогноз в формуле MAPE. MIT исключён из счётчика побед, поскольку таблица 2 расходится с приложением S6 и авторским архивом. Веса ансамблей показаны для каждой группы. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. [Конфигурации и метрики валидации](processed_results/online_neural_blends/capacity_curves.csv) · [Сверка с таблицей Wang](processed_results/selections/wang_paper_scoring.csv)"]
-    lines += ["", "<details>", "<summary>Как в статьях выбирали модели и эпохи</summary>", ""]
-    for study, method, url in SELECTION:
-        lines.append(f"- **{study}.** {method} [Источник]({url})")
-    lines += ["", "</details>"]
+    lines += ["", "[Как авторы выбирали модели и эпохи для каждого датасета](README.md#как-авторы-выбирали-модели)"]
     for name, data in tables.items():
         lines += ["", f"### {name} — результаты по группам", ""]
         lines += dataset_table(data, blends[name], yohannes=name.startswith("Yohannes"))
