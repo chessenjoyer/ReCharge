@@ -7,6 +7,7 @@
 | Посмотреть результаты без обучения | `python -m benchmarks.summary --table final` | Сравнение с таблицей 7.1 Liu по 11 группам. Для Peng откройте [готовые таблицы](README.md#recharge-и-результаты-статей). |
 | Повторить итоговый эксперимент Peng | `python -m benchmarks.peng_refinement --physics --artifacts artifacts --output artifacts/peng_physics_replay` | Подбор вариантов на 11 группах, 5 тестовых запусков для каждой группы. [Входные данные и результаты](benchmarks/README.md#итоговый-прогон-peng) |
 | Проверить сохранённые результаты | `python -m benchmarks.check_release` | Сверка разбиений, таблиц и снимка ноутбука. |
+| Обучить обе CNN и повторить блендинг на 11 группах Peng | `python -m benchmarks.peng_cnn_blend --artifacts artifacts --train-cnn` | Обучение сетей, фиксация весов по валидации, оценка пяти тестовых запусков. [Алгоритм, исходные файлы и варианты запуска](processed_results/peng_cnn_blend/README.md) |
 | Посмотреть этапы полного запуска | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --list` | Последовательность команд и фактические пути к данным. |
 | Запустить основной пайплайн | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --device cuda` | Обучение, оценка, таблицы и логи отдельных этапов. Требуются локальные данные и веса авторов. |
 | Переобучить зафиксированные модели Liu и Yohannes | `python -m benchmarks.refit --output artifacts/full_refit` | Повторный расчёт для выбранных рецептов. [Требования к артефактам](benchmarks/README.md#полное-переобучение) |

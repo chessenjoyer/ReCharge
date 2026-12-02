@@ -1,5 +1,6 @@
 """Paired CBAM and SC-PINN-loss experiments on Peng's strict-online split."""
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -84,31 +85,9 @@ def fit(name, source, query, context, api, nominal, seed, device, epochs, beta, 
     return best_prediction, best_epoch
 
 
-def run(args, group):
-    output = args.output / group
-    output.mkdir(parents=True, exist_ok=True)
-    api = author_api((args.sources/"peng_srl_soh").resolve())
-    roster = article_archive(args.sources/"peng_srl_soh")[0][group]
-    dataset, batch = next((d,b) for g,d,b in api.data.FIT_UNITS if g == group)
-    train_paths, test_paths = split_paths(args.sources/"wang_pinn4soh_full/data", dataset, batch, roster, api)
-    train = read_cells(train_paths, roster, api)
-    reference = args.reference / group
-    folds = json.loads((reference/"selection.json").read_bytes())["folds"]
-    contexts = json.loads((reference/"contexts.json").read_bytes())
-    nominal = nominal_capacity(dataset, batch, api)
-    models = MODELS if dataset in BETA else MODELS[:-1]
-    beta = BETA.get(dataset, 0.)
-    locked(output/"protocol.json", dict(group=group, models=models, max_epochs=args.epochs,
-           window=10, raw_features=16, padding="repeat first observation of this cell",
-           pair="previous labelled record within training cell", beta=beta, patience=12,
-           val_seed=0, test_seeds=list(range(5)), batch_size=256, lr=.001, device=args.device,
-           deterministic=True, torch_version=str(torch.__version__),
-           validation="battery-macro RMSE", refit_epochs="median of three best validation epochs"))
+def select_epochs(train, folds, nominal, models, fit_model, max_epochs, output, archive):
     epochs = {m:[] for m in models}
     validation_results = []
-    archive = args.predictions / group if args.predictions else None
-    if archive:
-        archive.mkdir(parents=True, exist_ok=True)
     for i, ((source, valid), context) in enumerate(zip(source_folds(train), folds, strict=True)):
         if [c.cell_id for c in source] != context["source"] or [c.cell_id for c in valid] != context["valid"]:
             raise ValueError("Published validation folds differ")
@@ -118,30 +97,32 @@ def run(args, group):
         masks = [ids==cell for cell in np.unique(ids)]
         validation = [(mask,y[mask]) for mask in masks]
         for m in models:
-            p, epoch = fit(m, source, valid, context, api, nominal, 0, args.device, args.epochs, beta, validation)
+            p, epoch = fit_model(m, source, valid, context, seed=0, epochs=max_epochs, validation=validation)
             epochs[m].append(epoch)
             fold_predictions[m] = p
             _, detail = summarize(ids, y, p)
             validation_results.append(detail.assign(fold=i, model=m, epoch=epoch))
         if archive:
             np.savez_compressed(archive/f"fold_{i}.npz", cell=ids, original_row=rows, target=y, **fold_predictions)
-        print(f"{group} validation fold {i+1} completed", flush=True)
+        print(f"{output.name} validation fold {i+1} completed", flush=True)
     plan = {m:int(np.median(v)) for m,v in epochs.items()}
     locked(output/"refit_epochs.json", plan)
     pd.concat(validation_results).to_csv(output/"validation_cells.csv", index=False)
-    test = read_cells(test_paths, roster, api)
+
+
+def score_test(train, test, contexts, nominal, plan, fit_model, output, archive):
     ids, rows = cell_rows(test)
     cells = []
     for seed in range(5):
-        forecasts = {m:fit(m, train, test, contexts[str(seed)], api, nominal, seed, args.device,
-                           plan[m], beta)[0] for m in models}
+        forecasts = {m:fit_model(m, train, test, contexts[str(seed)], seed=seed, epochs=n)[0]
+                     for m, n in plan.items()}
         truth = targets(test, nominal)
         if archive:
             np.savez_compressed(archive/f"test_{seed}.npz", cell=ids, original_row=rows, target=truth, **forecasts)
         for m,p in forecasts.items():
             _, detail = summarize(ids, truth, p)
             cells.append(detail.assign(seed=seed, model=m))
-        print(f"{group} test seed {seed} completed", flush=True)
+        print(f"{output.name} test seed {seed} completed", flush=True)
     by_cell = pd.concat(cells)
     by_cell.to_csv(output/"test_cells.csv", index=False)
     scores = by_cell.groupby(["model","seed"])[["rmse_pp","mape_pct"]].mean().groupby("model").median()
@@ -149,18 +130,67 @@ def run(args, group):
     print(scores)
 
 
+def run(args, group):
+    output = args.output / group
+    output.mkdir(parents=True, exist_ok=True)
+    if args.stage == "test" and not (output/"refit_epochs.json").is_file():
+        raise FileNotFoundError(f"Run validation first to select epochs for {group}")
+    archive = args.predictions / group if args.predictions else None
+    if archive:
+        archive.mkdir(parents=True, exist_ok=True)
+    api = author_api((args.sources/"peng_srl_soh").resolve())
+    roster = article_archive(args.sources/"peng_srl_soh")[0][group]
+    dataset, batch = next((d,b) for g,d,b in api.data.FIT_UNITS if g == group)
+    train_paths, test_paths = split_paths(args.sources/"wang_pinn4soh_full/data", dataset, batch, roster, api)
+    train = read_cells(train_paths, roster, api)
+    reference = args.reference / group
+    nominal = nominal_capacity(dataset, batch, api)
+    models = MODELS if dataset in BETA else MODELS[:-1]
+    if args.attention_only:
+        models = MODELS[:2]
+    beta = BETA.get(dataset, 0.)
+    locked(output/"protocol.json", dict(group=group, models=models, max_epochs=args.epochs,
+           window=10, raw_features=16, padding="repeat first observation of this cell",
+           pair="previous labelled record within training cell", beta=beta, patience=12,
+           val_seed=0, test_seeds=list(range(5)), batch_size=256, lr=.001, device=args.device,
+           deterministic=True, torch_version=str(torch.__version__),
+           validation="battery-macro RMSE", refit_epochs="median of three best validation epochs"))
+    fit_model = partial(fit, api=api, nominal=nominal, device=args.device, beta=beta)
+    if args.stage in ("validation","all"):
+        folds = json.loads((reference/"selection.json").read_bytes())["folds"]
+        select_epochs(train, folds, nominal, models, fit_model, args.epochs, output, archive)
+    if args.stage in ("test","all"):
+        plan = json.loads((output/"refit_epochs.json").read_bytes())
+        if set(plan) != set(models) or any(type(n) is not int or not 1 <= n <= args.epochs for n in plan.values()):
+            raise ValueError(f"Invalid validation epoch counts for {group}")
+        contexts = json.loads((reference/"contexts.json").read_bytes())
+        test = read_cells(test_paths, roster, api)
+        score_test(train, test, contexts, nominal, {m: plan[m] for m in models}, fit_model, output, archive)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("sources","reference","output"):
         parser.add_argument("--"+name, type=Path, required=True)
-    parser.add_argument("--groups", nargs="+", default=["XJTU-2C"])
+    groups = parser.add_mutually_exclusive_group()
+    groups.add_argument("--groups", nargs="+", default=["XJTU-2C"])
+    groups.add_argument("--all-groups", action="store_true", help="Use every group listed by Peng.")
+    parser.add_argument("--attention-only", action="store_true",
+                        help="Train the paired CNN–Transformer models used by the online blend.")
     parser.add_argument("--predictions", type=Path, help="Optional directory for cycle-level forecasts.")
-    parser.add_argument("--device", choices=["cpu","cuda"], default="cuda")
+    parser.add_argument("--stage", choices=("validation","test","all"), default="all",
+                        help="Select epochs on development cells, score test cells with frozen epochs, or run both.")
+    parser.add_argument("--device", choices=["cpu","cuda","auto"], default="cuda")
     parser.add_argument("--epochs", type=int, default=200)
     args = parser.parse_args()
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+    if args.device == "auto":
+        args.device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
     torch.set_num_threads(2)
+    if args.all_groups:
+        api = author_api((args.sources/"peng_srl_soh").resolve())
+        args.groups = [name for name, _, _ in api.data.FIT_UNITS]
     for group in args.groups:
         run(args, group)

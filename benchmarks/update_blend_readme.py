@@ -1,12 +1,15 @@
 """Render or verify the SoH comparisons in the README from the released result tables."""
 
 import argparse
+import json
 
+import numpy as np
 import pandas as pd
 
-from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
+from soh.constants import MAX_ENSEMBLE_MODELS, PROJECT_ROOT, PROCESSED_RESULTS
+from soh.peng.ensemble import component_count
 from soh.yohannes.chemistry_data import FOLDERS as YOHANNES_DATASETS
-from results_analysis_code.article_tables import article_blends, article_tables, number, peng_cohort, summary_rows
+from results_analysis_code.article_tables import article_blends, article_tables, blend_text, number, peng_cohort, summary_rows
 from results_analysis_code.benchmark_history import format_history
 from results_analysis_code.xjtu_2c_report import SELECTION
 
@@ -46,6 +49,53 @@ def dataset_table(data, blends, *, yohannes=False):
     return lines
 
 
+def peng_cnn_table(reference):
+    folder = PROCESSED_RESULTS / "peng_cnn_blend"
+    data = pd.read_csv(folder / "by_group.csv").set_index("group", verify_integrity=True)
+    plans = json.loads((folder / "plans.json").read_bytes())
+    if set(reference.group) != set(data.index) or set(data.index) != set(plans) or len(data) != 11:
+        raise ValueError("Incomplete Peng CNN comparison")
+    data = data.loc[reference.group]
+    metrics = ["peng_rmse_pp", "peng_mape_pct", "current_rmse_pp", "current_mape_pct"]
+    np.testing.assert_allclose(data[metrics], reference[["author_rmse", "author_mape", "our_rmse", "our_mape"]],
+                               atol=2e-6, rtol=0)
+    if not np.isfinite(data[["selected_rmse_pp", "selected_mape_pct"]]).all().all():
+        raise ValueError("Missing selected Peng CNN metrics")
+    lines = ["| Группа | Модель Peng | Peng, повтор | Исходный ансамбль | После добавления CNN в подбор | Выбранные модели и веса |",
+             "|---|---|---:|---:|---:|---|"]
+
+    def row_scores(row):
+        pairs = [f"{row[p + '_rmse_pp']:.4f} / {row[p + '_mape_pct']:.4f}".replace(".", ",")
+                 for p in ("peng", "current", "selected")]
+        return " | ".join(mark_lowest(*pairs))
+
+    for group, row in data.iterrows():
+        plan = plans[group]["selected"]
+        weights = plan["weights"]
+        count = component_count(weights)
+        if count != plan["model_count"] or not 1 <= count <= MAX_ENSEMBLE_MODELS:
+            raise ValueError(f"Incorrect number of model heads for {group}")
+        recipe = blend_text(weights)
+        processing = plan["postprocessing"]
+        if processing.get("holt_span", 1) > 1:
+            recipe += f"<br>Холт ({processing['holt_span']})"
+        if lag := processing.get("lag_correction"):
+            direction = ", только при снижении" if lag["downward_only"] else ""
+            recipe += f"<br>EMA с поправкой на запаздывание ({lag['span']}{direction})"
+        if processing.get("damage_filter"):
+            recipe += "<br>Фильтр износа и восстановления"
+        if plan["kind"] == "incumbent":
+            recipe += "<br>Сохранён исходный ансамбль"
+        lines.append(f"| {group} | {row.paper_model} | {row_scores(row)} | {recipe} |")
+    means = data.mean(numeric_only=True)
+    lines.append(f"| **Среднее по 11 группам** | — | {row_scores(means)} | — |")
+    wins = ((data.selected_rmse_pp < data.peng_rmse_pp) & (data.selected_mape_pct < data.peng_mape_pct)).sum()
+    peng, selected = mark_lowest(f"{number(means.peng_rmse_pp)} / {number(means.peng_mape_pct)}",
+                                 f"{number(means.selected_rmse_pp)} / {number(means.selected_mape_pct)}")
+    overview = f"| Bo Peng · GBDT / TabPFN · после добавления CNN в подбор | {peng} | {selected} | {wins}/{len(data)} |"
+    return lines, overview
+
+
 def online_timing(tables):
     before = tables["Yohannes · online · до заряда"].set_index("group", verify_integrity=True)
     after = tables["Yohannes · online · после заряда"].set_index("group", verify_integrity=True)
@@ -78,6 +128,7 @@ def online_timing(tables):
 def papers_overview():
     tables = article_tables(PROCESSED_RESULTS)
     blends = article_blends(tables, PROCESSED_RESULTS)
+    cnn_table, cnn_overview = peng_cnn_table(tables["Peng · online"])
     def scores(row, prefix):
         return number(row[prefix + "_rmse"]) + " / " + number(row[prefix + "_mape"])
 
@@ -96,7 +147,7 @@ def papers_overview():
     matched_cycles = f"{shared.liu.sum():,}".replace(",", " ")
     sections = {
         "Online": [
-            ("Peng · online", "Peng · GBDT / TabPFN"),
+            ("Peng · online", "Bo Peng · GBDT / TabPFN · исходный ансамбль"),
             ("Liu PIKAN · online", "Liu · PIKAN"),
             ("Wang PINN · online", "Wang · PINN4SOH"),
             ("Zhao PGKAN · online", "Zhao · PGKAN"),
@@ -123,15 +174,18 @@ def papers_overview():
             means, wins = summary[name]
             ref, our = mark_lowest(scores(means, "author"), scores(means, "our"))
             lines.append(f"| {label} | {ref} | {our} | {wins} |")
+            if name == "Peng · online":
+                lines.append(cnn_overview)
         lines.append("")
         if mode == "Online":
             paper_rmse = number(summary["Peng · online"][0].paper_rmse)
-            lines.extend([f"В таблице 10 Peng опубликована RMSE (в среднем {paper_rmse} п.п.). Пара RMSE / MAPE в строке Peng получена при повторе авторских моделей. Тест Peng охватывает {peng_cycles} циклов. Число общих циклов в парных сравнениях с Liu и Wang — {matched_cycles}. Публичный тест изучался в ходе разработки.", ""])
+            lines.extend([f"В таблице 10 Bo Peng опубликована RMSE (в среднем {paper_rmse} п.п.). Пары RMSE / MAPE для обеих строк Peng получены при повторе авторских моделей на {peng_cycles} тестовых циклах. Число общих циклов в парных сравнениях с Liu и Wang — {matched_cycles}. Публичный тест изучался в ходе разработки. [Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation: Randomized Pairing Controls and Benchmarking](https://doi.org/10.3390/en19204805)", ""])
             lines.extend(["У Yohannes обе строки оценивают SoH текущего цикла. **До заряда** доступны семь признаков последней завершённой зарядки и история до неё. **После заряда** доступны также признаки текущей зарядки. В семи наборах авторы определили границы участка по количеству А·ч, накопленных к концу этой зарядной сессии. [Как построены входы и метки](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)", ""])
     lines.extend(["## Метрики и ансамбли по датасетам", "", "### Bo Peng · Deployable Self-Referenced Features · online", "",
                   "Ошибки посчитаны на одних и тех же тестовых ячейках для каждой пары. RMSE указана в п.п. SoH, MAPE — в процентах. Для Peng сначала усредняем ошибки батарей внутри группы, затем берём медиану пяти запусков. Последняя строка даёт всем группам равный вес.", ""])
-    lines.extend(dataset_table(tables["Peng · online"], blends["Peng · online"]))
-    lines.extend(["", "В последнем столбце указаны веса базовых моделей до обработки прогноза. У TabM показан общий вес двух голов. Возрастная поправка подмешивает медианную кривую обучающих батарей того же возраста. [Веса моделей](processed_results/peng_physics_final/plans.json) · [Итоговые метрики](processed_results/peng_damage_filter/by_group.csv)", ""])
+    lines.extend(["В каждой ячейке с метриками указаны **RMSE / MAPE**. Сравниваем повтор Peng, исходный ансамбль ReCharge и результат нового подбора. В него добавлены CNN–Transformer (`cnn_transformer`) и та же сеть с CBAM (`cnn_cbam_transformer`). Жирным выделена наименьшая из трёх ошибок отдельно для каждой метрики.", ""])
+    lines.extend(cnn_table)
+    lines.extend(["", "**Как читать веса.** Прогноз смеси — взвешенное среднее. На трёх валидационных фолдах по батареям SLSQP подбирает веса с суммой 100%, минимизируя совместную ошибку RMSE и MAPE. Затем последовательно исключаем лишние модели, пересчитываем веса и уточняем их с шагом 1%. Состав и фильтрацию фиксируем до теста. TabM занимает два места из пяти, а медианная кривая обучающих батарей `age_reference` — одно. [Алгоритм с формулой, правилом выбора и примером](processed_results/peng_cnn_blend/README.md#как-выбираем-модели-и-веса) · [Веса и фильтры](processed_results/peng_cnn_blend/plans.json) · [Составы исходных ансамблей](BENCHMARKS.md#результаты-по-группам)", ""])
     lines.extend(online_timing(tables))
     lines.extend(["",
                   "### Другие исследования", "",

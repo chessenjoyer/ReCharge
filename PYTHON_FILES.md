@@ -42,6 +42,7 @@
 | [peng_ridge_residual.py](benchmarks/peng_ridge_residual.py) | Test an additive boosting correction to Ridge on five strict-online Peng groups. |
 | [peng_sequence_capacity.py](benchmarks/peng_sequence_capacity.py) | Source-battery validation of wider KANs and sequence encoders on XJTU-2C. |
 | [peng_charge_articles.py](benchmarks/peng_charge_articles.py) | Сравнивает CNN–Transformer с CBAM и без него, GRU со штрафом направления и без него на батареях Peng. |
+| [peng_cnn_blend.py](benchmarks/peng_cnn_blend.py) | Запуск эксперимента на 11 группах Peng. `select_all` фиксирует веса по валидации, `score_all` читает сохранённый план и оценивает тест. |
 | [peng_initial_charge.py](benchmarks/peng_initial_charge.py) | Оценивает SoH после первых 0,1 А·ч на исходных кривых XJTU-2C и сравнивает два варианта внимания. |
 | [peng_tabm.py](benchmarks/peng_tabm.py) | Evaluate the official TabM on Peng's fixed battery splits with source-only selection. |
 | [peng_tabpfn_views.py](benchmarks/peng_tabpfn_views.py) | Evaluate a fixed, equal-weight blend of the three Peng TabPFN inputs. |
@@ -147,6 +148,8 @@
 | [__init__.py](soh/peng/__init__.py) | Пакет протокола Peng. |
 | [challengers.py](soh/peng/challengers.py) | Regressors for the battery-held-out Peng follow-up experiments. |
 | [charge_attention.py](soh/peng/charge_attention.py) | CNN–Transformer и модуль CBAM из эксперимента по мотивам CCT-Net. |
+| [charge_blend.py](soh/peng/charge_blend.py) | Выбор весов и состава ансамбля до пяти моделей на валидационных прогнозах. |
+| [charge_reference.py](soh/peng/charge_reference.py) | Восстанавливает действующий ансамбль и возвращает прогнозы его отдельных моделей. Здесь же применяется общая причинная фильтрация для старого и нового бенчмарков. |
 | [charge_consistency.py](soh/peng/charge_consistency.py) | GRU и штраф за ошибку направления изменения SoH из статьи о SC-PINN, формула 18. |
 | [initial_charge.py](soh/peng/initial_charge.py) | Читает исходные MAT-записи XJTU, выделяет первые 0,1 А·ч и переводит сигналы на равномерную сетку по заряду. |
 | [data.py](soh/peng/data.py) | Peng Table 10 battery splits, strict-online reader, and causal feature views. |

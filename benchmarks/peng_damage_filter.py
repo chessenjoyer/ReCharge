@@ -8,16 +8,15 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from soh.blend_selection import mix
 from soh.constants import PROCESSED_RESULTS
 from soh.metrics import summarize
-from soh.peng import additive_gp, bias, damage_filter
+from soh.peng import additive_gp, damage_filter
+from soh.peng.charge_reference import components, reference
 from soh.peng.data import read_cells, source_folds
-from soh.peng.ensemble import layout, trend
+from soh.peng.ensemble import layout
 from soh.peng.evaluation import paired_risk
-from soh.peng.history import lag_corrected_level
 from soh.peng.protocol import locked
-from soh.peng.run_data import load_groups, row_index
+from soh.peng.run_data import load_groups
 
 
 GRID = [dict(damage=d, gain=g, retention=r) for d,g,r in product((.05,.25),(.35,.7,.9),(.5,.9))]
@@ -35,32 +34,6 @@ def check_anchor_plans(anchors):
             f"The Peng damage-filter replay supports {', '.join(ANCHOR_METHODS)}. "
             "A physics refinement directory is supported when every selected anchor is one of these methods."
         )
-
-
-def components(plan):
-    method = plan["selected"]
-    if method == additive_gp.NAME:
-        return plan[method]["weights"]
-    return plan["base"]["weights"]
-
-
-def reference(group, plan, frame, splits):
-    """Reconstruct the archived winner without passing any query target to the estimator."""
-    data = frame.drop(columns="target")
-    method = plan["selected"]
-    if method == "bias":
-        pieces = []
-        for source, query, seed, manifest in splits:
-            idx = row_index(query)
-            pred = bias.forecast(source, query, group, seed, manifest, data.loc[idx], plan["base"], plan["bias"])
-            pieces.append(pd.Series(pred, index=idx))
-        return pd.concat(pieces, verify_integrity=True).loc[data.index].to_numpy()
-    rows, segments = layout(data)
-    p = trend(mix(data, components(plan)), rows, segments, plan["base"]["span"])
-    if method == "temporal":
-        config = plan["temporal"]
-        p = lag_corrected_level(p, rows, segments, config["span"], config["downward_only"])
-    return p
 
 
 def select(group, plan):
