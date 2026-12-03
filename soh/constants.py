@@ -455,6 +455,7 @@ XJTU_NCM_REGIMES_RELEASE = PROJECT_ROOT / 'processed_results' / 'pi_ekan'
 XJTU_NCM_REGIMES_OUT = PROJECT_ROOT / 'artifacts' / 'xjtu_ncm_regimes'
 XJTU_PENG2026_BENCHMARK_AUTHOR = PROJECT_ROOT / 'artifacts/article_sources/peng_srl_soh'
 XJTU_PENG2026_COMMIT = '27306249f439c68c06bdd0f6a8f9fb23cda8aa7b'
+WANG_DATA_COMMIT = 'cc3cc5053caf38f04e0665f7f88cb109144d035e'
 XJTU_PENG2026_BENCHMARK_CSV_ROOT = PROJECT_ROOT / 'artifacts/article_sources/wang_pinn4soh_full/data'
 XJTU_PENG2026_BENCHMARK_OUT = PROJECT_ROOT / 'artifacts/xjtu_peng2026_benchmark'
 XJTU_PENG2026_BENCHMARK_SEEDS = range(5)

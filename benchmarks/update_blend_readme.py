@@ -8,10 +8,10 @@ import pandas as pd
 
 from soh.constants import MAX_ENSEMBLE_MODELS, PROJECT_ROOT, PROCESSED_RESULTS
 from soh.metrics import pool_error_summaries
+from soh.release.xjtu_readme import update_block, update_xjtu_readmes
 from soh.peng.ensemble import component_count
 from soh.yohannes.chemistry_data import FOLDERS as YOHANNES_DATASETS
 from results_analysis_code.article_tables import article_blends, article_tables, blend_text, number, peng_cohort
-from results_analysis_code.benchmark_history import format_history
 from results_analysis_code import published_table as publication
 from results_analysis_code.paper_selection import SELECTION
 
@@ -351,10 +351,7 @@ def report_protocols(files=PROCESSED_RESULTS, *, released=None):
 
 
 def papers_overview():
-    released = released_protocols(PROCESSED_RESULTS)
-    current = report_protocols(released=released)
-    tables = {name: groups for name, (groups, _) in released.items()}
-    blends = {name: recipes for name, (_, recipes) in released.items()}
+    current = report_protocols()
     peng = peng_cohort()
     audit = pd.read_csv(PROCESSED_RESULTS / "full_suite/online_authors.csv")
     paired = audit[audit.author.isin(["liu", "wang"])]
@@ -438,46 +435,24 @@ def papers_overview():
               "|---|---|---|",
               f"| Peng, таблица 10 (online) | {len(peng)} групп, {peng.test_cells.sum()} тестовые батареи и {peng_cycles} циклов. В Pipeline B границы нормировки берутся с обучающих батарей, индекс сохранённой записи делится на 200. | Ошибку сначала считают по каждой батарее, затем усредняют по группе и берут медиану пяти запусков. Статья публикует RMSE. Локальный повтор позволяет проверить также MAPE на тех же батареях. [Таблица 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) · [Локальный повтор](processed_results/full_suite/peng_article_refit.csv) |",
               f"| Liu PIKAN и Wang PINN4SOH, online | У каждого автора совпали списки батарей разработки и теста во всех {len(shared)} группах. Ошибки обеих сторон пересчитаны на {matched_cycles} общих циклах с проверкой меток SoH. | Авторские сети переобучены с seed 42 и исходной обработкой полной записи. ReCharge использует доступную к моменту оценки историю. Разница в ошибке отражает и выбор модели, и доступ к данным. [Сверка батарей, циклов и меток](processed_results/full_suite/online_authors.csv) |",
-              "| Liu PIKAN (архив), online | Прогнозы отдельно сопоставлены с сохранённым чекпойнтом Liu по ключу «батарея, цикл» и значению SoH. | Чекпойнт используется для дополнительной локальной сверки. Колонка «Статья» берёт числа только из опубликованного источника, указанного при этом протоколе. [Сверка с чекпойнтом](processed_results/full_suite/matched_liu_checkpoint.csv) · [Источники таблиц](processed_results/selections/published_article_metrics.csv) |",
+              "| Опубликованный чекпойнт Liu, online | Прогнозы отдельно сопоставлены с сохранённым чекпойнтом Liu по ключу «батарея, цикл» и значению SoH. | Чекпойнт используется для дополнительной локальной сверки. Колонка «Статья» берёт числа только из опубликованного источника, указанного при этом протоколе. [Сверка с чекпойнтом](processed_results/full_suite/matched_liu_checkpoint.csv) · [Источники таблиц](processed_results/selections/published_article_metrics.csv) |",
               "| Zhao PGKAN | ReCharge и локальный повтор PGKAN проверены на четырёх разбиениях открытого кода. Батчи XJTU и TJU объединены внутри каждого набора. | Для TJU код даёт 104 батареи разработки и 26 тестовых, приложение статьи — 105 и 25. В третьем батче код откладывает две батареи, приложение указывает одну. [Приложение, таблица I](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-mmc1.pdf) · [Батареи и циклы повтора](processed_results/author_refit/pgkan_online.csv) |",
               "| Yohannes IAW-PI-EKAN | В итоговом offline-сравнении тестовые метки совпали с архивом на восьми наборах. | В публикации усредняются ошибки десяти сетей. Ошибку усреднённого прогноза и результат онлайн-обработки до или после заряда проверили отдельно. [Сверка с архивом](processed_results/yohannes_chemistries/matched_offline.csv) · [Online-повтор](processed_results/online_neural_blends/comparisons.csv) |",
-              "", f"**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает {example.online_rows} циклов. После сопоставления с Liu остаётся {example.shared_rows} общих циклов. У выбранных для каждого протокола моделей ReCharge RMSE составляет {number(tables['Peng · online'].set_index('group').at['XJTU-2C', 'our_rmse'])} п.п. на первом наборе строк и {number(tables['Liu PIKAN · online'].set_index('group').at['XJTU_B1', 'our_rmse'])} п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Результаты Peng](processed_results/peng_online_refinement/comparison.csv) · [Результаты Liu](processed_results/online_neural_blends/comparisons.csv)",
+              "", f"**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает {example.online_rows} циклов. После сопоставления с Liu остаётся {example.shared_rows} общих циклов. У выбранных для каждого протокола моделей ReCharge RMSE составляет {number(current['Peng · online'][0].set_index('group').at['XJTU-2C', 'our_rmse'])} п.п. на первом наборе строк и {number(current['Liu PIKAN · online'][0].set_index('group').at['XJTU_B1', 'our_rmse'])} п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Результаты Peng](README.md#peng-online) · [Результаты Liu](processed_results/online_neural_blends/comparisons.csv)",
               "", "У Wang ошибки в статье приведены в таблице 2. Для отдельной проверки также подсчитано среднее ошибок десяти архивных запусков. [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Проверка по чекпойнтам](processed_results/author_refit/wang_archive.csv)"]
     lines += ["", "В столбцах с метриками указаны RMSE (п.п. SoH) / MAPE (%). Справочные значения статьи исключены из подсчёта побед. Прочерк означает отсутствие подтверждённого значения для указанной выборки. У Wang на offline-тесте воспроизведено деление на сегменты по скачкам SoH и деление на прогноз в формуле MAPE. MIT исключён из счётчика побед, поскольку таблица 2 расходится с приложением S6 и авторским архивом. Веса ансамблей показаны для каждой группы. У Yohannes до заряда доступны циклы до t−1, после заряда доступен и текущий цикл t. [Конфигурации и метрики валидации](processed_results/online_neural_blends/capacity_curves.csv) · [Сверка с таблицей Wang](processed_results/selections/wang_paper_scoring.csv)"]
     lines += ["", "[Как авторы выбирали модели и эпохи для каждого датасета](README.md#как-авторы-выбирали-модели)"]
-    for name, data in tables.items():
-        lines += ["", f"### {name} — результаты по группам", ""]
-        lines += dataset_table(data, blends[name], yohannes=name.startswith("Yohannes"))
-        if name == "Peng · online":
-            lines += ["", f"Здесь приведён архивный ансамбль Peng. [Текущий ансамбль и сравнение с таблицей 10](README.md#{GROUP_ANCHORS[name]})"]
-        if name == "Zhao PGKAN · online" and (PROCESSED_RESULTS / "pgkan_age_residual").is_dir():
-            lines += ["", f"Здесь приведён архивный ансамбль ReCharge на разбиении Zhao. [Актуальные результаты по четырём группам](README.md#{GROUP_ANCHORS[name]})"]
-    lines += ["", "Вес компонента округлён до сотых процента. В названиях `raw` означает признаки текущего заряда, `history` — использование истории, `trend` — признаки тренда. У TabM указан общий вес двух голов. Две offline-строки Yohannes используют одну смесь ReCharge и разные авторские ориентиры. [Веса и обработка прогноза Peng](processed_results/peng_physics_final/plans.json) · [Параметры итогового фильтра](processed_results/peng_damage_filter/plans.json) · [Веса остальных online-ансамблей](processed_results/online_neural_blends/comparisons.csv) · [Компоненты Yohannes offline](processed_results/yohannes_chemistries/matched_offline.csv) · [Модели offline на разбиениях Liu](processed_results/full_history/README.md#состав-моделей-в-readme)"]
     return overview, "\n".join(lines).strip()
-
-
-def update_block(path, marker, body, check):
-    text = path.read_text(encoding="utf8")
-    start, end = f"<!-- {marker}:start -->", f"<!-- {marker}:end -->"
-    before, rest = text.split(start)
-    existing, after = rest.split(end)
-    block = "\n\n" + body + "\n\n"
-    if check:
-        if existing != block:
-            raise ValueError("The README comparison differs from the released metrics")
-    else:
-        path.write_text(before + start + block + end + after, encoding="utf8", newline="\n")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
-    base = peng_cohort()
+    update_xjtu_readmes(PROJECT_ROOT, check=args.check)
     overview, groups = papers_overview()
     update_block(PROJECT_ROOT / "README.md", "article-comparison", overview, args.check)
     update_block(PROJECT_ROOT / "BENCHMARKS.md", "article-groups", groups, args.check)
-    update_block(PROJECT_ROOT / "BENCHMARKS.md", "full-suite", format_history(base), args.check)
 
 
 if __name__ == "__main__":

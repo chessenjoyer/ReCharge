@@ -1,4 +1,5 @@
 artifacts/
+/runs/
 Data/raw/
 Data/cache/
 /data/raw/

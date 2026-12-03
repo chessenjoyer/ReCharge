@@ -16,7 +16,6 @@ import pandas as pd
 
 from soh.release.plot_style import paper_style
 from soh.release.summary import (
-    ncm_liu_reference_lines,
     ncm_regime_lines,
     ncm_regime_results,
     read_best_observed,
@@ -141,8 +140,7 @@ def load_readme_comparison():
 def write_readme_comparison():
     readme = ROOT / "BENCHMARKS.md"
     content = readme.read_text(encoding="utf-8")
-    for name, rows in (("benchmark-table", table71_lines()),
-                       ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
+    for name, rows in (("benchmark-table", table71_lines()), ("ncm-regime-table", ncm_regime_lines())):
         start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
         before, remainder = content.split(start)
         _, after = remainder.split(end)
@@ -407,14 +405,12 @@ def main():
     mode.add_argument("--readme", action="store_true", help="Refresh the README tables and benchmark figures.")
     mode.add_argument("--readme-figures", action="store_true", help="Only render the current README benchmark figures.")
     mode.add_argument("--modes", action="store_true", help="Plot the fixed HistGB online/offline comparison.")
-    mode.add_argument("--blend-modes", action="store_true", help="Plot the blend online/offline comparison.")
     args = parser.parse_args()
     FIGURES.mkdir(exist_ok=True)
-    if args.modes or args.blend_modes:
+    if args.modes:
         with paper_style():
-            figure = input_availability_figure(blended=args.blend_modes)
-            name = "blend_modes" if args.blend_modes else "mode_ablation"
-            figure.savefig(FIGURES / f"{name}.png", facecolor="white", bbox_inches="tight")
+            figure = input_availability_figure()
+            figure.savefig(FIGURES / "mode_ablation.png", facecolor="white", bbox_inches="tight")
             plt.close(figure)
         return
     if args.readme or args.readme_figures:
@@ -449,23 +445,13 @@ def main():
     print(table[columns].round(4).to_string(index=False))
 
 
-def input_availability_figure(*, blended=False):
-    folder = RESULTS / "architecture_search"
-    if blended:
-        scores = pd.read_csv(folder / "blend_modes.csv").query("role == 'blend'")
-        scores["sensor_protocol"] = scores["mode"].replace("offline_scaling", "offline")
-        scores["age_protocol"] = scores["mode"].replace("offline_scaling", "online")
-        alternatives = [("offline", "online"), ("offline", "offline")]
-        labels = ["Сигналы\noffline", "Полный\noffline"]
-        model = "ансамбля"
-    else:
-        scores = pd.read_csv(folder / "mode_ablation.csv")
-        alternatives = [("online", "offline"), ("offline", "online"), ("offline", "offline")]
-        labels = ["Возраст\noffline", "Сигналы\noffline", "Полный\noffline"]
-        model = "HistGB"
+def input_availability_figure():
+    scores = pd.read_csv(RESULTS / "architecture_search/mode_ablation.csv")
+    alternatives = [("online", "offline"), ("offline", "online"), ("offline", "offline")]
+    labels = ["Возраст\noffline", "Сигналы\noffline", "Полный\noffline"]
     groups = scores.group.drop_duplicates()
     fig, axes = plt.subplots(1, 2, figsize=(10, 6.4), sharey=True, layout="constrained")
-    fig.suptitle(f"Изменение ошибки {model} относительно online, %", fontsize=15, fontweight="bold")
+    fig.suptitle("Изменение ошибки HistGB относительно online, %", fontsize=15, fontweight="bold")
     palette = LinearSegmentedColormap.from_list("mode_ablation", ["#b44234", "#f7f7f7", "#087d76"])
     deltas = {}
     for label, column in (("RMSE", "macro_rmse_pp"), ("MAPE", "macro_mape_pct")):

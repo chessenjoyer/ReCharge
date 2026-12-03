@@ -12,10 +12,9 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupKFold
 
-from soh.constants import SOH_FEATURE_SETS, SOH_SEARCH_FOLDS, XJTU_PENG2026_BENCHMARK_AUTHOR
+from soh.constants import SOH_FEATURE_SETS, SOH_SEARCH_FOLDS, WANG_DATA_COMMIT, XJTU_PENG2026_BENCHMARK_AUTHOR
 
 FEATURE_VIEWS = SOH_FEATURE_SETS
-WANG_DATA_COMMIT = "cc3cc5053caf38f04e0665f7f88cb109144d035e"
 
 
 @cache

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from soh.sequence_models import FAMILIES, WindowFold, closest_width, fit_window_model, parameter_count, search_widths
+from soh.sequence_models import FAMILIES, closest_width, fit_window_model, parameter_count, search_widths
 from soh.metrics import summarize
 from soh.peng.run_data import window_fold
 from soh.peng.data import article_archive, author_api, cell_rows, read_cells, source_folds, split_paths, targets
@@ -18,11 +18,6 @@ from soh.soh_models import pinned_kan
 # Older notebooks import these names from the original experiment.
 run = fit_window_model
 fold_data = window_fold
-
-
-def sweep(args, folds, ids, y, kan):
-    windows = [(mask, WindowFold(*fold)) for mask, fold in folds]
-    return search_widths(windows, ids, y, kan, output_dir=args.output, device=args.device)
 
 
 def plot_curves(directory):

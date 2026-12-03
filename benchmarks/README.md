@@ -2,9 +2,22 @@
 
 Все команды запускаются из корня ReCharge. [Ноутбуки по статьям](../Notebooks/README.md) показывают разбиения и результаты. [stages.py](stages.py) перечисляет входы и выходы этапов, [full_run.py](full_run.py) отвечает за запуск.
 
+Для пересчёта итоговых таблиц из клона достаточно `python -m benchmarks.reproduce` в установленном окружении. [Установка и команды переобучения](../README.md#быстрый-запуск)
+
 ## Итоговый прогон Peng
 
-Для повторения опубликованного сравнения нужны каталоги `article_sources/peng_srl_soh`, `article_sources/wang_pinn4soh_full`, `soh_peng_full_20261201`, `soh_peng_tabm_20261201` и `soh_peng_neural_blends_dec01` внутри `artifacts`. Скрипт читает состав исходных ансамблей из [сохранённых весов](../processed_results/peng_causal_stack/weights.json). Установите зависимости PyTorch и scikit-learn из окружения проекта. Команда выполняется из корня репозитория.
+Для раздельного обучения по 11 группам используйте сохранённые в репозитории результаты кандидатов. Первая команда фиксирует выбор по валидации, вторая читает этот план и оценивает его на тестовых батареях.
+
+```powershell
+python -m benchmarks.peng_online_selection --stage select --output runs/peng_selection
+python -m benchmarks.peng_online_selection --stage score --output runs/peng_selection
+```
+
+Файл `runs/peng_selection/comparison.csv` можно сверить с [опубликованной таблицей](../processed_results/peng_online_selection/comparison.csv). Отдельно проверено общее обучение на шести режимах XJTU. [Результаты на тех же 13 тестовых батареях и команды пересчёта](../experiments/xjtu_capacity/README.md)
+
+## Физические модели и фильтр Peng
+
+Для воспроизведения этого промежуточного эксперимента нужны каталоги `article_sources/peng_srl_soh`, `article_sources/wang_pinn4soh_full`, `soh_peng_full_20261201`, `soh_peng_tabm_20261201` и `soh_peng_neural_blends_dec01` внутри `artifacts`. Скрипт читает состав исходных ансамблей из [сохранённых весов](../processed_results/peng_causal_stack/weights.json).
 
 ```powershell
 python -m benchmarks.peng_refinement --physics --artifacts artifacts --output artifacts/peng_physics_replay
@@ -88,7 +101,7 @@ python -m benchmarks.full_run --workspace . --output artifacts/full_run --device
 | Задача | Команда | Что читает и выдаёт |
 |---|---|---|
 | Подобрать архитектуру | `python -m benchmarks.search --mode both --output artifacts/architecture_search` | Сравнивает модели на батареях разработки, переобучает победителей и оценивает отдельно онлайн и офлайн. [Протокол и аудит](ARCHITECTURE_SEARCH.md) |
-| Сравнить ансамбли | `python -m benchmarks.search --mode all --blend --features history --output artifacts/blend_modes` | Подбирает модели и веса на валидационных батареях. Оценивает три режима на одинаковых тестовых циклах. [Настройки прогона](ARCHITECTURE_SEARCH.md#запуск) |
+| Сравнить ансамбли | `python -m benchmarks.search --mode all --blend --features history --epochs 18 --seeds 42 --output artifacts/matched` | Подбирает модели и веса на валидационных батареях. Оценивает три режима на одинаковых тестовых циклах. [Настройки прогона](ARCHITECTURE_SEARCH.md#запуск) |
 | Сравнить online и offline | `python -m benchmarks.compare_modes --output artifacts/mode_ablation` | Фиксирует HistGB, сравнивает четыре комбинации признаков на одних тестовых циклах. [Итоги](COMPARISONS.md) |
 | Сопоставить Liu и Peng | `python -m benchmarks.compare_articles --liu artifacts/final_replay/liu_test_predictions.csv --peng artifacts/peng_matched_xjtu --output artifacts/liu_peng_common_rows` | Пересчитывает ошибки по совпавшим батареям и циклам. [Условия](COMPARISONS.md#liu-pikan-и-peng-tabpfn-на-общих-циклах-xjtu) |
 | Переобучить ансамбль по протоколу Peng | `python -m benchmarks.peng_pipeline --output artifacts/peng_pipeline_online` | Выбирает состав смеси по обучающим батареям Peng, переобучает её на пяти контекстах и сравнивает RMSE с таблицей 10. [Данные и параметры](ARCHITECTURE_SEARCH.md#пайплайн-recharge-в-строгом-online-peng) |
@@ -153,7 +166,7 @@ python -m benchmarks.replay --output artifacts/final_replay --refit-liu --refit-
 | Liu PIKAN | Checkout `artifacts/article_sources/upstream_pikan`, снимок кода `artifacts/article_sources/pikan` и банки прогнозов из `artifacts/pikan_table71/`. Оба источника готовит `dataloader/prepare_sources.py`. Компактный банк по умолчанию лежит в `artifacts/pikan_table71/compact_five/`. Другой путь передаётся через `--liu-compact-dir`. | Повторяет инференс 11 авторских чекпойнтов и считает ошибки опубликованных конфигураций ReCharge. `--refit-liu` переобучает пять классических конфигураций XJTU B3, TJU B2, TJU B3, MIT и HUST. Для остальных шести используются сохранённые прогнозы. |
 | Yohannes IAW-PI-EKAN | Зафиксированный checkout `artifacts/article_sources/yohannes_pi_ekan`, файл `artifacts/xjtu_physics_matched/protocol.json` и три файла `checkpoints/Transformer_{43,44,52}.pth` в той же папке. | Пересчитывает авторский архив и переобучает табличную часть, включая Ridge для 3C. `--refit-yohannes` повторяет обучение трёх Transformer на устройстве из протокола. Для опубликованных прогонов это CUDA. |
 
-Инструкции подготовки источников, обучения и получения банков приведены в [каталоге экспериментов](../experiments/soh/README.md). Результаты готовых прогонов и версии авторских источников перечислены в [итоговом ревью](../REPOSITORY_REVIEW.md#финальный-прогон-30-ноября-2026).
+Инструкции подготовки источников, обучения и получения банков приведены в [каталоге экспериментов](../experiments/soh/README.md). Результаты готовых прогонов и версии авторских источников перечислены в [описании проверки воспроизводимости](../REPOSITORY_REVIEW.md).
 
 ## Где читать код
 

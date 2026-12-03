@@ -58,7 +58,8 @@ def fold_predictions(protocol, family, variant, fold):
         )
     elif family == "radial":
         train, external, _, y, selected = tagged_context(protocol, source, query, SEED)
-        forecasts = recharge_models.radial(train, external, selected, y, SEED, rbf_centres=960)
+        design = recharge_models.radial_design(train, external)
+        forecasts = recharge_models.radial(design, selected, y, SEED, rbf_centres=960)
         prediction = protocol.rows(external).set_index(KEY).assign(**forecasts)
         audit.extend(dict(model=name, seed=SEED, labeled_rows=len(selected), centres=960) for name in forecasts)
     else:

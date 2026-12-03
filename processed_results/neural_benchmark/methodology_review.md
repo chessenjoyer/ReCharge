@@ -1,6 +1,6 @@
 # Методология сравнения с PIKAN
 
-[Полное ревью Word](ReCharge_PIKAN_Methodology_Review.docx) · [Метрики всех 11 групп](same_features.csv) · [Каталог результатов](../README.md)
+[Методология актуальных сравнений](../../REPOSITORY_REVIEW.md) · [Метрики всех 11 групп](same_features.csv) · [Каталог результатов](../README.md)
 
 ## Разбиение и доступные данные
 

@@ -40,16 +40,22 @@ def inner_split(protocol, source, seed):
     return ([c for c in source if c.cell_id not in held], [c for c in source if c.cell_id in held])
 
 
-def radial(source, query, selected, y, seed, rbf_centres=240):
+def radial_design(source, query):
     bounds = source_bounds(source)
-    x = charge_views(source, *bounds)["trend"][selected]
+    x = charge_views(source, *bounds)["trend"]
     q = charge_views(query, *bounds)["trend"]
     cells, rows = cell_rows(source)
+    return x, q, cells, rows
+
+
+def radial(design, selected, y, seed, rbf_centres=240, *, families=("pi_rbf_trend", "rbf_trend")):
+    x, query, cells, rows = design
+    inputs = x[selected], y[selected], cells[selected], rows[selected]
     forecasts = {}
     for family in CANDIDATES:
-        if family.name in ("pi_rbf_trend", "rbf_trend"):
-            est = fit_candidate(replace(family, rbf_centres=rbf_centres), x, y[selected], cells[selected], rows[selected], seed)
-            forecasts[family.name] = est.predict(q)
+        if family.name in families:
+            est = fit_candidate(replace(family, rbf_centres=rbf_centres), *inputs, seed)
+            forecasts[family.name] = est.predict(query)
     return forecasts
 
 
@@ -106,7 +112,7 @@ def train_split(protocol, source_by_group, heldout_by_group, seed, label, audit,
     shared = dict(split=label, seed=seed, training_batteries=len(set(ids)), query_batteries=len(set(qids)),
                   train_rows_available=len(ids), labeled_rows=len(selected), internal_fit_cells=len(inner),
                   internal_stop_cells=len(stop), internal_fit_rows=len(inner_idx), internal_stop_rows=len(stop_idx))
-    forecasts = radial(source, query, selected, y, seed, rbf_centres)
+    forecasts = radial(radial_design(source, query), selected, y, seed, rbf_centres)
     physical, best, stopped = damage(source, query, y, selected, inner_idx, stop_idx, seed, n_regimes=n_regimes)
     forecasts.update(physical)
     audit.append(dict(**shared, model="neural_exposure", best_epoch=best, stop_epoch=stopped))

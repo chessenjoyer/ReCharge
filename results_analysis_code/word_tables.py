@@ -10,12 +10,8 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 
-def fmt(v):
-    return f"{v:.3f}".replace(".", ",")
-
-
-def pair(r, name):
-    return f"{fmt(r[name + '_rmse_pp'])} / {fmt(r[name + '_mape_pct'])}"
+def number(value, digits=4):
+    return f"{value:.{digits}f}".replace(".", ",")
 
 
 def table(doc, headers, records, widths, *, size=10, padding=3):

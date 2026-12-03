@@ -29,8 +29,9 @@ def train(artifacts, cache, scale):
         np.testing.assert_allclose(layer.pop(filters.BASE), original.loc[layer.index, filters.BASE], rtol=0, atol=1e-10)
         layer = layer.add_suffix(f"__{hidden[0]}x{hidden[1]}")
         if scale == 2:
+            features = filters.anchor_design(*protocol.design(source, query, tagged=True))
             for depth in (7, 9):
-                anchor = filters.anchor(protocol, source, query, 42, depth=depth)
+                anchor = filters.fit_anchor(*features, 42, depth=depth)
                 layer[f"filter_catboost__d{depth}"] = pd.Series(anchor, index=idx)
         frames.append(layer)
         print(f"Finished filters and anchors for fold {k}", flush=True)

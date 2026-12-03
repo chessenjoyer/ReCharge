@@ -8,10 +8,11 @@ import json
 import math
 import re
 from statistics import mean, median
+from xml.etree import ElementTree
 from zipfile import ZipFile
+from soh.release.xjtu_readme import format_number, heldout_rows, update_xjtu_readmes
 
 from soh.release.summary import (
-    ncm_liu_reference_lines,
     ncm_regime_lines,
     read_best_observed,
     read_final,
@@ -362,8 +363,7 @@ def check_final_replay(final):
 
 def check_presentations(final):
     readme = (REPO / "BENCHMARKS.md").read_text(encoding="utf-8")
-    for name, expected in (("benchmark-table", table71_lines()),
-                           ("ncm-liu-reference", ncm_liu_reference_lines()), ("ncm-regime-table", ncm_regime_lines())):
+    for name, expected in (("benchmark-table", table71_lines()), ("ncm-regime-table", ncm_regime_lines())):
         block = readme.split(f"<!-- {name}:start -->", 1)[1].split(f"<!-- {name}:end -->", 1)[0]
         verify(block.strip().splitlines() == expected, f"README {name} table differs")
 
@@ -401,9 +401,6 @@ def check_presentations(final):
             path = target.split("#", 1)[0]
             verify((markdown.parent / path).exists(), f"{markdown.relative_to(REPO)}: missing {path}")
             references += 1
-    for word in (ROOT / "neural_benchmark").glob("*.docx"):
-        with ZipFile(word) as document:
-            verify(document.testzip() is None and "word/document.xml" in document.namelist(), f"Broken DOCX: {word.name}")
     return references
 
 
@@ -427,8 +424,6 @@ def check_peng_online():
             for metric in ("rmse_pp", "mape_pct"):
                 seeds = [mean(float(r[metric]) for r in selected if int(r["seed"]) == s) for s in range(5)]
                 verify(equal(median(seeds), row[f"{name}_{metric}"]), f"Wrong {metric} in {unit}/{name}")
-    with ZipFile(REPO / "benchmarks/reports/SoH_online_supervisor_2026-12-01.docx") as doc:
-        verify(doc.testzip() is None and "word/document.xml" in doc.namelist(), "Broken supervisor report")
 
 
 def check_peng_physics(root=ROOT):
@@ -610,8 +605,26 @@ def check_full_run():
         for key, metric in (("rmse", "rmse_pp"), ("mape", "mape_pct")):
             change = 100 * (1 - float(row["online_" + metric]) / float(row["author_" + metric]))
             verify(equal(change, row["gain_" + key + "_pct"]), "Incorrect PGKAN percentage change")
-    with ZipFile(REPO / "benchmarks/reports/SoH_ensembles_supervisor.docx") as doc:
-        verify(doc.testzip() is None and "word/document.xml" in doc.namelist(), "Invalid full supervisor report")
+    check_supervisor_report(REPO / "benchmarks/reports/SoH_ensembles_supervisor.docx", REPO)
+
+
+def check_supervisor_report(path, repo):
+    with ZipFile(path) as doc:
+        verify(doc.testzip() is None, f"Damaged Word report: {path.name}")
+        root = ElementTree.fromstring(doc.read("word/document.xml"))
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    expected = []
+    for group, cells, cycles, old_rmse, old_mape, new_rmse, new_mape in heldout_rows(repo):
+        expected.append([group.removeprefix("XJTU-"), str(cells), f"{cycles:,}".replace(",", " "),
+                         f"{format_number(old_rmse)} / {format_number(old_mape)}",
+                         f"{format_number(new_rmse)} / {format_number(new_mape)}"])
+    matches = []
+    for table in root.findall(".//w:tbl", ns):
+        rows = [[" ".join("".join(cell.itertext()).split()) for cell in row.findall("w:tc", ns)]
+                for row in table.findall("w:tr", ns)]
+        if rows and rows[0][:3] == ["Режим XJTU", "Ячеек", "Циклов"]:
+            matches.append(rows[1:])
+    verify(matches == [expected], "Word report: XJTU held-out test table differs from the release")
 
 
 def main():
@@ -627,6 +640,7 @@ def main():
     check_peng_online()
     check_peng_physics()
     check_full_run()
+    update_xjtu_readmes(REPO, check=True)
     links = check_presentations(final)
     print(f"Checked {len(final)} cohorts, {dev} development and {test} test batteries, {links} local Markdown links.")
     print("Final replays, Liu and NCM scores, Peng physics and filter results, README tables and the notebook snapshot match their sources.")

@@ -55,7 +55,7 @@ def load_variants(directory, base):
     return result
 
 
-def evaluate(directory):
+def evaluate(directory, *, inputs=None):
     base = load_predictions(ORIGINAL, "validation")
     cell_folds = base.fold.groupby(level="cell")
     if not (cell_folds.nunique() == 1).all() or cell_folds.first().value_counts().to_dict() != {0: 14, 1: 14, 2: 14}:
@@ -71,7 +71,7 @@ def evaluate(directory):
     archive = pd.read_csv(ORIGINAL / "blend_validation.csv.gz").set_index(KEY, verify_integrity=True).sort_index()
     pd.testing.assert_index_equal(archive.index, base.index)
     np.testing.assert_allclose(archive.shared, shared, rtol=0, atol=1e-12)
-    actual = load_variants(directory, base)
+    actual = load_variants(directory if inputs is None else inputs, base)
     y = base.target.to_numpy()
     rows = {g: np.flatnonzero(base.index.get_level_values("group") == g) for g in GROUPS}
     metrics = []

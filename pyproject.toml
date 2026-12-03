@@ -22,7 +22,7 @@ dependencies = [
 linear-tree = ["lightgbm>=4.6,<5"]
 test = ["pytest>=8,<10"]
 plots = ["matplotlib>=3.8,<4", "SciencePlots==2.2.2"]
-report = ["python-docx>=1.1,<2"]
+report = ["python-docx>=1.1,<2", "recharge-soh[plots]"]
 ncm = ["psutil>=7,<8"]
 notebook = ["ipython>=8,<10", "nbformat>=5,<6", "ipykernel>=6,<8", "jupyterlab>=4,<5"]
 tabpfn = ["tabpfn==10.0.0", "filelock>=3,<4"]
@@ -35,5 +35,5 @@ packages = ["recharge_baseline", "soh", "soh.liu", "soh.peng", "soh.xjtu", "soh.
 recharge_baseline = "Model/recharge_baseline"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "experiments"]
 pythonpath = [".", "Model"]

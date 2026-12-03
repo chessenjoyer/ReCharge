@@ -69,6 +69,12 @@ def main():
     results = pd.DataFrame(runs)
     results["recharge_lower_on_both"] = ((results.recharge_rmse_pp < results.wang_rmse_pp)
                                          & (results.recharge_mape_pct < results.wang_mape_pct))
+    args.output.mkdir(parents=True, exist_ok=True)
+    results.to_csv(args.output / "wang_archive_runs.csv", index=False)
+    summarize_runs(results).to_csv(args.output / "wang_archive.csv")
+
+
+def summarize_runs(results):
     summary = results.groupby("group", sort=False).agg(
         experiments=("experiment", "size"), test_cells=("cells", "first"), matched_rows=("rows", "first"),
         wang_rmse_pp=("wang_rmse_pp", "mean"), wang_rmse_sd_pp=("wang_rmse_pp", "std"),
@@ -78,9 +84,7 @@ def main():
     )
     summary["rmse_gain_pct"] = 100 * (1 - summary.recharge_rmse_pp / summary.wang_rmse_pp)
     summary["mape_gain_pct"] = 100 * (1 - summary.recharge_mape_pct / summary.wang_mape_pct)
-    args.output.mkdir(parents=True, exist_ok=True)
-    results.to_csv(args.output / "wang_archive_runs.csv", index=False)
-    summary.to_csv(args.output / "wang_archive.csv")
+    return summary
 
 
 if __name__ == "__main__":

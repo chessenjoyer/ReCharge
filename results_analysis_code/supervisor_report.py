@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 import pandas as pd
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
@@ -14,7 +15,9 @@ from docx.shared import Inches, Pt, RGBColor
 
 from results_analysis_code import published_table as publication
 from results_analysis_code.paper_selection import SELECTION
-from results_analysis_code.word_tables import page, source_link, table
+from results_analysis_code.word_tables import number, page, source_link, table
+from results_analysis_code.xjtu_report import heldout_appendix
+from soh.constants import PROJECT_ROOT
 from soh.yohannes.chemistry_data import FOLDERS
 
 PAPERS = {
@@ -27,10 +30,6 @@ PAPERS = {
 
 REPO = "https://github.com/chessenjoyer/ReCharge"
 MODEL_COLUMNS = ["Ансамбль\nвалидация", "Ансамбль\nтест", "Одиночная\nвалидация", "Одиночная\nтест"]
-
-
-def number(value, digits=4):
-    return f"{value:.{digits}f}".replace(".", ",")
 
 
 def pair(row, prefix):
@@ -70,7 +69,7 @@ def new_document():
 
 
 def introduction(doc, peng, overall, files, figure):
-    doc.add_paragraph("ReCharge   /   Отчёт для научного руководителя   /   2 декабря 2026")
+    doc.add_paragraph("ReCharge   /   Отчёт для научного руководителя   /   3 декабря 2026")
     doc.add_paragraph(doc.core_properties.title, style="Title")
     gain = 100 * (1 - overall.our_rmse / overall.paper_rmse_pp)
     wins = publication.wins(peng, "our").split(" · ")[0]
@@ -141,11 +140,12 @@ def methods(doc, sections, summaries, files):
                           "Контроль — предыдущий ансамбль ReCharge на тех же батареях.")
 
 
-def pooled_xjtu(doc, files):
-    results = files.parent / "experiments/xjtu_pooled_physics/results"
-    scores = pd.read_csv(results / "comparison.csv").set_index("group", verify_integrity=True)
-    released = pd.read_csv(files / "peng_online_selection/comparison.csv").set_index("group").loc[scores.index]
-    shared = pd.read_csv(results / "model_scores.csv").query("model == 'shared'").set_index("group").loc[scores.index]
+def pooled_xjtu(doc, reference):
+    pooled = reference / "experiments/xjtu_pooled_physics/results"
+    scores = pd.read_csv(pooled / "comparison.csv").set_index("group", verify_integrity=True)
+    separate = pd.read_csv(reference / "processed_results/peng_online_selection/comparison.csv")
+    released = separate.set_index("group", verify_integrity=True).loc[scores.index]
+    shared = pd.read_csv(pooled / "model_scores.csv").query("model == 'shared'").set_index("group", verify_integrity=True).loc[scores.index]
 
     def metrics(frame, prefix):
         return frame[[prefix + "_rmse_pp", prefix + "_mape_pct"]].to_numpy()
@@ -160,6 +160,10 @@ def pooled_xjtu(doc, files):
                       "по валидационным батареям. Веса единого ансамбля зафиксировали сразу для всех шести режимов.")
     base = metrics(scores, "release")
     common = metrics(scores, "shared")
+    np.testing.assert_allclose(base, metrics(released, "test_selected"), rtol=0, atol=2e-6,
+                               err_msg="The published XJTU baseline differs from the separate Peng ensemble")
+    np.testing.assert_allclose(common, metrics(shared, "test"), rtol=0, atol=2e-6,
+                               err_msg="The published common ensemble differs from its group score table")
     schemes = [
         ("Раздельное, свои веса", metrics(released, "val_selected"), base),
         ("Общее, свои веса", metrics(scores, "val"), metrics(scores, "test")),
@@ -283,8 +287,10 @@ def bibliography(doc, files):
     if (files / "peng_online_selection/plans.json").is_file():
         source_link(doc.add_paragraph("Итоговые решения по группам Peng и параметры выбранных методов."),
                     REPO + "/blob/main/processed_results/peng_online_selection/plans.json")
-    doc.add_paragraph("В приложениях 1–9 приведены метрики и модели для каждой группы. "
-                      "Каждый процент в составе ансамбля показывает вклад компоненты в прогноз. Проценты округлены. Для TabM указан общий вес двух выходов. Прочерк означает, что опубликованное значение не подтверждено.")
+    doc.add_paragraph("В приложениях 1–9 приведены метрики и модели для каждой группы. В приложении 10 сравнили "
+                      "два общих ансамбля на одних и тех же 13 тестовых ячейках XJTU. Проценты в составах ансамблей "
+                      "показывают округлённые веса. Для TabM указан общий вес двух выходов. Прочерк означает, "
+                      "что опубликованное значение не подтверждено.")
 
 
 def appendix(doc, protocols):
@@ -328,42 +334,68 @@ def prepare_inputs(files, figure):
     return protocols, REPORT_SECTIONS, summaries
 
 
-def write_report(files, out, figure, protocols, sections, summaries):
+def run_appendix(doc, path):
+    results = pd.read_csv(path).set_index(["protocol", "group"], verify_integrity=True)
+    metrics = ["previous_rmse", "previous_mape", "our_rmse", "our_mape"]
+    if results.empty or not np.isfinite(results[metrics]).all().all() or results[metrics].lt(0).any().any():
+        raise ValueError(f"Incomplete run comparisons: {path}")
+    page(doc, "Приложение 11   Результаты текущего запуска")
+    doc.add_paragraph("Сводка этапа neural_comparison. Для каждого протокола усреднили ошибки его групп с равными "
+                      "весами. Предыдущий ансамбль и выбранная модель соответствуют колонкам previous и our "
+                      "файла published/online_neural_blends/comparisons.csv текущего запуска. Основная часть отчёта "
+                      "и приложения 1–10 воспроизводят опубликованные результаты ReCharge.")
+    rows = []
+    for protocol, groups in results.groupby(level="protocol", sort=False):
+        mean = groups[metrics].mean()
+        rows.append([protocol, len(groups), pair(mean, "previous"), pair(mean, "our")])
+    table(doc, ["Протокол", "Групп", "Предыдущий ансамбль\nтест RMSE / MAPE",
+                "Выбранный ансамбль\nтест RMSE / MAPE"], rows, [3, 1, 2.5, 2.5])
+
+
+def write_report(files, out, figure, protocols, sections, summaries, *, reference=PROJECT_ROOT, run_comparisons=None):
     """Render the prepared study tables and figure with the Word runtime."""
     peng, _ = protocols["Peng · online"]
     doc = new_document()
     introduction(doc, peng, summaries["Peng · online"], files, figure)
+    if run_comparisons is not None:
+        doc.add_paragraph("Результаты текущего запуска приведены в приложении 11. Основные таблицы и рисунок "
+                          "построены по опубликованным метрикам ReCharge.")
     methods(doc, sections, summaries, files)
-    pooled_xjtu(doc, files)
+    pooled_xjtu(doc, reference)
     author_selection(doc)
     design(doc, files)
     bibliography(doc, files)
     appendix(doc, protocols)
+    heldout_appendix(doc, reference)
+    if run_comparisons is not None:
+        run_appendix(doc, run_comparisons)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(out)
 
 
-def current_report(files, out):
+def current_report(files, out, *, reference=PROJECT_ROOT, run_comparisons=None):
+    if not (files / "online_neural_blends/comparisons.csv").is_file():
+        raise FileNotFoundError(f"--results must contain the released study tables: {files / 'online_neural_blends/comparisons.csv'}")
     with TemporaryDirectory() as path:
         figure = Path(path) / "peng.png"
-        write_report(files, out, figure, *prepare_inputs(files, figure))
-
-
-def create(files, figures, physics, out):
-    if (files / "online_neural_blends/comparisons.csv").exists():
-        current_report(files, out)
-    else:
-        from results_analysis_code.legacy_supervisor_report import create_legacy_report
-        create_legacy_report(files, figures, physics, out)
+        write_report(files, out, figure, *prepare_inputs(files, figure), reference=reference, run_comparisons=run_comparisons)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     repo = Path(__file__).resolve().parents[1]
     parser.add_argument("--results", type=Path, default=repo / "processed_results")
-    parser.add_argument("--figures", type=Path, default=repo / "Figures")
-    parser.add_argument("--physics", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--xjtu-reference", type=Path, default=repo,
+                        help="Checkout containing the published pooled-XJTU and capacity experiments")
+    parser.add_argument("--run-comparisons", type=Path,
+                        help="Append metrics from this run's neural_comparison stage to the released study")
+    parser.add_argument("--check-inputs", action="store_true",
+                        help="Check all published report inputs before model training")
     args = parser.parse_args()
-    physics = args.physics or args.results / "architecture_search/peng_causal_physics.csv"
-    create(args.results, args.figures, physics, args.output)
+    if args.check_inputs:
+        # Render the whole published report in a temporary directory to catch incompatible tables as well as missing inputs.
+        with TemporaryDirectory() as temp:
+            current_report(args.results, Path(temp) / "preflight.docx", reference=args.xjtu_reference)
+    else:
+        current_report(args.results, args.output, reference=args.xjtu_reference, run_comparisons=args.run_comparisons)

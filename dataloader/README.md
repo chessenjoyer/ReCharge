@@ -1,5 +1,20 @@
 # Подготовка данных
 
+## XJTU · переобучение трёх компонентов итогового ансамбля
+
+Установите зависимости по [быстрому запуску](../README.md#быстрый-запуск). Из корня клона с Git выполните две команды. Обучение идёт на CPU.
+
+```bash
+python -m dataloader.prepare_sources --xjtu-refit artifacts
+python -m benchmarks.reproduce --refit-xjtu artifacts
+```
+
+Первая команда помещает в `artifacts/article_sources` 55 зарядных CSV Wang по XJTU, пять файлов Python Peng и три файла Peng с разбиением и результатами. Git фиксирует версии источников. При повторном запуске команда проверяет версии и содержимое уже подготовленных файлов локально. [Данные Wang](https://github.com/wang-fujin/PINN4SOH/tree/cc3cc5053caf38f04e0665f7f88cb109144d035e/data/XJTU%20data) · [Код и результаты Peng](https://github.com/13927/srl-battery-soh/tree/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b)
+
+Вторая команда заново обучает MLP, CatBoost и RBF для каждого из пяти seed, добавляет сохранённые в репозитории прогнозы TabPFN и Wang PINN4SOH на тех же батареях, применяет зафиксированные веса и записывает метрики по шести режимам в `runs/reproduced_xjtu_refit/xjtu/heldout_comparison.csv`. Для этого эксперимента достаточно базовых зависимостей проекта. [Состав ансамбля и опубликованные результаты](../experiments/xjtu_capacity/README.md#сравнение-на-13-тестовых-батареях)
+
+## Liu · таблица 7.1
+
 Запустите команду из корня после установки проекта.
 
 ```bash

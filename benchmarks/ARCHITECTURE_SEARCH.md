@@ -63,7 +63,7 @@ python dataloader/prepare_sources.py
 python -m benchmarks.search --mode both --output artifacts/architecture_search
 python -m benchmarks.search --audit-only --output artifacts/availability_audit
 python -m benchmarks.search --groups XJTU_B1 XJTU_B2 XJTU_B3 XJTU_B4 XJTU_B5 XJTU_B6 --mode both --epochs 18 --seeds 42 43 --output artifacts/xjtu_online_offline
-python -m benchmarks.search --mode all --blend --features history --epochs 10 --seeds 42 --models histgb wang_32x2 wang_32x2_data kan_16x1 kan_16x1_data --output artifacts/blend_modes
+python -m benchmarks.search --mode all --blend --features history --epochs 18 --seeds 42 --output artifacts/matched
 ```
 
 Для первого запуска на отдельном батче добавьте `--groups XJTU_B1`. `--skip-test` обучает и сохраняет модель без чтения тестовых CSV. По умолчанию проверяются все 11 групп, 10 конфигураций, три seed и 35 эпох для нейросетей. `--workspace` позволяет использовать источники из другой рабочей папки. Итоговая таблица лежит в `summary.csv`, результаты проверки будущих наблюдений — в `prefix_audit.csv`. В подпапке каждой группы и режима находятся результаты валидации, прогнозы, состав фолдов, масштабирование и параметры или веса выбранной модели.
@@ -137,7 +137,7 @@ python -m benchmarks.peng_pipeline --author artifacts/article_sources/peng_srl_s
 
 Команда сохраняет `selection.json`, параметры нормировки, веса моделей и прогнозы для каждого seed. В `summary.csv` приведена медиана по пяти seed. RMSE и MAPE сначала рассчитываются отдельно для каждой батареи и затем усредняются. Для сравнения со статьёй берётся минимальная RMSE среди вариантов таблицы 10 по соответствующей группе. [Код прогона](peng_pipeline.py) · [Таблица 10 Peng](https://doi.org/10.3390/en19204805)
 
-Для прямого сопоставления MAPE повторили GBDT с настройками Peng в пяти группах, где он дал минимум таблицы 10. Для XJTU-3C и XJTU-RW использовали сохранённые повторы TabPFN Raw и сверили идентификаторы исходных строк и метки с новым прогоном. [Метрики повторов по seed](../processed_results/architecture_search/peng_pipeline_reference_replay_by_seed.csv) · [Сводка нового прогона](../processed_results/architecture_search/peng_pipeline_online.csv)
+Для прямого сопоставления MAPE повторили GBDT с настройками Peng в пяти группах, где он дал минимум таблицы 10. Для XJTU-3C и XJTU-RW использовали сохранённые повторы TabPFN Raw и сверили идентификаторы исходных строк и метки с новым прогоном. [Метрики повторов по seed](../processed_results/architecture_search/peng_pipeline_reference_replay_by_seed.csv) · [Актуальные раздельные ансамбли на 11 группах](../processed_results/peng_online_selection/comparison.csv)
 
 ### Проверка новых ансамблей online
 

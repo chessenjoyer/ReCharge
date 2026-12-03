@@ -21,7 +21,7 @@ class ChargeMLP(nn.Module):
         return (self.linear(x) + self.nonlinear(x)).squeeze(-1)
 
 
-def _train(x, y, cell_ids, query, seed, epochs, validation=None, width=32):
+def _scale_inputs(x, y, cell_ids, query):
     rows = [np.flatnonzero(cell_ids == name) for name in np.unique(cell_ids)]
     # The scaler gives each battery the same total weight, as does each training epoch.
     weight = np.zeros(len(y))
@@ -38,7 +38,12 @@ def _train(x, y, cell_ids, query, seed, epochs, validation=None, width=32):
 
     train_x, query_x = inputs(x), inputs(query)
     train_y = torch.as_tensor((y - mean) / std, dtype=torch.float32)
-    model = ChargeMLP(x.shape[1], width)
+    return train_x, train_y, query_x, rows, mean, std
+
+
+def _train(inputs, seed, epochs, validation=None, width=32):
+    train_x, train_y, query_x, rows, mean, std = inputs
+    model = ChargeMLP(train_x.shape[1], width)
     optim = torch.optim.AdamW(model.parameters(), lr=0.003, weight_decay=0.001)
     rng = np.random.default_rng(seed)
     per_cell = min(256, max(1, 4096 // len(rows)))
@@ -69,8 +74,19 @@ def _train(x, y, cell_ids, query, seed, epochs, validation=None, width=32):
         return model(query_x).numpy().astype(float) * std + mean
 
 
-def predict(x, y, cells, query, seed, *, width=32):
-    """Choose epochs on development batteries, refit on all supplied cells, and predict SoH."""
+def _validation_mask(cells, grouped_names, seed):
+    rng = np.random.default_rng(seed)
+    held = []
+    for members in grouped_names:
+        if len(members) >= 2:
+            held.extend(rng.choice(members, max(1, len(members) // 5), replace=False))
+    if not held:
+        held = [rng.choice(np.unique(cells))]
+    return np.isin(cells, held)
+
+
+def predict_seeds(x, y, cells, query, seeds, *, width=32):
+    """Choose epochs per seed, then refit with a common training-only scale."""
     x = np.asarray(x, dtype=np.float64)
     query = np.asarray(query, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
@@ -86,26 +102,26 @@ def predict(x, y, cells, query, seed, *, width=32):
     # Stratify the internal stopping split identically even in the blind experiment.
     # The protocol from the training ID is never passed as a predictor here.
     regime = np.array([str(name).split("_battery-", 1)[0] for name in cell_names])
+    grouped_names = [cell_names[regime == group] for group in np.unique(regime)]
     if not np.all(x[:, -6:] == x[first[cell_index], -6:]):
         raise ValueError("One cell cannot belong to several protocols")
-    rng = np.random.default_rng(seed)
-    held = []
-    for group in np.unique(regime):
-        members = cell_names[regime == group]
-        if len(members) >= 2:
-            held.extend(rng.choice(members, max(1, len(members) // 5), replace=False))
-    if not held:
-        held = [rng.choice(cell_names)]
-    valid = np.isin(cells, held)
-
+    refit_inputs = _scale_inputs(x, y, cells, query)
+    forecasts = {}
     threads = torch.get_num_threads()
     try:
         torch.set_num_threads(2)
         with torch.random.fork_rng(devices=[]):
-            torch.manual_seed(int(seed))
-            best = _train(x[~valid], y[~valid], cells[~valid], x[valid], seed, MAX_EPOCHS,
-                          validation=(y[valid], cells[valid]), width=width)
-            torch.manual_seed(int(seed))
-            return _train(x, y, cells, query, seed, best, width=width)
+            for seed in seeds:
+                valid = _validation_mask(cells, grouped_names, seed)
+                stop_inputs = _scale_inputs(x[~valid], y[~valid], cells[~valid], x[valid])
+                torch.manual_seed(int(seed))
+                best = _train(stop_inputs, seed, MAX_EPOCHS, validation=(y[valid], cells[valid]), width=width)
+                torch.manual_seed(int(seed))
+                forecasts[seed] = _train(refit_inputs, seed, best, width=width)
     finally:
         torch.set_num_threads(threads)
+    return forecasts
+
+
+def predict(x, y, cells, query, seed, *, width=32):
+    return predict_seeds(x, y, cells, query, [seed], width=width)[seed]

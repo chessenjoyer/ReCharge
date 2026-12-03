@@ -171,18 +171,6 @@ def table71_lines():
     return lines
 
 
-def ncm_liu_reference_lines():
-    lines = [
-        "| Режим в таблице Liu | Модель ReCharge | RMSE, п.п. SoH | MAPE Liu, % |",
-        "|---|---|---:|---:|",
-    ]
-    names = {"XJTU_B1": "XJTU B1 · 2C", "XJTU_B2": "XJTU B2 · 3C", "XJTU_B3": "XJTU B3 · R2.5"}
-    for row in read_best_observed():
-        if row["label"] in names:
-            lines.append(f"| {names[row['label']]} | {row['model']} | {ru(row['rmse'], 4)} | {ru(row['mape'], 4)} |")
-    return lines
-
-
 def ncm_regime_results():
     rows = read_csv("full_refit/yohannes.csv")
     return {(row["model"], row["regime"]): row for row in rows}

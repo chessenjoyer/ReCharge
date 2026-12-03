@@ -39,6 +39,9 @@ def execute(jobs, selected, output, list_only=False):
     env.setdefault("SKB_DATA_DIRECTORY", str(output / "cache" / "skrub"))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PROJECT_ROOT), str(PROJECT_ROOT / "Model"),
                                                      env.get("PYTHONPATH")]))
+    if "supervisor" in selected and selected[0] != "supervisor" and not list_only:
+        subprocess.run([sys.executable, "-m", *map(str, jobs["supervisor"]), "--check-inputs"],
+                       env=env, cwd=PROJECT_ROOT, check=True)
     for name in selected:
         command = [sys.executable, "-m", *map(str, jobs[name])]
         if list_only:

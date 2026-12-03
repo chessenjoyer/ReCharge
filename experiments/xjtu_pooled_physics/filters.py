@@ -29,15 +29,23 @@ EPOCHS, BATCHES, CHECK_EVERY, PATIENCE = 200, 8, 5, 15
 SEEDS = tuple(range(5))
 
 
-def anchor(protocol, source, query, seed, *, depth=5):
-    x, y, ids, z = protocol.design(source, query, tagged=True)
+def anchor_design(x, y, ids, z):
     _, inverse, counts = np.unique(ids, return_inverse=True, return_counts=True)
     weight = 1. / counts[inverse]
     keep = [*range(17), *range(81, 87)]
+    return x[:, keep], y, weight / weight.mean(), z[:, keep]
+
+
+def fit_anchor(x, y, weights, query, seed, *, depth=5):
     tree = CatBoostRegressor(iterations=160, depth=depth, learning_rate=.055, l2_leaf_reg=4,
                              random_seed=seed, thread_count=2, verbose=False, allow_writing_files=False)
-    tree.fit(x[:, keep], y, sample_weight=weight / weight.mean())
-    return tree.predict(z[:, keep])
+    tree.fit(x, y, sample_weight=weights)
+    return tree.predict(query)
+
+
+def anchor(protocol, source, query, seed, *, depth=5):
+    features = anchor_design(*protocol.design(source, query, tagged=True))
+    return fit_anchor(*features, seed, depth=depth)
 
 
 def crossfit(protocol, cells, seed):

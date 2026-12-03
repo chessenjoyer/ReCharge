@@ -2,11 +2,21 @@
 
 Для запуска начните с [гайда](GUIDE.md). Здесь можно найти назначение конкретного файла или названия его основных функций.
 
+## Команды воспроизведения
+
+| Файл | Назначение |
+|---|---|
+| [benchmarks/reproduce.py](benchmarks/reproduce.py) | Единый пересчёт по сохранённым данным и сверка результатов с публикацией репозитория. |
+| [soh/release/xjtu_readme.py](soh/release/xjtu_readme.py) | Сверяет медианы по пяти seed и строит таблицы для шести режимов XJTU. |
+| [results_analysis_code/xjtu_report.py](results_analysis_code/xjtu_report.py) | Формирует приложение Word с результатами по 13 тестовым батареям. |
+
 ## Текущие эксперименты Peng online
 
 | Файл | Назначение |
 |---|---|
 | [benchmarks/peng_online_selection.py](benchmarks/peng_online_selection.py) | Выбирает семейство отдельно для каждой группы по двум валидационным метрикам и оценивает зафиксированный план. |
+| [experiments/xjtu_capacity/refit_selected.py](experiments/xjtu_capacity/refit_selected.py) | Переобучает выбранные компоненты общего ансамбля XJTU для пяти seed. |
+| [experiments/xjtu_capacity/heldout.py](experiments/xjtu_capacity/heldout.py) | Применяет зафиксированные веса к прогнозам на 13 тестовых батареях и сравнивает два общих ансамбля по шести режимам. |
 | [benchmarks/peng_conditional_blend.py](benchmarks/peng_conditional_blend.py) | Проверяет зависимость веса одного прогноза от оценки SoH в текущем цикле. |
 | [benchmarks/peng_innovation_filter.py](benchmarks/peng_innovation_filter.py) | Проверяет фильтр локального тренда с учётом разногласия моделей. |
 | [benchmarks/peng_health_marker.py](benchmarks/peng_health_marker.py) | Запускает поиск переносимого монотонного индикатора среди зарядных признаков. |
@@ -59,7 +69,7 @@
 | [peng_candidate_report.py](benchmarks/peng_candidate_report.py) | Фиксация выбора по OOF и сводка тестовых ошибок. |
 | [peng_online_ablation.py](benchmarks/peng_online_ablation.py) | Validation-only blend refinement and fixed 2 x 2 component ablation for Peng. |
 | [peng_online_challenge.py](benchmarks/peng_online_challenge.py) | Train-only scaled regressors and causal filters on six prespecified Peng cohorts. |
-| [peng_refinement.py](benchmarks/peng_refinement.py) | Итоговый эксперимент Peng с флагом `--physics`. Три фолда по батареям, фиксация варианта на 11 группах, пять тестовых запусков и сравнение абляций. |
+| [peng_refinement.py](benchmarks/peng_refinement.py) | Промежуточный эксперимент с физическими моделями Peng. Три фолда по батареям, пять тестовых запусков и сравнение абляций. |
 | [peng_damage_filter.py](benchmarks/peng_damage_filter.py) | Проверка физического фильтра на прогнозах выбранных моделей, повтор базовых метрик и расчёт итоговой таблицы. |
 | [peng_causal_stack.py](benchmarks/peng_causal_stack.py) | Предыдущий ансамбль и фильтр Холта для сравнения. |
 | [peng_liu_models.py](benchmarks/peng_liu_models.py) | Обучение восьми сетей Liu и подбор весов на разбиениях Peng. |
@@ -123,15 +133,12 @@
 | [peng_physics_plot.py](results_analysis_code/peng_physics_plot.py) | График сравнения физических моделей, смесей и предыдущего результата Peng. |
 | [article_tables.py](results_analysis_code/article_tables.py) | Paired author and ReCharge metrics for the published README and Word report. |
 | [published_table.py](results_analysis_code/published_table.py) | Отображает опубликованные метрики с исходной точностью и считает победы только для сопоставимых групп. |
-| [benchmark_history.py](results_analysis_code/benchmark_history.py) | Render historical benchmark tables for BENCHMARKS.md. |
 | [check_release.py](results_analysis_code/check_release.py) | Compatibility entry point for `python -m benchmarks.check_release`. |
-| [legacy_supervisor_report.py](results_analysis_code/legacy_supervisor_report.py) | Render the historical report for result directories predating the neural blends. |
 | [plot_benchmark.py](results_analysis_code/plot_benchmark.py) | Command interface for :mod:`soh.release.plot_benchmark`. |
 | [refresh_notebook.py](results_analysis_code/refresh_notebook.py) | Command interface for :mod:`soh.release.refresh_notebook`. |
 | [summarize.py](results_analysis_code/summarize.py) | Compatibility entry point for `python -m benchmarks.summary`. |
 | [supervisor_report.py](results_analysis_code/supervisor_report.py) | Generate the supervisor report from the released comparison tables. |
 | [word_tables.py](results_analysis_code/word_tables.py) | Shared Word table, heading and citation formatting. |
-| [xjtu_2c_report.py](results_analysis_code/xjtu_2c_report.py) | Read the frozen online calibration experiment for the thesis and README. |
 
 ## soh
 
