@@ -1,4 +1,4 @@
-"""Read aligned cached forecasts and battery-level folds for the two Peng follow-ups."""
+"""Align Peng model predictions by cell and cycle and load cell-level validation folds."""
 
 import json
 from dataclasses import dataclass

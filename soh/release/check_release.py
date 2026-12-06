@@ -25,6 +25,7 @@ from soh.constants import (
     CHECK_RELEASE_SCOPES as SCOPES,
     MAX_ENSEMBLE_MODELS as MODEL_LIMIT,
     PROCESSED_RESULTS as ROOT,
+    SUPERVISOR_REPORT_NAME,
 )
 
 
@@ -605,7 +606,7 @@ def check_full_run():
         for key, metric in (("rmse", "rmse_pp"), ("mape", "mape_pct")):
             change = 100 * (1 - float(row["online_" + metric]) / float(row["author_" + metric]))
             verify(equal(change, row["gain_" + key + "_pct"]), "Incorrect PGKAN percentage change")
-    check_supervisor_report(REPO / "benchmarks/reports/SoH_ensembles_supervisor.docx", REPO)
+    check_supervisor_report(REPO / "benchmarks/reports" / SUPERVISOR_REPORT_NAME, REPO)
 
 
 def check_supervisor_report(path, repo):
@@ -618,13 +619,39 @@ def check_supervisor_report(path, repo):
         expected.append([group.removeprefix("XJTU-"), str(cells), f"{cycles:,}".replace(",", " "),
                          f"{format_number(old_rmse)} / {format_number(old_mape)}",
                          f"{format_number(new_rmse)} / {format_number(new_mape)}"])
-    matches = []
+    tables = {}
     for table in root.findall(".//w:tbl", ns):
         rows = [[" ".join("".join(cell.itertext()).split()) for cell in row.findall("w:tc", ns)]
                 for row in table.findall("w:tr", ns)]
-        if rows and rows[0][:3] == ["Режим XJTU", "Ячеек", "Циклов"]:
-            matches.append(rows[1:])
-    verify(matches == [expected], "Word report: XJTU held-out test table differs from the release")
+        if rows:
+            tables.setdefault(rows[0][0], []).append(rows[1:])
+    verify(tables.get("Режим XJTU") == [expected], "Word report: XJTU held-out test table differs from the release")
+    experiments = repo / "experiments"
+
+    def metric_pair(row, prefix=""):
+        return " / ".join(format_number(float(row[prefix + key])) for key in ["rmse_pp", "mape_pct"])
+
+    wang = {(r["variant"], r["endpoint"]): r for r in read_rows(
+        experiments / "xjtu_wang_loss_ablation/results/summary.csv") if r["stage"] == "oof"}
+    expected = [[label, metric_pair(wang[v, "wang"]), metric_pair(wang[v, "blend"])]
+                for v, label in [("data", "Ошибка по наблюдениям"), ("dynamics", "+ динамика"),
+                                 ("direction", "+ направление"), ("both", "+ оба штрафа")]]
+    verify(tables.get("Функция потерь") == [expected], "Word report: Wang loss table differs from source")
+    control, = (r for r in read_rows(experiments / "xjtu_unseen_regime/results/matched_control_mode.csv")
+                if r["group"] == "macro")
+    expected = [[label, *[format_number(float(control[prefix + key])) for key in ["rmse_pp", "mape_pct"]]]
+                for prefix, label in [("seen_", "Есть другие батареи того же режима"),
+                                      ("unseen_", "Режим целиком исключён")]]
+    verify(tables.get("Режим оценочной батареи в обучении") == [expected], "Word report: regime transfer table differs from source")
+    partial = experiments / "xjtu_partial_charge/results"
+    coverage = {r["window"]: r for r in read_rows(partial / "coverage.csv")
+                if (r["scope"], r["split"], r["regime"]) == ("common", "test", "ALL")}
+    scores = {(r["window"], r["split"]): r for r in read_rows(partial / "metrics.csv")
+              if (r["cohort"], r["regime"], r["model"]) == ("common", "ALL", "CatBoost")}
+    expected = [[label, format_number(float(coverage[w]["time_median_s"]) / 60, 2),
+                 metric_pair(scores[w, "development_oof"], "macro_"), metric_pair(scores[w, "test"], "macro_")]
+                for w, label in [("q10", "0,10 А·ч"), ("q25", "0,25 А·ч"), ("q50", "0,50 А·ч"), ("full", "Вся стадия")]]
+    verify(tables.get("Принятый заряд") == [expected], "Word report: partial charge table differs from source")
 
 
 def main():

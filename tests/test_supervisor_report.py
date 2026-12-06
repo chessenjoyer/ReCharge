@@ -7,7 +7,7 @@ import pytest
 
 from benchmarks.full_run import execute
 from benchmarks.stages import commands
-from soh.constants import PROCESSED_RESULTS, PROJECT_ROOT
+from soh.constants import PROCESSED_RESULTS, PROJECT_ROOT, SUPERVISOR_REPORT_NAME
 
 
 def report_jobs(tmp_path):
@@ -37,7 +37,7 @@ def test_fresh_run_report_keeps_published_xjtu_and_identifies_new_scores(tmp_pat
     fresh.to_csv(results, index=False)
     jobs = report_jobs(tmp_path)
     execute(jobs, ["supervisor"], tmp_path)
-    report = docx.Document(tmp_path / "SoH_ensembles_supervisor.docx")
+    report = docx.Document(tmp_path / SUPERVISOR_REPORT_NAME)
     heldout, current = report.tables[-2:]
     with (PROJECT_ROOT / "experiments/xjtu_capacity/results/heldout_comparison.csv").open(encoding="utf-8") as file:
         rows = list(csv.DictReader(file))

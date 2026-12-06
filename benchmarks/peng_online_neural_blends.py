@@ -1,4 +1,4 @@
-"""Refit online sequence models and old + new blends on each published Peng split."""
+"""Fit sequence models and select ensemble weights on each of Peng's published splits."""
 
 import argparse
 import json

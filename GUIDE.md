@@ -4,10 +4,10 @@
 
 | Задача | Команда | Что получите |
 |---|---|---|
-| Воспроизвести основные результаты из Git | `python -m benchmarks.reproduce` | Таблица сравнения со статьями, тест XJTU, раздельный отбор Peng и проверки в `runs/reproduced/`. |
+| Пересчитать опубликованные метрики | `python -m benchmarks.reproduce` | Сравнение со статьями, метрики на тестовых батареях XJTU и результаты выбора ансамбля для каждой группы Peng в `runs/reproduced/`. |
 | Посмотреть результаты без обучения | `python -m benchmarks.summary --table final` | Сравнение с таблицей 7.1 Liu по 11 группам. Для Peng откройте [готовые таблицы](README.md#recharge-и-результаты-статей). |
-| Повторить раздельный отбор ансамблей Peng | `python -m benchmarks.peng_online_selection --output runs/peng_selection` | 11 групп. Выбор по валидации, затем оценка зафиксированного плана на тесте. [Источники и команды](benchmarks/README.md#итоговый-прогон-peng) |
-| Пересчитать тест общего ансамбля XJTU | `python -m experiments.xjtu_capacity.heldout --output runs/xjtu_heldout` | Шесть режимов, 13 тестовых батарей. Пересчёт по сохранённым прогнозам и весам. [Как переобучить компоненты](experiments/xjtu_capacity/README.md) |
+| Повторить раздельный отбор ансамблей Peng | `python -m benchmarks.peng_online_selection --output runs/peng_selection` | Для каждой из 11 групп скрипт выбирает ансамбль на валидации и с этими весами рассчитывает тестовые метрики. [Источники и команды](benchmarks/README.md#итоговый-прогон-peng) |
+| Пересчитать тестовые метрики общего ансамбля XJTU | `python -m experiments.xjtu_capacity.heldout --output runs/xjtu_heldout` | Шесть режимов, 13 тестовых батарей. Пересчёт по сохранённым прогнозам и весам. [Как переобучить компоненты](experiments/xjtu_capacity/README.md) |
 | Проверить сохранённые результаты | `python -m benchmarks.check_release` | Сверка разбиений, таблиц и снимка ноутбука. |
 | Обновить таблицы в README и BENCHMARKS из сохранённых результатов | `python -m benchmarks.update_blend_readme` | Валидация по всем циклам, тест по протоколу статьи, лучший одиночный кандидат и ансамбль. Добавьте `--check` для проверки без записи. |
 | Обучить обе CNN и повторить блендинг на 11 группах Peng | `python -m benchmarks.peng_cnn_blend --artifacts artifacts --train-cnn` | Обучение сетей, фиксация весов по валидации, оценка пяти тестовых запусков. [Алгоритм, исходные файлы и варианты запуска](processed_results/peng_cnn_blend/README.md) |
@@ -15,7 +15,7 @@
 | Разобрать ошибки CNN на 3C и satellite | [Пять команд от обучения до оценки](processed_results/peng_cnn_stability/README.md#как-воспроизвести) | Ошибки по отдельным батареям, внутренний выбор эпох и проверка устойчивости весов. |
 | Посмотреть этапы полного запуска | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --list` | Последовательность команд и фактические пути к данным. |
 | Запустить основной пайплайн | `python -m benchmarks.full_run --workspace . --output artifacts/full_run --device cuda` | Обучение, оценка, таблицы и логи отдельных этапов. Требуются локальные данные и веса авторов. |
-| Переобучить зафиксированные модели Liu и Yohannes | `python -m benchmarks.refit --output artifacts/full_refit` | Повторный расчёт для выбранных рецептов. [Требования к артефактам](benchmarks/README.md#полное-переобучение) |
+| Переобучить зафиксированные модели Liu и Yohannes | `python -m benchmarks.refit --output artifacts/full_refit` | Модели с выбранными параметрами и их метрики после повторного обучения. [Требования к артефактам](benchmarks/README.md#полное-переобучение) |
 
 ## Структура репозитория
 
@@ -32,7 +32,7 @@
 
 ## В каком порядке читать код
 
-Для текущего результата Peng начните с [сравнения 11 групп](processed_results/peng_online_selection/README.md). Команда `python -m benchmarks.peng_online_selection` воспроизводит отбор и тестовые метрики по опубликованным прогнозам. `python -m results_analysis_code.plot_peng_selection` строит график выигрышей и регрессий относительно предыдущего ансамбля.
+В [сравнении 11 групп Peng](processed_results/peng_online_selection/README.md) показаны ансамбли и их ошибки. Команда `python -m benchmarks.peng_online_selection` повторяет подбор и расчёт тестовых метрик по сохранённым прогнозам. Команда `python -m results_analysis_code.plot_peng_selection` строит график изменений RMSE и MAPE относительно исходного ансамбля.
 
 Чтобы повторить обучение и расчёты восьми семейств, укажите корень подготовленных архивов базовых прогнозов вместо `artifacts`:
 
@@ -48,12 +48,12 @@ python -m benchmarks.peng_robust_boost --family mixup --artifacts artifacts
 python -m benchmarks.peng_online_selection
 ```
 
-Начните с [эксперимента с физическими моделями Peng](processed_results/peng_physics_final/README.md). Столбцы `selected_rmse` и `selected_mape` в [сводной таблице](processed_results/peng_physics_final/comparison.csv) относятся к варианту, выбранному на валидации. Столбцы с `_alone` показывают, как каждый регрессор работает самостоятельно.
+[Эксперимент с физическими моделями](processed_results/peng_physics_final/README.md) использует разбиение Peng. Столбцы `selected_rmse` и `selected_mape` в [сводной таблице](processed_results/peng_physics_final/comparison.csv) относятся к варианту, выбранному на валидации. Столбцы с `_alone` показывают, как каждый регрессор работает самостоятельно.
 
 | Шаг | Файл | Что смотреть |
 |---|---|---|
-| 1. Прочитать батареи | [data.py](soh/peng/data.py) | `read_cells` сохраняет строки с конечными зарядными признаками. `targets` отдельно читает ёмкость и делит её на номинальную. `training_context` сверяет выбранные обучающие строки с протоколом Peng. |
-| 2. Получить признаки и базовый прогноз | [exposure.py](soh/peng/exposure.py) | `fit_regimes` находит восемь режимов заряда на обучающей выборке. `design` для каждого цикла накапливает экспозицию и вычисляет отклонение от медленного уровня. `fit_coefficients` ограничивает скорости необратимой потери снизу нулём. |
+| 1. Загрузить данные ячеек | [data.py](soh/peng/data.py) | `read_cells` оставляет строки, в которых все признаки заряда имеют конечные значения. `targets` отдельно читает ёмкость и делит её на номинальную. `training_context` сверяет выбранные обучающие строки с протоколом Peng. |
+| 2. Получить признаки и базовый прогноз | [exposure.py](soh/peng/exposure.py) | `fit_regimes` находит восемь режимов заряда на обучающей выборке. `design` накапливает по циклам веса принадлежности к каждому режиму и вычисляет отклонения признаков от их скользящего среднего. `fit_coefficients` подбирает неотрицательные скорости необратимой потери ёмкости. |
 | 3. Сравнить физические модели | [neural_exposure.py](soh/peng/neural_exposure.py) · [physical_gp.py](soh/peng/physical_gp.py) | `DamageNet` корректирует скорости деградации по признакам первого заряда и добавляет знакопеременную поправку. `exposure_prior` задаёт средний прогноз для гауссовского процесса. |
 | 4. Выбрать вариант | [peng_refinement.py](benchmarks/peng_refinement.py) | `select` сравнивает модели, смеси, поправки и наблюдатель на валидационных батареях. `run` сохраняет выбор сразу для всех групп в `plans.json`, затем передаёт его в `score_group`. |
 | Проверить физический фильтр | [damage_filter.py](soh/peng/damage_filter.py) · [peng_damage_filter.py](benchmarks/peng_damage_filter.py) | `states` разделяет прогноз на убывающий уровень и временное отклонение. Решение о применении фильтра принимается отдельно для каждой группы. [Две команды для повторения](benchmarks/README.md#физические-модели-и-фильтр-peng) |
@@ -104,7 +104,7 @@ python -m benchmarks.yohannes_early_anchor --artifacts artifacts --stage score -
 
 Для изучения нового ансамбля начните с формулы прогноза в [age_residual.py](soh/age_residual.py), затем посмотрите [списки батарей и фолды](soh/pgkan_protocol.py), [восстановление валидационных прогнозов](soh/matched_validation.py) и [выбор доли компоненты и отдельный расчёт теста](benchmarks/pgkan_age_residual.py). Для Yohannes чтение и проверки идентичности выборок находятся в [online_protocol.py](soh/yohannes/online_protocol.py), модели — в [kernel_health.py](soh/yohannes/kernel_health.py) и [early_charge.py](soh/yohannes/early_charge.py). [Ревью и численные результаты](REPOSITORY_REVIEW.md) · [Какие идеи взяты из статей](benchmarks/SOH_LITERATURE_2024_2026.md#какие-идеи-из-новых-работ-проверили-в-online)
 
-Основной запуск обходится без 44 прежних файлов-переадресаций из `experiments/soh`. Код исследований остаётся в пакетах `soh.liu`, `soh.xjtu` и `soh.yohannes`. Для воспроизведения конкретной работы откройте [каталог с командами и порядком стадий](experiments/soh/README.md).
+Код экспериментов по статьям находится в пакетах `soh.liu`, `soh.xjtu` и `soh.yohannes`. [Команды запуска в порядке выполнения](experiments/soh/README.md).
 
 Для проверки гипотезы Ridge с поправкой бустинга на пяти группах Peng выполните `python -m benchmarks.peng_ridge_residual --artifacts artifacts --output artifacts/ridge_residual`. Нужны [данные и кэш предыдущих прогонов Peng](processed_results/peng_validation_challenger/README.md). В `weights.json` сохраняется вес поправки с валидации, в `summary.csv` — медианные тестовые ошибки пяти запусков.
 На пяти проверенных группах поправка снизила RMSE и MAPE относительно чистого Ridge. На XJTU-3C и TJU-1 она также опередила самостоятельный бустинг. Основной ансамбль ReCharge сохранил преимущество перед Ridge с поправкой во всех пяти группах. [Тестовые метрики](processed_results/peng_ridge_residual/summary.csv) · [Веса поправки](processed_results/peng_ridge_residual/weights.json)

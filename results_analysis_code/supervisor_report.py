@@ -14,8 +14,10 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 from results_analysis_code import published_table as publication
+from results_analysis_code.nir_criteria import research_defense
 from results_analysis_code.paper_selection import SELECTION
 from results_analysis_code.word_tables import number, page, source_link, table
+from results_analysis_code.xjtu_diagnostics_report import partial_charge, regime_transfer, wang_losses
 from results_analysis_code.xjtu_report import heldout_appendix
 from soh.constants import PROJECT_ROOT
 from soh.yohannes.chemistry_data import FOLDERS
@@ -64,13 +66,12 @@ def new_document():
     field.set(qn("w:instr"), "PAGE")
     foot._p.append(field)
     doc.core_properties.author = "ReCharge"
-    doc.core_properties.title = "Оценка состояния аккумулятора по данным зарядки"
+    doc.core_properties.title = "Оценка состояния батарей по началу зарядки"
     return doc
 
 
 def introduction(doc, peng, overall, files, figure):
-    doc.add_paragraph("ReCharge   /   Отчёт для научного руководителя   /   3 декабря 2026")
-    doc.add_paragraph(doc.core_properties.title, style="Title")
+    page(doc, "Сравнение с опубликованными методами")
     gain = 100 * (1 - overall.our_rmse / overall.paper_rmse_pp)
     wins = publication.wins(peng, "our").split(" · ")[0]
     counts = pd.read_csv(files / "architecture_search/peng_tuned_comparison.csv")
@@ -88,20 +89,24 @@ def introduction(doc, peng, overall, files, figure):
     doc.add_heading("Какой прогноз проверяли", level=2)
     doc.add_paragraph("Модель оценивает SoH отдельной литий-ионной ячейки в текущем цикле по данным зарядки. "
                       "Например, разрядная ёмкость 1,80 А·ч при номинале 2,00 А·ч даёт эталонный SoH 90%. "
-                      "Измеренная разрядная ёмкость нужна для обучения и проверки качества. "
-                      "В Stanford эталоном служит нормированная кривая, построенная по диагностическим измерениям.")
-    doc.add_paragraph("В режиме online используются только завершённые к моменту оценки измерения. В offline доступна вся "
-                      "зарегистрированная история тестовой ячейки. Для решения эксплуатационной задачи основной результат даёт online.")
+                      "В XJTU источником эталона служит опубликованная ёмкость Wang. Её соответствие исходному "
+                      "разряду зависит от режима. В Stanford эталон строят по диагностическим измерениям.")
+    doc.add_paragraph("В режиме online модель получает измерения, доступные к моменту оценки SoH. В режиме offline "
+                      "ей доступна вся записанная история тестовой ячейки. В эксплуатации оценку нужно выдавать во время "
+                      "работы батареи, поэтому для этой задачи рассматриваем результаты online.")
     doc.add_picture(str(figure), width=Inches(6.6))
     doc.add_paragraph("Рисунок 1. Положительное значение означает меньшую RMSE у ReCharge. "
                       "Каждая полоса сравнивает модели внутри одного режима испытаний.", style="Caption")
 
     errors = peng.set_index("group")
     delta = (errors.our_rmse - errors.paper_rmse_pp).sort_values(ascending=False)
-    doc.add_heading("Где остался разрыв", level=2)
-    doc.add_paragraph("RMSE ReCharge выше на " + ", ".join(f"{key} (+{number(value)} п.п.)" for key, value in delta[delta > 0].items())
+    doc.add_heading("Различия по режимам испытаний", level=2)
+    doc.add_paragraph("У ReCharge ошибка RMSE выше, чем у опубликованной модели, в следующих группах: " + ", ".join(f"{key} (+{number(value)} п.п.)" for key, value in delta[delta > 0].items())
                       + f". Наибольшее снижение ошибки — на {delta.index[-1]} ({number(-delta.iloc[-1])} п.п.).")
-    source_link(doc.add_paragraph("Опубликованные модели и числа — Bo Peng, таблица 10."), "https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010")
+    source_link(doc.add_paragraph("Модели и ошибки по группам приведены в таблице 10 статьи Bo Peng."), "https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010")
+    doc.add_paragraph("На XJTU физические ограничения снизили ошибку отдельной "
+                      "сети Wang. При переносе на новый режим средняя ошибка CatBoost выросла. "
+                      "Оценку можно получить и в начале зарядки, с большей ошибкой, чем по полной стадии.")
 
 
 def methods(doc, sections, summaries, files):
@@ -123,7 +128,7 @@ def methods(doc, sections, summaries, files):
     doc.add_paragraph("Liu и Wang online проверены на 66 751 общих тестовых циклах. Одинаковые показатели ReCharge "
                       "соответствуют одним и тем же предсказаниям. В offline-сравнении Wang авторский код усредняет "
                       "ошибки по сегментам и делит ошибку MAPE на предсказанный SoH. На MIT таблица 2 и приложение S6 "
-                      "расходятся. Счёт побед 10 из 10 по обеим метрикам относится к остальным группам и ретроспективному выбору моделей.")
+                      "расходятся. В остальных 10 из 10 групп обе ошибки ReCharge ниже опубликованных при ретроспективном выборе моделей.")
     doc.add_paragraph("У Yohannes в таблице S4 усреднены ошибки десяти отдельных запусков. В offline ReCharge выигрывает "
                       "по обеим метрикам в пяти из восьми наборов, но средняя ошибка статьи ниже. "
                       "В online после зарядки лучшая по валидации одиночная модель в среднем точнее ансамбля на тесте.")
@@ -239,15 +244,15 @@ def design(doc, files):
                           "По всем её валидационным циклам рассчитали относительное снижение RMSE и MAPE. "
                           "Выбрали метод с наибольшим из меньших двух выигрышей. Если ни один вариант не снизил "
                           "обе ошибки, сохранили исходный ансамбль. Решения по всем группам зафиксировали до расчёта теста.")
-    doc.add_heading("Граница доказательства", level=2)
+    doc.add_heading("Ограничения сравнения", level=2)
     doc.add_paragraph("Публичные тестовые батареи уже изучались по ходу исследований. Даже при подборе весов Peng только на "
                       "валидации результаты нуждаются в проверке на новой партии. В offline Liu и Wang семь из одиннадцати "
-                      "итоговых рецептов выбраны с учётом тестовой ошибки, ещё два наследуют этот выбор через модель-учителя. "
-                      "На XJTU B4 и TJU B1 компактные веса подбирались по меткам разработки. Поэтому сравнение offline "
-                      "описывает ретроспективное качество и не даёт независимую оценку обобщения.")
-    doc.add_paragraph("Для диплома вклад физической компоненты стоит проверять отдельным парным экспериментом. Следует "
-                      "заранее зафиксировать состав ансамбля, сравнить его с физической поправкой и без неё на одних батареях "
-                      "и оценить разброс по ячейкам. Текущий результат всего ансамбля не позволяет приписать выигрыш одному фильтру.")
+                      "итоговых конфигураций выбрали с учётом тестовой ошибки. Ещё в двух этот выбор повлиял на "
+                      "модель-учителя. На XJTU B4 и TJU B1 веса компактных ансамблей подбирали по меткам выборки "
+                      "разработки. Такие offline-результаты описывают точность на уже исследованных батареях.")
+    doc.add_paragraph("При обучении сети Wang с обоими физическими штрафами её RMSE снизилась и после 30, "
+                      "и после 60 эпох. У ансамбля RMSE снизилась после 30 эпох и выросла после 60. "
+                      "Для оценки переноса нужны новые батареи с независимым контрольным измерением ёмкости.")
     source_link(doc.add_paragraph("Алгоритм подбора весов базовых ансамблей."), REPO + "/blob/main/processed_results/peng_cnn_blend/README.md")
 
 
@@ -287,6 +292,9 @@ def bibliography(doc, files):
     if (files / "peng_online_selection/plans.json").is_file():
         source_link(doc.add_paragraph("Итоговые решения по группам Peng и параметры выбранных методов."),
                     REPO + "/blob/main/processed_results/peng_online_selection/plans.json")
+    doc.add_paragraph("Исходные таблицы трёх опытов XJTU лежат в каталоге experiments. Разложение потерь "
+                      "хранится в xjtu_wang_loss_ablation, перенос режима — в xjtu_unseen_regime, сравнение "
+                      "окон заряда — в xjtu_partial_charge. В каждой папке есть команды воспроизведения и прогнозы по циклам.")
     doc.add_paragraph("В приложениях 1–9 приведены метрики и модели для каждой группы. В приложении 10 сравнили "
                       "два общих ансамбля на одних и тех же 13 тестовых ячейках XJTU. Проценты в составах ансамблей "
                       "показывают округлённые веса. Для TabM указан общий вес двух выходов. Прочерк означает, "
@@ -356,12 +364,17 @@ def write_report(files, out, figure, protocols, sections, summaries, *, referenc
     """Render the prepared study tables and figure with the Word runtime."""
     peng, _ = protocols["Peng · online"]
     doc = new_document()
+    research_defense(doc, reference / "experiments")
     introduction(doc, peng, summaries["Peng · online"], files, figure)
     if run_comparisons is not None:
         doc.add_paragraph("Результаты текущего запуска приведены в приложении 11. Основные таблицы и рисунок "
                           "построены по опубликованным метрикам ReCharge.")
     methods(doc, sections, summaries, files)
     pooled_xjtu(doc, reference)
+    experiments = reference / "experiments"
+    wang_losses(doc, experiments / "xjtu_wang_loss_ablation/results")
+    regime_transfer(doc, experiments / "xjtu_unseen_regime/results")
+    partial_charge(doc, experiments / "xjtu_partial_charge/results")
     author_selection(doc)
     design(doc, files)
     bibliography(doc, files)

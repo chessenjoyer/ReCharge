@@ -191,8 +191,7 @@ def freeze(folder, run):
     bag_members = sorted([*original_names, name])
     bag = cell_bagged_weights(frame[bag_members], y, ids)
     bagged = {k: float(w) for k, w in zip(bag_members, bag) if w > 0}
-    # TabM is a single jointly trained package with two heads. For the new mixtures,
-    # enforce five slots even if the two TabM outputs are counted independently.
+    # TabM's two jointly trained heads each count toward the five-model limit.
     def respect_head_limit(weights, original):
         if name not in weights:
             return original

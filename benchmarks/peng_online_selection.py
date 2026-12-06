@@ -61,20 +61,32 @@ def select(root, out, methods=METHODS):
     summary.to_csv(out / "validation_summary.csv")
 
 
+def load_test_baseline(root):
+    """Match every seed to Peng's raw, seed-0 archive roster and retained cycle counts."""
+    roster = pd.read_csv(root / "selections/peng_test_roster.csv").set_index(["group", "cell"], verify_integrity=True)
+    if len(roster) != 82 or roster.rows.sum() != 68119 or (roster.rows <= 0).any():
+        raise ValueError("Invalid reference test roster")
+    expected = pd.concat([roster.rows] * 5, keys=range(5), names=["seed"]).reorder_levels(KEY).sort_index()
+    baseline = pd.read_csv(root / "peng_cnn_blend/by_cell.csv").query("method == 'selected'")
+    base = baseline.set_index(KEY, verify_integrity=True)[["rows", *METRICS]].sort_index()
+    if not base.rows.equals(expected):
+        raise ValueError("Test batteries, seeds or cycle counts differ from Peng's archive")
+    if not np.isfinite(base[METRICS]).all().all() or (base[METRICS] < 0).any().any():
+        raise ValueError("Invalid baseline test scores")
+    return base
+
+
 def score(root, out):
     plan = json.loads((out / "plans.json").read_bytes())
     summary = pd.read_csv(out / "validation_summary.csv").set_index("group", verify_integrity=True)
-    baseline = pd.read_csv(root / "peng_cnn_blend/by_cell.csv").query("method == 'selected'")
-    base = baseline.set_index(KEY, verify_integrity=True)[["rows", *METRICS]].sort_index()
+    base = load_test_baseline(root)
     if set(plan) != set(summary.index) or set(plan) != set(base.index.get_level_values("group")):
         raise ValueError("Incomplete locked group plan")
-    if any(set(cell.seed) != set(range(5)) for _, cell in baseline.groupby(["group", "cell"])):
-        raise ValueError("A test cell is missing one of the five seeds")
+    if any(plan[g]["method"] != method for g, method in summary.method.items()):
+        raise ValueError("Validation summary and locked plan differ")
     results = base.copy()
     for method, groups in summary.groupby("method"):
         names = groups.index
-        if any(plan[g]["method"] != method for g in names):
-            raise ValueError("Validation summary and locked plan differ")
         if method == "current":
             continue
         configs = json.loads((root / method / "plans.json").read_bytes())

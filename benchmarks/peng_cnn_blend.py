@@ -123,7 +123,7 @@ def parse_args(argv=None):
 
 
 def run(args):
-    """Execute the requested stages with validation plans frozen before test fitting."""
+    """Select weights on validation cells and use the saved weights to score test cells."""
     artifacts = args.artifacts.resolve()
     output = args.output or artifacts / "peng_cnn_blend"
     forecasts = args.forecasts or output / "curves"

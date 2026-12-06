@@ -1,4 +1,4 @@
-"""Prepare pinned paper sources for Liu or the three-component XJTU refit."""
+"""Prepare pinned paper sources for Liu and the XJTU experiments."""
 
 import argparse
 from pathlib import Path
@@ -46,11 +46,24 @@ def sparse_source(destination, url, commit, paths):
             raise ValueError(f"{directory}: expected {commit}, found {head}")
         files = subprocess.check_output([*git, "ls-tree", "-r", "--name-only", commit, "--", *paths],
                                         text=True).splitlines()
-        if (any(not (directory / path).exists() for path in paths)
-                or not files or any(not (directory / name).is_file() for name in files)):
-            raise ValueError(f"{directory}: required files are missing")
+        for path in paths:
+            if not any(name == path or name.startswith(path + "/") for name in files):
+                raise ValueError(f"{directory}: required path missing at {commit}: {path}")
         if subprocess.run([*git, "diff", "--quiet", commit, "--", *paths]).returncode != 0:
+            if any(not (directory / name).exists() for name in files):
+                raise ValueError(f"{directory}: required files are missing or modified")
             raise ValueError(f"{directory}: required files differ from {commit}")
+        missing = [name for name in files if not (directory / name).is_file()]
+        if missing:
+            # An earlier sparse checkout contained only the charge CSVs.
+            entries = subprocess.check_output([*git, "ls-files", "-t", "--", *missing], text=True)
+            skipped = {line[2:] for line in entries.splitlines() if line.startswith("S ")}
+            if set(missing) != skipped:
+                raise ValueError(f"{directory}: required files are missing")
+            subprocess.run([*git, "sparse-checkout", "add", "--", *["/" + p for p in missing]],
+                           check=True)
+            if any(not (directory / name).is_file() for name in missing):
+                raise ValueError(f"{directory}: could not expand the sparse checkout")
 
     if not destination.exists():
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -80,7 +93,8 @@ def sparse_source(destination, url, commit, paths):
 def prepare_xjtu(artifacts):
     sources = artifacts / "article_sources"
     sparse_source(sources / "wang_pinn4soh_full", "https://github.com/wang-fujin/PINN4SOH.git",
-                  WANG_DATA_COMMIT, ["data/XJTU data"])
+                  WANG_DATA_COMMIT, ["data/XJTU data", "Model/__init__.py", "Model/Model.py",
+                                     "utils/__init__.py", "utils/util.py"])
     sparse_source(sources / "peng_srl_soh", "https://github.com/13927/srl-battery-soh.git",
                   XJTU_PENG2026_COMMIT,
                   ["battery_lab/__init__.py", "battery_lab/data_adapters.py", "battery_lab/protocols.py",
@@ -93,7 +107,7 @@ def prepare_xjtu(artifacts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xjtu-refit", type=Path, metavar="ARTIFACTS",
-                        help="Prepare Wang XJTU data and Peng's code and split files for refit_selected")
+                        help="Prepare Wang XJTU CSVs, the Wang PINN source and Peng's code and split files")
     args = parser.parse_args()
     if args.xjtu_refit is None:
         prepare_liu()

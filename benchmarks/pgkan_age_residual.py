@@ -31,7 +31,7 @@ def blend(weights, share):
         return weights.copy()
     if share == 1:
         return {MODEL: 1.}
-    # The spline and booster count as two fitted models; keep at most three old heads.
+    # The spline and booster occupy two of the five ensemble slots.
     keep = sorted(weights, key=weights.get, reverse=True)[:3]
     mass = sum(weights[name] for name in keep)
     return {MODEL: share, **{name: (1-share)*weights[name]/mass for name in keep}}

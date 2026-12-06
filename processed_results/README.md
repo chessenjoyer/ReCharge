@@ -1,6 +1,6 @@
 # Результаты ReCharge
 
-[Основные таблицы RMSE / MAPE](../README.md#recharge-и-результаты-статей) · [Инструкция для воспроизведения](../README.md#воспроизведение) · [Отчёт научному руководителю в Word](../benchmarks/reports/SoH_ensembles_supervisor.docx)
+[Основные таблицы RMSE / MAPE](../README.md#recharge-и-результаты-статей) · [Инструкция для воспроизведения](../README.md#воспроизведение) · [Отчёт научному руководителю в Word](../benchmarks/reports/SoH_ensembles_supervisor_XJTU.docx)
 
 | Протокол | Что содержит итоговая таблица |
 |---|---|

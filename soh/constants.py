@@ -6,6 +6,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROCESSED_RESULTS = PROJECT_ROOT / "processed_results"
+SUPERVISOR_REPORT_NAME = "SoH_ensembles_supervisor_XJTU.docx"
 ARTIFACTS = PROJECT_ROOT / "artifacts"
 LIU_COMMIT = "c8087c41e2a31831f9f6518fb03858c38e711bee"
 AUTHOR_REFIT_COMMITS = {

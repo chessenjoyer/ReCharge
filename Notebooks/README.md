@@ -5,9 +5,9 @@
 | Что разобрать | Ноутбук | Что выполняют ячейки |
 |---|---|---|
 | Сравнение со всеми пятью работами | [Compare_SoH](Compare_SoH.ipynb) | Читают опубликованные в репозитории таблицы, рассчитывают разницу ошибок и число групп, где обе ошибки ниже. |
-| Разбиения Liu и таблица 7.1 PIKAN | [PIKAN_table_7_1](PIKAN_table_7_1.ipynb) | Восстанавливают сравнение из сохранённых данных. Для обучения тех же моделей используйте [полный рефит](../benchmarks/README.md#полное-переобучение). |
-| Какие данные и метрики использовали Liu, Wang, Zhao и Yohannes | [Author_refits](Author_refits.ipynb) | Читают журналы рефитов. При включении флага запускают обучение выбранной сети и показывают метрики нового прогона. |
-| Как обучить Ridge и проверить поправку бустинга на XJTU-2C | [Peng_Ridge_boosting](Peng_Ridge_boosting.ipynb) | Показывают исходный CSV, обучают регрессоры, выбирают вес на валидации и сверяют четыре результата с релизом. |
+| Разбиения Liu и таблица 7.1 PIKAN | [PIKAN_table_7_1](PIKAN_table_7_1.ipynb) | Восстанавливают сравнение из сохранённых данных. Для обучения тех же моделей используйте [инструкцию по переобучению](../benchmarks/README.md#полное-переобучение). |
+| Какие данные и метрики использовали Liu, Wang, Zhao и Yohannes | [Author_refits](Author_refits.ipynb) | Показывают сохранённые результаты обучения. По флагу заново обучают выбранную сеть и рассчитывают её метрики. |
+| Как обучить Ridge и проверить поправку бустинга на XJTU-2C | [Peng_Ridge_boosting](Peng_Ridge_boosting.ipynb) | Показывают исходный CSV, обучают регрессоры, выбирают вес на валидации и сверяют четыре результата с опубликованными значениями. |
 
 ## Запуск
 
@@ -36,8 +36,8 @@ python -m jupyterlab Notebooks/Peng_Ridge_boosting.ipynb
 
 | Протокол | Подготовка данных | Обучение | Результаты |
 |---|---|---|---|
-| Liu PIKAN | [Батареи и циклы таблицы 7.1](../soh/liu/pikan_table71.py) | [Рефит ансамблей](../soh/release/refit_liu.py) | [11 групп](../processed_results/full_refit/liu.csv) |
+| Liu PIKAN | [Батареи и циклы таблицы 7.1](../soh/liu/pikan_table71.py) | [Повторное обучение ансамблей](../soh/release/refit_liu.py) | [11 групп](../processed_results/full_refit/liu.csv) |
 | Wang PINN4SOH | [Загрузчик автора и проверка разбиения](../benchmarks/train_author_soh.py) | [Обучение до лучшей валидационной эпохи](../benchmarks/train_author_soh.py) | [Сравнение на общих циклах](../processed_results/full_suite/online_authors.csv) |
 | Peng | [Чтение CSV, признаки и разбиения](../soh/peng/data.py) | [Подбор моделей](../benchmarks/peng_tuned.py) · [Подбор ансамбля](../benchmarks/peng_online_neural_blends.py) | [Протокол и таблицы](../processed_results/online_neural_blends/README.md) |
 | Zhao PGKAN | [Разбиения Zhao](../benchmarks/pgkan_online.py) | [Авторская сеть](../benchmarks/train_author_soh.py) · [Ансамбли](../benchmarks/pgkan_neural_blends.py) | [Метрики четырёх групп](../processed_results/online_neural_blends/comparisons.csv) |
-| Yohannes IAW-PI-EKAN | [Наборы по химиям](../soh/yohannes/all_chemistries.py) | [Авторская сеть](../soh/yohannes/refit_chemistry_checkpoints.py) · [Ансамбли](../benchmarks/yohannes_online_neural_blends.py) | [Сравнения до и после заряда](../processed_results/yohannes_chemistries/README.md) |
+| Yohannes IAW-PI-EKAN | [Наборы по составу ячеек](../soh/yohannes/all_chemistries.py) | [Авторская сеть](../soh/yohannes/refit_chemistry_checkpoints.py) · [Ансамбли](../benchmarks/yohannes_online_neural_blends.py) | [Сравнения до и после заряда](../processed_results/yohannes_chemistries/README.md) |

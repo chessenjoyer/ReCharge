@@ -9,6 +9,15 @@
 | [benchmarks/reproduce.py](benchmarks/reproduce.py) | Единый пересчёт по сохранённым данным и сверка результатов с публикацией репозитория. |
 | [soh/release/xjtu_readme.py](soh/release/xjtu_readme.py) | Сверяет медианы по пяти seed и строит таблицы для шести режимов XJTU. |
 | [results_analysis_code/xjtu_report.py](results_analysis_code/xjtu_report.py) | Формирует приложение Word с результатами по 13 тестовым батареям. |
+| [results_analysis_code/xjtu_diagnostics_report.py](results_analysis_code/xjtu_diagnostics_report.py) | Собирает таблицы и рисунки для трёх новых разделов отчёта по XJTU. |
+
+## Три отдельных эксперимента XJTU
+
+| Эксперимент | Где обучаются модели | Где проверяется результат |
+|---|---|---|
+| Физические ограничения Wang | [Четыре варианта функции потерь](experiments/xjtu_wang_loss_ablation/run.py) и [контроль при одинаковом числе эпох](experiments/xjtu_wang_loss_ablation/fixed_epochs.py) | [Парные сравнения по батареям и контрольные суммы прогнозов](experiments/xjtu_wang_loss_ablation/score.py) |
+| Перенос между режимами | [Внешнее и внутреннее разбиения](experiments/xjtu_unseen_regime/run.py), [модели](experiments/xjtu_unseen_regime/models.py) и [парная проверка CatBoost](experiments/xjtu_unseen_regime/matched_control.py) | [Аудит батарей, признаков, весов и метрик](experiments/xjtu_unseen_regime/audit.py) |
+| Ранняя зарядка | [Извлечение окон из MAT](experiments/xjtu_partial_charge/extract.py), [сопоставление с Wang и Peng](experiments/xjtu_partial_charge/prepare.py), [обучение и оценка](experiments/xjtu_partial_charge/score.py) | [Проверка влияния будущих отсчётов](experiments/xjtu_partial_charge/check_prefix.py) и [сравнение двух способов чтения MAT](experiments/xjtu_partial_charge/check_reader.py) |
 
 ## Текущие эксперименты Peng online
 

@@ -17,6 +17,10 @@ def release(tmp_path):
                  EXPERIMENT / "results/selection.json", EXPERIMENT / "results/heldout_comparison.csv",
                  EXPERIMENT / "results/heldout_by_seed.csv", Path("experiments/xjtu_pooled/results/plan.json"),
                  Path("experiments/xjtu_pooled_physics/results/comparison.csv"),
+                 Path("experiments/xjtu_wang_loss_ablation/results/summary.csv"),
+                 Path("experiments/xjtu_unseen_regime/results/matched_control_mode.csv"),
+                 Path("experiments/xjtu_partial_charge/results/metrics.csv"),
+                 Path("experiments/xjtu_partial_charge/results/coverage.csv"),
                  Path("processed_results/peng_online_selection/comparison.csv")]:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         copyfile(ROOT / path, tmp_path / path)
@@ -25,6 +29,7 @@ def release(tmp_path):
 
 @pytest.mark.parametrize(("path", "number"), [
     ("README.md", "0,7842"), ("README.md", "0,7542"),
+    ("README.md", "1,7370"), ("README.md", "1,6295"), ("README.md", "5,1111"),
     (EXPERIMENT / "README.md", "0,6902"), (EXPERIMENT / "README.md", "0,6310"),
 ])
 def test_published_xjtu_result_must_match_source(release, path, number):

@@ -2,7 +2,10 @@
 
 import csv
 
-from soh.constants import LIU_CHECKOUT, LIU_SNAPSHOT, PROCESSED_RESULTS, PROJECT_ROOT, TABPFN_V3_CHECKPOINT, YOHANNES_CHECKOUT
+from soh.constants import (
+    LIU_CHECKOUT, LIU_SNAPSHOT, PROCESSED_RESULTS, PROJECT_ROOT, SUPERVISOR_REPORT_NAME,
+    TABPFN_V3_CHECKPOINT, YOHANNES_CHECKOUT,
+)
 
 
 def author_commands(artifacts, output, pgkan, author_device):
@@ -136,6 +139,6 @@ def commands(workspace, output, device, pgkan, author_device="release", include_
         "author_plots": ["benchmarks.plot_full_run", "--authors-only", "--results", published, "--figures", output / "Figures"],
         "supervisor": ["results_analysis_code.supervisor_report", "--results", PROCESSED_RESULTS,
                        "--xjtu-reference", PROJECT_ROOT, "--run-comparisons", published / "online_neural_blends/comparisons.csv",
-                       "--output", output / "SoH_ensembles_supervisor.docx"],
+                       "--output", output / SUPERVISOR_REPORT_NAME],
     })
     return jobs

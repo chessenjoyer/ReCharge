@@ -1,4 +1,4 @@
-"""Regressors for the battery-held-out Peng follow-up experiments."""
+"""Tabular and kernel regressors for SoH estimation on Peng's held-out cells."""
 
 from scipy.linalg import cho_factor, cho_solve
 from scipy.spatial.distance import cdist, pdist
@@ -106,7 +106,7 @@ def radial_pls(x, y, query):
 
 
 def new_predictions(source, query, api, seed, context, nominal, names):
-    """Compute the requested new models; the remaining columns come from cached forecasts."""
+    """Fit the named regressors on source cells and predict SoH for the query cells."""
     models = sorted(set(names).intersection(MODEL_VIEWS))
     if not models:
         return {}

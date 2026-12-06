@@ -1,4 +1,4 @@
-"""Screen full-history corrections around the strong published ReCharge anchors."""
+"""Compare full-history smoothing and ensemble corrections against the saved ReCharge predictions."""
 
 import argparse
 import json
@@ -86,7 +86,7 @@ def run(label, root):
     assert np.isfinite(dev_anchor).all() and np.isfinite(test_anchor).all()
     dev_profile, test_profile = profile(label, frame, test)
     keep = scoreable(frame)
-    # Select the smoother by its worst aggregate/fold change relative to the unchanged anchor.
+    # Combine the pooled error ratio with the worst fold. A ratio of 1 matches the baseline.
     oof = {"anchor": dev_anchor, **transform(frame, dev_anchor, dev_profile)}
     names = tuple(oof)
     judge = Validation(frame.loc[keep].reset_index(drop=True), folds, {name: p[keep] for name, p in oof.items()})

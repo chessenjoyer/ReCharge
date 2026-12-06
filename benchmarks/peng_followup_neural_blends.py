@@ -1,4 +1,4 @@
-"""Rebalance the six similarity follow-ups using the new battery-held-out predictions."""
+"""Fit blend weights and smoothing spans for similarity and sequence models on held-out validation cells."""
 
 import argparse
 import json

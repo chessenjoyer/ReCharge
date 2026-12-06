@@ -11,6 +11,7 @@ import pytest
 
 from soh.peng.data import article_archive, build_features, cell_rows, read_cells, source_bounds, split_paths
 from soh.peng.data import author_api
+from soh.constants import PROCESSED_RESULTS
 
 
 def test_online_archive_masks_and_feature_prefixes(tmp_path):
@@ -21,6 +22,10 @@ def test_online_archive_masks_and_feature_prefixes(tmp_path):
     repo = sources / "peng_srl_soh"
     author = author_api(repo)
     archive, _ = article_archive(repo)
+    roster = pd.read_csv(PROCESSED_RESULTS / "selections/peng_test_roster.csv")
+    published = {(group, cell): record["rows_kept"][cell]
+                 for group, record in archive.items() for cell in record["per_cell"]}
+    assert roster.set_index(["group", "cell"], verify_integrity=True).rows.to_dict() == published
     views = ("raw", "history", "srl", "median5")
     groups = batteries = cycles = 0
     for unit, dataset, batch in author.data.FIT_UNITS:
