@@ -1,6 +1,7 @@
 """Build the supervisor's Word report from the same released scores as the README."""
 
 import argparse
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -68,6 +69,35 @@ def new_document():
     doc.core_properties.author = "ReCharge"
     doc.core_properties.title = "Оценка состояния батарей по началу зарядки"
     return doc
+
+
+def battery_applications(doc):
+    catalog = json.loads(Path(__file__).with_name("battery_applications.json").read_text(encoding="utf-8"))
+    sources = catalog["sources"]
+    for i, section in enumerate(catalog["sections"]):
+        page(doc, section["title"])
+        if i == 0:
+            doc.add_paragraph(catalog["lead"])
+        rows = []
+        cited = set()
+        for dataset, cell, use, relevance, keys in section["rows"]:
+            refs = ", ".join(keys)
+            rows.append([f"{dataset}\n[{refs}]", cell, use, relevance])
+            cited.update(keys)
+        table(doc, ["Набор", "Ячейка", "Применение", "Связь с кикшерингом"],
+              rows, [0.91, 1.80, 1.89, 2.20], size=10, padding=3)
+        p = doc.add_paragraph(style="Caption")
+        p.add_run("Источники").bold = True
+        for index, key in enumerate(sorted(cited, key=int)):
+            if index % 2 == 0:
+                p.add_run().add_break()
+            else:
+                p.add_run("   · ")
+            source_link(p, sources[key]["url"], f'[{key}] {sources[key]["label"]}')
+        if section.get("note"):
+            doc.add_paragraph(section["note"])
+        if i == len(catalog["sections"]) - 1:
+            doc.add_paragraph(catalog["takeaway"])
 
 
 def introduction(doc, peng, overall, files, figure):
@@ -365,6 +395,7 @@ def write_report(files, out, figure, protocols, sections, summaries, *, referenc
     peng, _ = protocols["Peng · online"]
     doc = new_document()
     research_defense(doc, reference / "experiments")
+    battery_applications(doc)
     introduction(doc, peng, summaries["Peng · online"], files, figure)
     if run_comparisons is not None:
         doc.add_paragraph("Результаты текущего запуска приведены в приложении 11. Основные таблицы и рисунок "

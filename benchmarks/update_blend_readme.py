@@ -445,10 +445,29 @@ def papers_overview():
     return overview, "\n".join(lines).strip()
 
 
+def battery_applications():
+    catalog = json.loads((PROJECT_ROOT / "results_analysis_code/battery_applications.json").read_bytes())
+    lines = [catalog["lead"]]
+    for i, section in enumerate(catalog["sections"]):
+        lines += ["", "<details open>" if i == 0 else "<details>", f"<summary>{section['title']}</summary>", "",
+                  "| Датасет | Ячейка | Где используется | Применимость к кикшерингу | Источники |",
+                  "|---|---|---|---|---|"]
+        for dataset, cell, use, relevance, ids in section["rows"]:
+            sources = [catalog["sources"][key] for key in ids]
+            links = " · ".join(f"[{s['label']}]({s['url']})" for s in sources)
+            lines.append(f"| {dataset} | {cell} | {use} | {relevance} | {links} |")
+        if section.get("note"):
+            lines += ["", section["note"]]
+        lines += ["", "</details>"]
+    lines += ["", catalog["takeaway"]]
+    return "\n".join(lines)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
+    update_block(PROJECT_ROOT / "README.md", "battery-applications", battery_applications(), args.check)
     update_xjtu_readmes(PROJECT_ROOT, check=args.check)
     overview, groups = papers_overview()
     update_block(PROJECT_ROOT / "README.md", "article-comparison", overview, args.check)
