@@ -8,6 +8,7 @@ from soh.constants import DEFAULT_SEED
 from soh.blend_selection import select_blend
 
 MEASURES = ("macro_rmse_pp", "macro_mape_pct")
+NEIGHBOR_TOLERANCE = 1e-5
 
 
 def paired_risk(errors, baseline):
@@ -28,20 +29,37 @@ def rank_source_predictions(cells, target, predictions):
 
 
 def predict_fixed_batches(model, x, filler, audit):
-    """Keep the same TabPFN query shape when estimating one or many observations."""
-    predictions, deltas = [], []
+    """Probe each query block and isolate all queries if neighboring rows affect a probe."""
+    if not len(x) or not len(filler):
+        raise ValueError("Expected non-empty queries and training padding")
+
+    def predict(batch):
+        out = np.asarray(model.predict(batch))
+        if out.shape != (len(batch),) or not np.isfinite(out).all():
+            raise ValueError("Expected one finite SoH prediction per query row")
+        return out
+
+    def isolated(row, pos):
+        batch = filler.copy()
+        batch[pos] = row
+        return predict(batch)[pos]
+
+    predictions, delta = [], 0.0
     for start in range(0, len(x), len(filler)):
         values = x[start:start + len(filler)]
         batch = filler.copy()
         batch[:len(values)] = values
-        pred = model.predict(batch)[:len(values)]
-        if audit and start == 0:
+        pred = predict(batch)[:len(values)]
+        if audit and len(values) > 1:
             for pos in sorted({0, len(values) // 2, len(values) - 1}):
-                available = filler.copy()
-                available[pos] = values[pos]
-                deltas.append(abs(float(model.predict(available)[pos]) - float(pred[pos])))
+                difference = float(isolated(values[pos], pos)) - float(pred[pos])
+                delta = max(delta, abs(difference))
         predictions.append(pred)
-    return np.concatenate(predictions), max(deltas, default=0.0)
+    batched = np.concatenate(predictions)
+    if delta > NEIGHBOR_TOLERANCE:
+        safe = np.array([isolated(row, i % len(filler)) for i, row in enumerate(x)])
+        return safe, max(delta, float(np.max(np.abs(safe - batched))))
+    return batched, delta
 
 
 def score_refits(folder, unit, records, test_cells, test_cycles, truth, paper):
@@ -81,7 +99,9 @@ def paired_intervals(records, draws=2000, models=("heldout_blend", "cell_stack")
         ids = np.vstack([np.arange(len(batteries)), ids])
         for (model, metric), values in comparisons.items():
             wide = group.pivot(index="cell", columns=["model", "seed"], values=metric).loc[batteries]
-            if wide.isna().any().any():
+            if (not np.isfinite(wide.to_numpy()).all()
+                    or not {model, reference}.issubset(wide.columns.get_level_values("model"))
+                    or set(wide[model].columns) != set(wide[reference].columns)):
                 raise ValueError("Unpaired test scores cannot be bootstrapped")
             fresh = wide[model].to_numpy()[ids].mean(axis=1)
             base = wide[reference].to_numpy()[ids].mean(axis=1)

@@ -6,7 +6,14 @@
 
 | Файл | Назначение |
 |---|---|
-| [benchmarks/reproduce.py](benchmarks/reproduce.py) | Единый пересчёт по сохранённым данным и сверка результатов с публикацией репозитория. |
+| [recharge/__main__.py](recharge/__main__.py) | Команды reproduce, check и online. |
+| [recharge/reproduction.py](recharge/reproduction.py) | Порядок вычислений и запись результатов. [Старый запуск](benchmarks/reproduce.py) сохранён. |
+| [recharge/protocols.py](recharge/protocols.py) | Единый выбор методов и весов для отчётов. |
+| [recharge/comparisons.py](recharge/comparisons.py) | Сравнения по публикациям и пересчёт архивных результатов. |
+| [recharge/verification.py](recharge/verification.py) | Сверка пересчитанных таблиц и вызов проверок документов. |
+| [soh/peng/online_selection.py](soh/peng/online_selection.py) | Выбор восьми вариантов на валидации, фиксация решения и оценка на тесте. |
+| [experiments/xjtu_online/experiment.py](experiments/xjtu_online/experiment.py) | Пара моделей без метки режима, сглаживание и парная проверка. |
+| [Проверки выпуска](soh/release/check_release.py) | [Общие функции](soh/release/check_common.py), [Liu](soh/release/check_liu.py), [NCM](soh/release/check_ncm.py), [Peng](soh/release/check_peng.py), [запуски](soh/release/check_runs.py) и [документы](soh/release/check_documents.py). |
 | [soh/release/xjtu_readme.py](soh/release/xjtu_readme.py) | Сверяет медианы по пяти seed и строит таблицы для шести режимов XJTU. |
 | [results_analysis_code/xjtu_report.py](results_analysis_code/xjtu_report.py) | Формирует приложение Word с результатами по 13 тестовым батареям. |
 | [results_analysis_code/xjtu_diagnostics_report.py](results_analysis_code/xjtu_diagnostics_report.py) | Собирает таблицы и рисунки для трёх новых разделов отчёта по XJTU. |

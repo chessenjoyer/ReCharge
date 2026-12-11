@@ -25,7 +25,7 @@ def test_library_imports_do_not_depend_on_commands():
                 # Peng's pinned upstream repository owns this external module.
                 if name.startswith("experiments.bexp50_linear_baseline"):
                     continue
-                assert name.split(".")[0] not in {"benchmarks", "experiments", "results_analysis_code"}
+                assert name.split(".")[0] not in {"benchmarks", "experiments", "results_analysis_code", "recharge"}
             deps.update(imports & modules.keys())
     assert len(tuple(TopologicalSorter(dependencies).static_order())) == len(modules)
 

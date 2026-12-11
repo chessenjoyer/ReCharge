@@ -1,0 +1,15 @@
+{
+  "blind": {
+    "lag": 0,
+    "span": 3
+  },
+  "blind_weights": {
+    "catboost": 0.43,
+    "tabpfn": 0.57
+  },
+  "published": {
+    "lag": 0,
+    "span": 1
+  },
+  "validation_sha256": "75e73b9f8e9bfd5083ae59f261458bd4b9443a8f60a529b2d3795380d6e148fa"
+}

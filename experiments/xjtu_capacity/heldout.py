@@ -41,8 +41,8 @@ def score(components, output):
     expected = {f"{m}__s{s}" for m in changed_names for s in SEEDS}
     if set(changed) != expected or not np.isfinite(changed.to_numpy()).all():
         raise ValueError("Incomplete or unexpected refit predictions")
-    if (base.target <= 0).any():
-        raise ValueError("All test cycles must have a positive reference SoH")
+    if not np.isfinite(base.target).all() or (base.target <= 0).any():
+        raise ValueError("All test cycles must have a finite positive reference SoH")
     forecasts = base[["target"]].copy()
     for seed in SEEDS:
         suffix = f"__s{seed}"

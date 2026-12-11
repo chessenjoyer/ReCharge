@@ -123,50 +123,80 @@ def update_block(path, marker, body, check):
         path.write_text(before + start + block + end + after, encoding="utf-8", newline="\n")
 
 
-def _previous_summary(repo, rows, validation):
-    groups = [r.group for r in rows]
-    comparison = _groups(_read(repo / "experiments/xjtu_pooled_physics/results/comparison.csv"), groups)
-    separate = _groups([r for r in _read(repo / "processed_results/peng_online_selection/comparison.csv")
-                        if r["group"].startswith("XJTU-")], groups)
-    tests = []
-    for group, heldout in zip(groups, rows):
-        row = comparison[group]
-        scores = (_pair(row, "release_"), _pair(row, "test_"), _pair(row, "shared_"))
-        if any(not math.isclose(x, y, abs_tol=1e-12) for x, y in zip(scores[2], heldout[3:5])):
-            raise ValueError(f"Previous XJTU test result differs for {group}")
-        tests.append(scores)
-    avg = list(map(_mean_pairs, zip(*tests)))
-    val = [_mean_pairs([_pair(separate[g], "val_selected_") for g in groups]),
-           _mean_pairs([_pair(comparison[g], "val_") for g in groups]), validation]
-    best_val, best_test = tuple(map(min, zip(*val))), tuple(map(min, zip(*avg)))
-    lines = [
-        f"На {sum(r.cells for r in rows)} тестовых батареях ({_count(sum(r.cycles for r in rows))} циклов) "
-        f"у единого ансамбля средняя RMSE ниже на **{_gain(avg[0][0], avg[2][0])}**, "
-        f"а MAPE — на **{_gain(avg[0][1], avg[2][1])}** по сравнению с раздельным обучением. "
-        f"Обе ошибки снизились в {sum(_wins(a, c) for a, _, c in tests)} из {len(rows)} режимов.",
-        "", "| Обучение базовых моделей | Веса ансамбля | Валидация, RMSE / MAPE | Тест, RMSE / MAPE | Снижение тестовой RMSE | Снижение тестовой MAPE |",
-        "|---|---|---:|---:|---:|---:|",
-    ]
-    for i, label in enumerate(["Отдельно по режимам | Свои для каждого режима",
-                               "Вместе на шести режимах | Свои для каждого режима",
-                               "Вместе на шести режимах | Единые для всех режимов"]):
-        gains = [_gain(a, b) for a, b in zip(avg[0], avg[i])] if i else ["База", "База"]
-        lines.append(f"| {label} | {_highlight(val[i], best_val)} | {_highlight(avg[i], best_test)} | {' | '.join(gains)} |")
-    lines.extend(["", "<details>", "<summary>Тестовые ошибки по всем шести режимам XJTU</summary>", "",
-                  "| Режим | Раздельное обучение, RMSE / MAPE | Единый ансамбль, RMSE / MAPE | Снижение RMSE | Снижение MAPE |", "|---|---:|---:|---:|---:|"])
-    exceptions = []
+def _same_scores(left, right):
+    return all(math.isclose(x, y, abs_tol=1e-12) for x, y in zip(left, right, strict=True))
+
+
+def _training_summary(repo, rows, selection):
     roster = _roster(repo)
-    for heldout, (old, _, new) in zip(rows, tests):
-        group = heldout.group
-        best = tuple(map(min, zip(old, new)))
-        gains = " | ".join(_gain(a, b) for a, b in zip(old, new))
-        lines.append(f"| {group.removeprefix('XJTU-')} | {_highlight(old, best)} | {_highlight(new, best)} | {gains} |")
-        if _wins(new, old):
-            cells = ", ".join(roster[group]["test"])
-            exceptions.append(f"В режиме **{group}** раздельный ансамбль дал меньшие ошибки. "
-                              f"На батареях {cells} (число циклов — {_count(heldout.cycles)}) RMSE / MAPE составили "
-                              f"**{_display(old)}** у раздельного ансамбля и {_display(new)} у единого.")
-    return "\n".join([*lines, "", "</details>", *["\n" + note for note in exceptions]])
+    separate = _groups([r for r in _read(repo / "processed_results/peng_online_selection/comparison.csv")
+                        if r["group"].startswith("XJTU-")], roster)
+    pooled = _groups(_read(repo / "experiments/xjtu_capacity/results/selected_by_group.csv"), roster)
+    previous = _groups(_read(repo / "experiments/xjtu_pooled_physics/results/comparison.csv"), roster)
+    results = []
+    for row in rows:
+        group = row.group
+        reference = separate[group]
+        if int(pooled[group]["cells_total"]) != len(roster[group]["development"]):
+            raise ValueError(f"Inconsistent validation coverage for {group}")
+        old_test = _pair(reference, "test_selected_")
+        if not (_same_scores(_pair(previous[group], "release_"), old_test)
+                and _same_scores(_pair(previous[group], "shared_"), row[3:5])):
+            raise ValueError(f"Inconsistent XJTU test results for {group}")
+        results.append((_pair(reference, "val_selected_"), _pair(pooled[group], "selected_"),
+                        old_test, row[5:]))
+    averages = tuple(map(_mean_pairs, zip(*results)))
+    if not _same_scores(_pair(selection["selected"]), averages[1]):
+        raise ValueError("Incorrect mean XJTU validation metrics")
+
+    wins = sum(_wins(old, new) for _, _, old, new in results)
+    gains = tuple(_gain(old, new) for old, new in zip(*averages[2:]))
+    lines = [
+        f"На {sum(r.cells for r in rows)} тестовых ячейках ({_count(sum(r.cycles for r in rows))} циклов) "
+        f"общий ансамбль после подбора конфигураций снизил среднюю RMSE на **{gains[0]}**, "
+        f"а MAPE на **{gains[1]}** относительно раздельных ансамблей. "
+        f"Обе ошибки снизились в {wins} из {len(rows)} режимов.",
+        "",
+        "| Режим (ячеек в тесте) | Валидация, раздельный | Валидация, общий | Тест, раздельный | Тест, общий | Снижение на тесте, RMSE / MAPE |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    labels = [f"{r.group.removeprefix('XJTU-')} ({r.cells})" for r in rows]
+    for label, (val_sep, val_shared, old, new) in zip([*labels, "**Среднее**"], [*results, averages]):
+        columns = []
+        for pair in [(val_sep, val_shared), (old, new)]:
+            best = tuple(map(min, zip(*pair)))
+            columns.extend(_highlight(score, best) for score in pair)
+        changes = " / ".join(_gain(x, y) for x, y in zip(old, new))
+        lines.append(f"| {label} | {' | '.join(columns)} | {changes} |")
+    return "\n".join(lines)
+
+
+def _selection_summary(repo, selection):
+    weights = selection["weights"]
+    names = {"tabpfn": "TabPFN", "mlp": "MLP", "wang_pinn4soh": "Wang PINN4SOH",
+             "filter_catboost": "CatBoost", "rbf_trend": "RBF"}
+    original = json.loads((repo / "experiments/xjtu_pooled_physics/results/weights.json").read_bytes())["groups"]
+    roster = _roster(repo)
+    if (weights.keys() != names.keys() or not math.isclose(sum(weights.values()), 1)
+            or any(w <= 0 for w in weights.values()) or selection["external_test_scored"]
+            or selection["cells"] != sum(len(split["development"]) for split in roster.values())
+            or any(original[g]["shared"] != weights for g in roster)):
+        raise ValueError("Invalid shared ensemble or weights differ from the validation recipe")
+    components = ", ".join(f"{name} {weights[key]:.0%}" for key, name in names.items())
+    tagged = sum(w for key, w in weights.items() if key != "wang_pinn4soh")
+    return (
+        f"**Состав общего ансамбля.** {components}. На {selection['cells']} ячейках разработки проверили "
+        f"{selection['n_models']} моделей и ещё {selection['n_alternatives']} вариант их настройки. "
+        f"После выбора весов сравнили {selection['combinations']} сочетания настроек пяти компонентов. "
+        "Веса и настройки выбрали только по валидации. "
+        "[Состав и параметры](experiments/xjtu_capacity/results/selection.json) · "
+        "[Оценки по режимам](experiments/xjtu_capacity/results/selected_by_group.csv) · "
+        "[Тест до и после настройки](experiments/xjtu_capacity/README.md#сравнение-на-13-тестовых-батареях)\n\n"
+        f"**Когда режим неизвестен.** TabPFN, MLP, CatBoost и RBF ({tagged:.0%} веса) получают шесть "
+        "бинарных индикаторов режима (one-hot). Для выбора раздельного ансамбля тоже нужен режим. "
+        "Обе схемы требуют этой информации при прогнозе. "
+        "[Отдельный эксперимент без метки режима](experiments/xjtu_online/README.md)."
+    )
 
 
 def _study_results(repo):
@@ -223,16 +253,11 @@ def _study_results(repo):
 def update_xjtu_readmes(repo, check):
     *rows, avg = heldout_rows(repo)
     selection = json.loads((repo / "experiments/xjtu_capacity/results/selection.json").read_bytes())
-    before, after = _pair(selection["baseline"]), _pair(selection["selected"])
     root = repo / "README.md"
+    summary = _training_summary(repo, rows, selection)
+    overview = _selection_summary(repo, selection)
     update_block(root, "xjtu-studies", _study_results(repo), check)
-    update_block(root, "xjtu-training", _previous_summary(repo, rows, before), check)
-    overview = (f"На {selection['cells']} батареях разработки сравнили настройки для {selection['n_models']} моделей. "
-                f"Число альтернативных конфигураций — {selection['n_alternatives']}. Веса общего ансамбля зафиксировали. Средние валидационные RMSE / MAPE "
-                f"изменились с **{_display(before)}** до **{_display(after)}**. На тех же {avg.cells} тестовых батареях "
-                f"ошибки изменились с **{_display(avg[3:5])}** до **{_display(avg[5:])}**. {_findings(rows)} "
-                "[Тест по шести режимам, состав и веса](experiments/xjtu_capacity/README.md#сравнение-на-13-тестовых-батареях) · "
-                "[Валидация всех моделей](experiments/xjtu_capacity/TABLES.md).")
+    update_block(root, "xjtu-training", summary, check)
     update_block(root, "xjtu-capacity", overview, check)
     lines = [f"На {_count(avg.cycles)} тестовых циклах снижение средней RMSE составило **{_gain(avg.previous_rmse, avg.selected_rmse, 2)}**, "
              f"MAPE — **{_gain(avg.previous_mape, avg.selected_mape, 2)}** относительно прежнего общего ансамбля. {_findings(rows)} "

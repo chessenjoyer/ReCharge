@@ -38,7 +38,7 @@ def align(candidate, frame):
     return aligned
 
 
-def combined_forecasts(results, validation):
+def combined_forecasts(results, validation, *, include_blind=False):
     kind = "validation" if validation else "test"
     frame = pd.read_csv(results / f"{kind}_predictions.csv.gz").set_index(KEY, verify_integrity=True).sort_index()
     filename = "tabpfn_validation_predictions.csv.gz" if validation else "tabpfn_predictions.csv.gz"
@@ -47,11 +47,13 @@ def combined_forecasts(results, validation):
     np.testing.assert_allclose(frame.target, tabpfn.target, rtol=0, atol=1e-9)
     if validation:
         np.testing.assert_array_equal(frame.fold, tabpfn.fold)
+    modes = ("pooled_tagged", "pooled_blind") if include_blind else ("pooled_tagged",)
     for suffix in ([""] if validation else [f"__s{i}" for i in range(5)]):
-        prediction = tabpfn["pooled_tagged" + suffix]
-        if not np.isfinite(prediction).all():
-            raise ValueError(f"Missing pooled TabPFN prediction in {filename}")
-        frame["pooled_tagged__tabpfn" + suffix] = prediction
+        for mode in modes:
+            prediction = tabpfn[mode + suffix]
+            if not np.isfinite(prediction).all():
+                raise ValueError(f"Missing pooled TabPFN prediction in {filename}")
+            frame[mode + "__tabpfn" + suffix] = prediction
     return frame
 
 

@@ -29,7 +29,10 @@ tabpfn = ["tabpfn==10.0.0", "filelock>=3,<4"]
 tabm = ["tabm==0.0.3", "rtdl-num-embeddings==0.0.12"]
 
 [tool.setuptools]
-packages = ["recharge_baseline", "soh", "soh.liu", "soh.peng", "soh.xjtu", "soh.yohannes", "soh.release"]
+packages = [
+    "recharge", "recharge_baseline", "soh", "soh.liu", "soh.peng",
+    "soh.xjtu", "soh.yohannes", "soh.release",
+]
 
 [tool.setuptools.package-dir]
 recharge_baseline = "Model/recharge_baseline"

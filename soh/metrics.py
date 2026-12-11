@@ -4,14 +4,24 @@ import numpy as np
 import pandas as pd
 
 
-def pooled_scores(target, prediction):
-    """RMSE in SoH percentage points and MAPE in percent over paired cycle forecasts."""
+def _checked_pair(target, prediction, cells=None):
+    indices = [part.index for part in (cells, target, prediction) if isinstance(part, pd.Series)]
+    if any(not idx.equals(indices[0]) for idx in indices[1:]):
+        raise ValueError("Battery IDs, targets and forecasts have different row indices")
     truth = np.asarray(target, dtype=float)
     forecast = np.asarray(prediction, dtype=float)
     if truth.ndim != 1 or truth.shape != forecast.shape or not len(truth):
         raise ValueError("Expected a non-empty pair of aligned one-dimensional arrays")
-    if not (np.isfinite(truth).all() and np.isfinite(forecast).all() and (truth > 0).all()):
-        raise ValueError("Pooled scores require finite forecasts and finite positive SoH labels")
+    if not np.isfinite(forecast).all():
+        raise ValueError("Non-finite SoH predictions")
+    if not np.isfinite(truth).all() or (truth <= 0).any():
+        raise ValueError("Scoring requires finite positive SoH labels on every row")
+    return truth, forecast
+
+
+def pooled_scores(target, prediction):
+    """RMSE in SoH percentage points and MAPE in percent over paired cycle forecasts."""
+    truth, forecast = _checked_pair(target, prediction)
     error = forecast - truth
     return 100 * np.sqrt(np.mean(error**2)), 100 * np.mean(np.abs(error) / truth)
 
@@ -30,31 +40,25 @@ def pool_error_summaries(parts):
 
 
 def summarize(cells, y, prediction):
-    indices = [part.index for part in (cells, y, prediction) if isinstance(part, pd.Series)]
-    if any(not idx.equals(indices[0]) for idx in indices[1:]):
-        raise ValueError("Battery IDs, targets and forecasts have different row indices")
-    cells, y, prediction = np.asarray(cells), np.asarray(y), np.asarray(prediction)
-    if y.ndim != 1 or y.shape != prediction.shape or y.shape != cells.shape:
+    """Average per-cell scores over exactly the supplied battery-cycle pairs."""
+    y, prediction = _checked_pair(y, prediction, cells)
+    cells = np.asarray(cells)
+    if y.shape != cells.shape:
         raise ValueError("Expected aligned one-dimensional battery IDs, targets and forecasts")
     if pd.isna(cells).any():
         raise ValueError("Missing battery ID for macro scores")
-    if not np.isfinite(prediction).all():
-        raise ValueError("Non-finite SoH predictions")
-    keep = np.isfinite(y) & (y > 0)
-    error = prediction[keep].astype(float) - y[keep]
-    if not keep.any():
-        raise ValueError("No finite positive SoH labels to score")
+    error = prediction - y
     per_cell = pd.DataFrame({
-        "cell": cells[keep],
+        "cell": cells,
         "squared_error": error ** 2,
-        "relative_error": np.abs(error) / y[keep],
+        "relative_error": np.abs(error) / y,
     }).groupby("cell", sort=True).agg(rows=("squared_error", "size"),
                                     mse=("squared_error", "mean"),
                                     mape_pct=("relative_error", "mean"))
     per_cell["rmse_pp"] = 100 * np.sqrt(per_cell.pop("mse"))
     per_cell["mape_pct"] *= 100
     metrics = {
-        "scored_rows": int(keep.sum()),
+        "scored_rows": len(y),
         "macro_rmse_pp": float(per_cell.rmse_pp.mean()),
         "macro_mape_pct": float(per_cell.mape_pct.mean()),
     }

@@ -362,7 +362,7 @@ def appendix(doc, protocols):
 def prepare_inputs(files, figure):
     """Build the same group scores and figure that accompany the public benchmark."""
     from benchmarks.plot_supervisor import plot_gain
-    from benchmarks.update_blend_readme import REPORT_SECTIONS, overall_scores, report_protocols
+    from recharge.protocols import REPORT_SECTIONS, overall_scores, report_protocols
 
     protocols = report_protocols(files)
     peng, _ = protocols["Peng · online"]

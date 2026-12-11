@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 from math import comb
+from os import environ
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -589,7 +590,7 @@ PLOT_BENCHMARK_TRACE_COHORTS = ('XJTU_B2', 'XJTU_B6')
 
 REFRESH_NOTEBOOK_DEFAULT = PROCESSED_RESULTS.parent / 'Notebooks' / 'PIKAN_table_7_1.ipynb'
 
-SOURCES_ROOT = Path('artifacts/article_sources/pikan')
+SOURCES_ROOT = Path(environ.get("RECHARGE_ARTIFACTS", ARTIFACTS)) / "article_sources/pikan"
 SOURCES_SOURCE_FILES = (
     'Model/efficient_kan.py',
     'Model/PIKAN_opt.py',

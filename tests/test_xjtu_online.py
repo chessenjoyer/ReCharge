@@ -1,0 +1,67 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from experiments.xjtu_online import experiment as online
+
+
+def observations():
+    index = pd.MultiIndex.from_tuples(
+        [("A", "1", 1), ("A", "1", 3), ("A", "1", 4), ("A", "2", 1), ("A", "2", 2)],
+        names=online.KEY,
+    )
+    return pd.Series([1., .9, .8, .7, .85], index=index)
+
+
+@pytest.mark.parametrize("lag", [0, 0.5, 1])
+def test_smoothing_uses_only_the_prefix_of_each_battery(lag):
+    values = observations()
+    full = online.smooth(values, 3, lag)
+    for stop in range(1, len(values) + 1):
+        pd.testing.assert_series_equal(online.smooth(values.iloc[:stop], 3, lag), full.iloc[:stop])
+    assert full.iloc[3] == values.iloc[3]
+    if lag == 0:
+        np.testing.assert_allclose(full, [1., .95, .875, .7, .775])
+
+
+@pytest.mark.parametrize("order", [[1, 0], [1, 1]])
+def test_wrong_cycle_order_is_rejected(order):
+    with pytest.raises(ValueError, match="ordered"):
+        online.smooth(observations().iloc[order], 3, 0)
+
+
+def test_validation_recipe_is_verified_before_reading_test(tmp_path, monkeypatch):
+    (tmp_path / "plan.json").write_text(json.dumps({"span": 9}))
+    monkeypatch.setattr(online, "selection", lambda: ({"span": 1}, None))
+    monkeypatch.setattr(online, "_controls", lambda _: pytest.fail("opened test data"))
+    with pytest.raises(ValueError, match="validation-only"):
+        online.score(tmp_path)
+
+
+def test_cell_resampling_reproduces_the_reported_difference():
+    root = Path(online.__file__).parent / "results"
+    cells = pd.read_csv(root / "test_cells.csv")
+    macro = pd.read_csv(root / "comparison.csv", index_col="group").loc["macro"]
+    changes = online.paired_changes(cells, draws=40).set_index("metric")
+    for metric in online.METRICS:
+        expected = macro["blind_filtered_" + metric] - macro["blind_" + metric]
+        assert changes.at[metric, "delta"] == pytest.approx(expected)
+
+
+def test_readme_uses_paired_runs_and_the_validation_winner(tmp_path):
+    from shutil import copytree
+
+    from recharge.verification import check_online_table
+    from soh.constants import PROJECT_ROOT
+
+    location = "experiments/xjtu_online/results"
+    copytree(PROJECT_ROOT / location, tmp_path / location)
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    (tmp_path / "README.md").write_text(readme, encoding="utf-8")
+    check_online_table(tmp_path)
+    (tmp_path / "README.md").write_text(readme.replace("0,8532", "0,1111"), encoding="utf-8")
+    with pytest.raises(ValueError, match="blind_filtered"):
+        check_online_table(tmp_path)
