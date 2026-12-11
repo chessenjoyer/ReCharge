@@ -4,6 +4,7 @@ import pytest
 
 from experiments.xjtu_balance import compare
 from experiments.xjtu_balance.kernel import history
+from experiments.xjtu_balance.observer import observer
 from experiments.xjtu_balance.signals import INDEX, design, paired_rows
 
 
@@ -28,6 +29,7 @@ def test_design_is_invariant_to_future_charges(cut):
     assert np.isfinite(x).all()
     np.testing.assert_allclose(x[:cut], short, atol=1e-12, rtol=0)
     np.testing.assert_allclose(history(x)[:cut], history(short), atol=1e-12, rtol=0)
+    np.testing.assert_allclose(observer(x)[:cut], observer(short), atol=1e-12, rtol=0)
 
 
 def test_weights_use_percentage_points():
@@ -53,7 +55,7 @@ def test_validation_never_reads_test_files(monkeypatch):
 
 
 def test_changed_weights_block_test(monkeypatch, tmp_path):
-    monkeypatch.setattr(compare, "select", lambda frame: ({"ok": True}, None))
+    monkeypatch.setattr(compare, "select", lambda frame: ({"ok": True, "shape": {}}, None))
     monkeypatch.setattr(compare, "predictions", lambda validation: None)
     (tmp_path / "weights.json").write_text("{}")
     with pytest.raises(ValueError, match="weights"):

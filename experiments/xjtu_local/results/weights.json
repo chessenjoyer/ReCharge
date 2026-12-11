@@ -1,0 +1,32 @@
+{
+  "XJTU-2C": {
+    "catboost": 0.0,
+    "curve": 0.23,
+    "extra": 0.77
+  },
+  "XJTU-3C": {
+    "catboost": 0.0,
+    "curve": 0.63,
+    "extra": 0.37
+  },
+  "XJTU-R2.5": {
+    "catboost": 0.2,
+    "curve": 0.57,
+    "extra": 0.23
+  },
+  "XJTU-R3": {
+    "catboost": 0.0,
+    "curve": 0.6,
+    "extra": 0.4
+  },
+  "XJTU-RW": {
+    "catboost": 0.37,
+    "curve": 0.09,
+    "extra": 0.54
+  },
+  "XJTU-satellite": {
+    "catboost": 0.07,
+    "curve": 0.28,
+    "extra": 0.65
+  }
+}

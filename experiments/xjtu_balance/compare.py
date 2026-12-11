@@ -33,7 +33,8 @@ def predictions(validation):
     else:
         df = stream.filter(regex=r"^blind__").rename(columns=lambda c: c.replace("blind__", "stream__"))
     for folder, name, model in ((KERNEL, suffix, "kernel"), (BOOST_BLIND, suffix, "boost"),
-                                (OUT, suffix, None), (OUT, "krr_" + suffix, "krr")):
+                                (OUT, suffix, None), (OUT, "krr_" + suffix, "krr"),
+                                (OUT, "observer_" + suffix, "observer")):
         data = load(folder / name)
         pd.testing.assert_index_equal(df.index, data.index)
         if validation:
@@ -81,6 +82,11 @@ def select(df):
                 weights, (rmse, mape) = optimize(df.target, table, names)
                 trials.append(dict(scenario=scenario, span=span, weights=json.dumps(weights, sort_keys=True),
                                    rmse_pp=rmse, mape_pct=mape, criterion=rmse + mape))
+    for names in (("balance", "observer", "krr"), ("balance", "observer", "trees"),
+                  ("observer", "trees", "krr")):
+        weights, (rmse, mape) = optimize(df.target, df, names)
+        trials.append(dict(scenario="shape", span=1, weights=json.dumps(weights, sort_keys=True),
+                           rmse_pp=rmse, mape_pct=mape, criterion=rmse + mape))
     trials = pd.DataFrame(trials)
     for scenario, frame in trials.groupby("scenario"):
         best = frame.loc[frame.criterion.idxmin()]
@@ -93,7 +99,7 @@ def apply_plan(frame, plan):
     for seed in range(5):
         suffix = f"__s{seed}"
         base = {name: frame[name + suffix] for name in
-                ("stream", "kernel", "boost", "counted", "balance", "direct", "trees", "krr")}
+                ("stream", "kernel", "boost", "counted", "balance", "direct", "trees", "krr", "observer")}
         base["stream"] = smooth(base["stream"], 3, 0)
         for group, rule in plan.items():
             blend = sum(frame[name + suffix] * (w / 100) for name, w in rule["weights"].items())
@@ -109,8 +115,16 @@ def evaluate(output, plan):
     reference = load(BOOST / "test.csv.gz")
     _check_roster(reference, "test")
     pd.testing.assert_index_equal(estimates.index, reference.index)
-    records = []
+    records, slices = [], []
     for seed, table in forecasts.items():
+        present = estimates.trace_available.astype(bool)
+        for label, mask in (("under_1.5_Ah", present & (table.counted < .75)),
+                            ("at_least_1.5_Ah", present & (table.counted >= .75)), ("missing", ~present)):
+            if mask.any():
+                errors = table[mask].sub(reference.target[mask], axis=0).abs()
+                for name, mae in errors.mean().items():
+                    slices.append(dict(model=name, seed=seed, charge=label, rows=len(errors),
+                                       cells=errors.index.get_level_values("cell").nunique(), mae_pp=100 * mae))
         for group, rows in table.groupby(level="group"):
             y = reference.target.loc[rows.index]
             for name in table.columns:
@@ -125,15 +139,18 @@ def evaluate(output, plan):
     summary.loc["macro"] = summary.mean()
     cells.to_csv(output / "cells.csv", index=False)
     summary.to_csv(output / "comparison.csv")
+    pd.DataFrame(slices).groupby(["charge", "rows", "cells", "model"]).mae_pp.median().unstack().to_csv(
+        output / "charge_amount.csv")
     intervals = []
     for name, baseline in (("wang16", "stream"), ("trace", "stream"), ("trace", "trees"),
-                           ("balance", "direct"), ("trace", "wang16")):
+                           ("balance", "direct"), ("trace", "wang16"), ("shape", "trace"),
+                           ("shape", "wang16"), ("shape", "trees")):
         data = cells[cells.model.isin([baseline, name])].copy()
         data["model"] = data.model.map({baseline: "blind", name: "blind_filtered"})
         intervals.append(paired_changes(data).assign(model=name, reference=baseline))
     pd.concat(intervals).to_csv(output / "intervals.csv", index=False)
     print("Charge traces available:", int(estimates.trace_available.sum()), "/", len(estimates))
-    print(summary.filter(regex="^(wang16|stream|trace|peng)_").round(5).to_string())
+    print(summary.filter(regex="^(wang16|stream|trace|shape|peng)_").round(5).to_string())
 
 
 def replay(stage, output):
@@ -141,14 +158,17 @@ def replay(stage, output):
     with threadpool_limits(limits=1):
         plan, trials = select(predictions(True))
     lock = output / "weights.json"
+    shape_lock = output / "shape.json"
+    shape = plan.pop("shape")
     if stage in ("all", "select"):
         locked(lock, plan)
+        locked(shape_lock, shape)
         trials.to_csv(output / "validation_grid.csv", index=False)
         print(trials.loc[trials.groupby("scenario").criterion.idxmin()].to_string(index=False), flush=True)
     if stage in ("all", "score"):
-        if json.loads(lock.read_bytes()) != plan:
+        if json.loads(lock.read_bytes()) != plan or json.loads(shape_lock.read_bytes()) != shape:
             raise ValueError("The weights do not match validation")
-        evaluate(output, plan)
+        evaluate(output, {**plan, "shape": shape})
 
 
 if __name__ == "__main__":
