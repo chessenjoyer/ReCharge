@@ -4,6 +4,8 @@
 
 ## Как читать код
 
+В [сравнении на метках Peng](experiments/xjtu_local/README.md) проверьте хеши контекстов и веса по режимам. Если режим неизвестен, начните с [потоков данных](experiments/xjtu_balance/README.md), затем посмотрите [поправку по форме зарядки](experiments/xjtu_balance/observer.py) и [подбор ансамбля](experiments/xjtu_balance/compare.py). Вложенные папки `local/` и `balance/` содержат отдельные таблицы этих серий.
+
 Для нового опыта откройте [входы одной ячейки](experiments/xjtu_stream/model.py), [обучение](experiments/xjtu_stream/run.py), [выбор фильтра и оценку](experiments/xjtu_stream/evaluate.py), затем [сравнение на строках Peng](experiments/xjtu_stream/matched.py). Результаты и команды переобучения собраны в [руководстве по XJTU](experiments/xjtu_stream/README.md).
 
 1. [Команды](recharge/__main__.py) принимают параметры. [Сценарий воспроизведения](recharge/reproduction.py) вызывает расчёт Peng и XJTU, сверяет файлы и записывает проверенные таблицы в `runs/`. Старый запуск `python -m benchmarks.reproduce` вызывает тот же сценарий.

@@ -27,13 +27,21 @@ def main(argv=None):
 
         check_release()
     elif args.command == "online":
+        from experiments.xjtu_balance import compare
+        from experiments.xjtu_local import blend
         from experiments.xjtu_stream.evaluate import replay
         from experiments.xjtu_stream.matched import main as matched
+        from recharge.verification import verify_outputs
 
         stages = ("select", "score") if args.stage == "all" else (args.stage,)
         for stage in stages:
             replay(stage, args.output)
             matched(stage, args.output)
+        for folder, workflow in (("balance", compare), ("local", blend)):
+            output = args.output / folder
+            workflow.replay(args.stage, output)
+            if args.stage != "select":
+                verify_outputs(output, workflow.OUT, ["weights.json", "comparison.csv", "intervals.csv"])
 
 
 if __name__ == "__main__":

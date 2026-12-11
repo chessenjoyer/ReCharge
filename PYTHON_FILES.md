@@ -7,6 +7,10 @@
 | Файл | Назначение |
 |---|---|
 | [recharge/__main__.py](recharge/__main__.py) | Команды reproduce, check и online. |
+| [Сигналы XJTU](experiments/xjtu_balance/signals.py) и [аудит](experiments/xjtu_balance/audit.py) | Привязка записей по ходу зарядки и независимая проверка принятого заряда. |
+| [Поправка по напряжению](experiments/xjtu_balance/observer.py) и [нейронная сеть](experiments/xjtu_balance/experiment.py) | Оценка SoH по форме кривой и интегралу тока. |
+| [Сравнение](experiments/xjtu_balance/compare.py) и [перенос](experiments/xjtu_balance/transfer.py) | Выбор весов, расчёт ошибок и проверка на исключённом профиле нагрузки. |
+| [ExtraTrees](experiments/xjtu_local/experiment.py) и [ансамбль](experiments/xjtu_local/blend.py) | Отдельное обучение на выборках Peng. |
 | [experiments/xjtu_stream/model.py](experiments/xjtu_stream/model.py) | Обновление состояния ячейки, нормировка и обучение сети. |
 | [experiments/xjtu_stream/run.py](experiments/xjtu_stream/run.py) | Выбор сети на 42 ячейках, обучение и поштучный прогноз на 13 тестовых ячейках. |
 | [experiments/xjtu_stream/evaluate.py](experiments/xjtu_stream/evaluate.py) | Настройка сглаживания и веса CatBoost, сравнение общих моделей. |
