@@ -7,6 +7,12 @@
 | Файл | Назначение |
 |---|---|
 | [recharge/__main__.py](recharge/__main__.py) | Команды reproduce, check и online. |
+| [experiments/xjtu_stream/model.py](experiments/xjtu_stream/model.py) | Обновление состояния ячейки, нормировка и обучение сети. |
+| [experiments/xjtu_stream/run.py](experiments/xjtu_stream/run.py) | Выбор сети на 42 ячейках, обучение и поштучный прогноз на 13 тестовых ячейках. |
+| [experiments/xjtu_stream/evaluate.py](experiments/xjtu_stream/evaluate.py) | Настройка сглаживания и веса CatBoost, сравнение общих моделей. |
+| [experiments/xjtu_stream/matched.py](experiments/xjtu_stream/matched.py) | Проверка выборок Peng и подбор весов раздельных ансамблей. |
+| [Сеть](experiments/xjtu_separate_curve/experiment.py) и [деревья](experiments/xjtu_separate_boost/experiment.py) | Обучение для каждого режима с ограничением на число меток. |
+| [Общая сеть](experiments/xjtu_transfer_pinn/experiment.py) и [общий CatBoost](experiments/xjtu_transfer_boost/experiment.py) | Форма кривой износа и признаки зарядки для шести режимов. |
 | [recharge/reproduction.py](recharge/reproduction.py) | Порядок вычислений и запись результатов. [Старый запуск](benchmarks/reproduce.py) сохранён. |
 | [recharge/protocols.py](recharge/protocols.py) | Единый выбор методов и весов для отчётов. |
 | [recharge/comparisons.py](recharge/comparisons.py) | Сравнения по публикациям и пересчёт архивных результатов. |

@@ -71,8 +71,8 @@ def forecasts(prediction, tree, local, plan, seed):
         yield name, local[name + suffix]
 
 
-def evaluate(output, plan):
-    prediction = load(output / "predictions.csv.gz")
+def evaluate(output, plan, source=None):
+    prediction = load((source or output) / "predictions.csv.gz")
     if "target" in prediction or "fold" in prediction:
         raise ValueError("The stream must contain forecasts only")
     tree, local = load(BOOST / "test.csv.gz"), load(LOCAL / "test.csv.gz")
@@ -108,19 +108,25 @@ def evaluate(output, plan):
     print(summary.loc["macro"].round(6).to_string())
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("select", "score"), required=True)
-    parser.add_argument("--output", type=Path, default=ROOT / "results")
-    args = parser.parse_args()
-    plan, grid = select(args.output)
-    lock = args.output / "postprocessing.json"
-    if args.stage == "select":
+def replay(stage, output, source=ROOT / "results"):
+    """Rebuild the plan using only validation before opening held-out predictions."""
+    output.mkdir(parents=True, exist_ok=True)
+    plan, grid = select(source)
+    lock = output / "postprocessing.json"
+    if stage == "select":
         locked(lock, plan)
-        grid.to_csv(args.output / "validation.csv", index=False)
+        grid.to_csv(output / "validation.csv", index=False)
         print(plan)
         print(grid.loc[grid.groupby("protocol").criterion.idxmin()].to_string(index=False))
     elif json.loads(lock.read_bytes()) != plan:
         raise ValueError("The plan differs from validation")
     else:
-        evaluate(args.output, plan)
+        evaluate(output, plan, source)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=("select", "score"), required=True)
+    parser.add_argument("--output", type=Path, default=ROOT / "results")
+    args = parser.parse_args()
+    replay(args.stage, args.output, args.output)

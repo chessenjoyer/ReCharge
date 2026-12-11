@@ -19,6 +19,12 @@ BOOST = "separate_boost_2048"
 
 
 def paired(split):
+    keys = ["group", "fold", "seed"]
+    a, b = [pd.read_csv(folder / "contexts.csv").set_index(keys, verify_integrity=True).sort_index()
+            for folder in (LOCAL, TREE)]
+    pd.testing.assert_frame_equal(a, b)
+    if len(a) != len(GROUPS) * (3 + 5):
+        raise ValueError("Incomplete train contexts")
     file = "validation.csv.gz" if split == "development" else "test.csv.gz"
     curve, tree = load(LOCAL / file), load(TREE / file)
     _check_roster(curve, split)

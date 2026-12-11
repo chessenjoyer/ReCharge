@@ -1,0 +1,219 @@
+{
+  "XJTU-2C": {
+    "parameters": {
+      "allow_writing_files": false,
+      "depth": 5,
+      "l2_leaf_reg": 6,
+      "learning_rate": 0.055,
+      "rsm": 0.45,
+      "thread_count": 3,
+      "verbose": false
+    },
+    "roster": {
+      "development": {
+        "2C_battery-1": 2,
+        "2C_battery-2": 1,
+        "2C_battery-3": 0,
+        "2C_battery-5": 2,
+        "2C_battery-6": 1,
+        "2C_battery-7": 0
+      },
+      "test": [
+        "2C_battery-4",
+        "2C_battery-8"
+      ]
+    },
+    "sample_seed": 0,
+    "test_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "trees": 500,
+    "validation_seed": 42
+  },
+  "XJTU-3C": {
+    "parameters": {
+      "allow_writing_files": false,
+      "depth": 5,
+      "l2_leaf_reg": 6,
+      "learning_rate": 0.055,
+      "rsm": 0.45,
+      "thread_count": 3,
+      "verbose": false
+    },
+    "roster": {
+      "development": {
+        "3C_battery-1": 2,
+        "3C_battery-10": 1,
+        "3C_battery-11": 0,
+        "3C_battery-12": 2,
+        "3C_battery-13": 1,
+        "3C_battery-15": 0,
+        "3C_battery-2": 2,
+        "3C_battery-3": 1,
+        "3C_battery-5": 0,
+        "3C_battery-6": 2,
+        "3C_battery-7": 1,
+        "3C_battery-9": 0
+      },
+      "test": [
+        "3C_battery-14",
+        "3C_battery-4",
+        "3C_battery-8"
+      ]
+    },
+    "sample_seed": 0,
+    "test_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "trees": 500,
+    "validation_seed": 42
+  },
+  "XJTU-R2.5": {
+    "parameters": {
+      "allow_writing_files": false,
+      "depth": 5,
+      "l2_leaf_reg": 6,
+      "learning_rate": 0.055,
+      "rsm": 0.45,
+      "thread_count": 3,
+      "verbose": false
+    },
+    "roster": {
+      "development": {
+        "R2.5_battery-1": 2,
+        "R2.5_battery-2": 1,
+        "R2.5_battery-3": 0,
+        "R2.5_battery-5": 2,
+        "R2.5_battery-6": 1,
+        "R2.5_battery-7": 0
+      },
+      "test": [
+        "R2.5_battery-4",
+        "R2.5_battery-8"
+      ]
+    },
+    "sample_seed": 0,
+    "test_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "trees": 100,
+    "validation_seed": 42
+  },
+  "XJTU-R3": {
+    "parameters": {
+      "allow_writing_files": false,
+      "depth": 5,
+      "l2_leaf_reg": 6,
+      "learning_rate": 0.055,
+      "rsm": 0.45,
+      "thread_count": 3,
+      "verbose": false
+    },
+    "roster": {
+      "development": {
+        "R3_battery-1": 2,
+        "R3_battery-2": 1,
+        "R3_battery-3": 0,
+        "R3_battery-5": 2,
+        "R3_battery-6": 1,
+        "R3_battery-7": 0
+      },
+      "test": [
+        "R3_battery-4",
+        "R3_battery-8"
+      ]
+    },
+    "sample_seed": 0,
+    "test_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "trees": 500,
+    "validation_seed": 42
+  },
+  "XJTU-RW": {
+    "parameters": {
+      "allow_writing_files": false,
+      "depth": 5,
+      "l2_leaf_reg": 6,
+      "learning_rate": 0.055,
+      "rsm": 0.45,
+      "thread_count": 3,
+      "verbose": false
+    },
+    "roster": {
+      "development": {
+        "RW_battery-1": 2,
+        "RW_battery-2": 1,
+        "RW_battery-3": 0,
+        "RW_battery-5": 2,
+        "RW_battery-6": 1,
+        "RW_battery-7": 0
+      },
+      "test": [
+        "RW_battery-4",
+        "RW_battery-8"
+      ]
+    },
+    "sample_seed": 0,
+    "test_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "trees": 500,
+    "validation_seed": 42
+  },
+  "XJTU-satellite": {
+    "parameters": {
+      "allow_writing_files": false,
+      "depth": 5,
+      "l2_leaf_reg": 6,
+      "learning_rate": 0.055,
+      "rsm": 0.45,
+      "thread_count": 3,
+      "verbose": false
+    },
+    "roster": {
+      "development": {
+        "Sim_satellite_battery-1": 2,
+        "Sim_satellite_battery-2": 1,
+        "Sim_satellite_battery-3": 0,
+        "Sim_satellite_battery-5": 2,
+        "Sim_satellite_battery-6": 1,
+        "Sim_satellite_battery-7": 0
+      },
+      "test": [
+        "Sim_satellite_battery-4",
+        "Sim_satellite_battery-8"
+      ]
+    },
+    "sample_seed": 0,
+    "test_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "trees": 500,
+    "validation_seed": 42
+  }
+}

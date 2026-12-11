@@ -4,6 +4,8 @@
 
 ## Как читать код
 
+Для нового опыта откройте [входы одной ячейки](experiments/xjtu_stream/model.py), [обучение](experiments/xjtu_stream/run.py), [выбор фильтра и оценку](experiments/xjtu_stream/evaluate.py), затем [сравнение на строках Peng](experiments/xjtu_stream/matched.py). Результаты и команды переобучения собраны в [руководстве по XJTU](experiments/xjtu_stream/README.md).
+
 1. [Команды](recharge/__main__.py) принимают параметры. [Сценарий воспроизведения](recharge/reproduction.py) вызывает расчёт Peng и XJTU, сверяет файлы и записывает проверенные таблицы в `runs/`. Старый запуск `python -m benchmarks.reproduce` вызывает тот же сценарий.
 2. [Библиотека SoH](soh/README.md) содержит признаки, модели и метрики. Она не импортирует команды. Для Peng начните с [подготовки входов](soh/peng/data.py), затем посмотрите [выбор на валидации](soh/peng/online_selection.py) и [расчёт ошибок](soh/metrics.py).
 3. [Разбиения XJTU](experiments/xjtu_pooled/protocol.py) определяют, какие ячейки доступны каждому эксперименту. [Варианты моделей](experiments/xjtu_capacity/evaluate.py), [оценка на тесте](experiments/xjtu_capacity/heldout.py) и [опыт без метки режима](experiments/xjtu_online/experiment.py) используют одни и те же идентификаторы.
@@ -15,7 +17,8 @@
 |---|---|---|
 | Пересчитать опубликованные метрики | `python -m recharge reproduce` | Сравнение со статьями, метрики XJTU и выбор ансамбля для каждой группы Peng в `runs/reproduced/`. |
 | Проверить отчёты и таблицы | `python -m recharge check` | Проверка данных выпуска, ссылок, разделов README и отчёта научному руководителю. |
-| Проверить неизвестный режим | `python -m recharge online` | Таблицы по ячейкам и режимам, зафиксированные веса и интервалы в `runs/xjtu_online/`. |
+| Выбрать по валидации | `python -m recharge online --stage select` | Веса и параметры фильтра по данным 42 ячеек в `runs/xjtu_online/`. |
+| Проверить на 13 ячейках | `python -m recharge online --stage score` | Проверенные планы, парные интервалы и сравнение с Peng. Для обоих шагов сразу выполните `python -m recharge online`. |
 | Повторить обучение трёх компонентов | `python -m recharge reproduce --refit-xjtu artifacts` | Пять запусков MLP, CatBoost и RBF. Нужны данные Wang и код Peng. Прогнозы TabPFN и PINN4SOH берутся из репозитория. |
 | Посмотреть результаты без обучения | `python -m benchmarks.summary --table final` | Сравнение с таблицей 7.1 Liu по 11 группам. Для Peng откройте [готовые таблицы](README.md#recharge-и-результаты-статей). |
 | Повторить раздельный отбор ансамблей Peng | `python -m benchmarks.peng_online_selection --output runs/peng_selection` | Для каждой из 11 групп скрипт выбирает ансамбль на валидации и с этими весами рассчитывает тестовые метрики. [Источники и команды](benchmarks/README.md#итоговый-прогон-peng) |

@@ -39,8 +39,8 @@ $$
 Из корня репозитория после подготовки CSV Wang и протокола Peng выполните
 
 ```powershell
-python -m experiments.xjtu_transfer_pinn.experiment --artifacts ../../artifacts
-python -m experiments.xjtu_transfer_pinn.experiment --artifacts ../../artifacts --blind
+python -m experiments.xjtu_transfer_pinn.experiment --artifacts ../artifacts
+python -m experiments.xjtu_transfer_pinn.experiment --artifacts ../artifacts --blind
 python -m pytest -q experiments/xjtu_transfer_pinn
 ```
 

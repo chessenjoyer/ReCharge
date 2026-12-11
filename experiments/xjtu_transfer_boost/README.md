@@ -31,12 +31,12 @@
 
 ## Как повторить
 
-Из корня репозитория в окружении SoH с локальными исходниками Peng и Wang в `../../artifacts/article_sources` выполните
+Из корня репозитория в окружении SoH с локальными исходниками Peng и Wang в `../artifacts/article_sources` выполните
 
 ```bash
-python -m experiments.xjtu_transfer_boost.experiment --stage select --artifacts ../../artifacts
-python -m experiments.xjtu_transfer_boost.experiment --stage refit --artifacts ../../artifacts
-python -m experiments.xjtu_transfer_boost.audit_online --artifacts ../../artifacts --seed 0
+python -m experiments.xjtu_transfer_boost.experiment --stage select --artifacts ../artifacts
+python -m experiments.xjtu_transfer_boost.experiment --stage refit --artifacts ../artifacts
+python -m experiments.xjtu_transfer_boost.audit_online --artifacts ../artifacts --seed 0
 python -m pytest -q experiments/xjtu_transfer_boost
 ```
 

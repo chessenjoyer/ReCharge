@@ -24,7 +24,7 @@
 Из корня репозитория выполните
 
 ```powershell
-python -m experiments.xjtu_separate_curve.experiment --artifacts ../../artifacts
+python -m experiments.xjtu_separate_curve.experiment --artifacts ../artifacts
 ```
 
 Для запуска требуются каталоги `article_sources/wang_pinn4soh_full`, `article_sources/peng_srl_soh` и `soh_peng_full_20261201` с манифестами `selection.json` и `contexts.json` каждого режима. Сначала сохраняется [план](results/selection.json) по [таблице испытаний](results/trials.csv), затем обучаются модели для пяти seed. Перед записью прогнозов код обрезает каждую отложенную историю до первой половины и повторяет расчёт с теми же обучающими данными. Признаки должны совпасть точно, прогнозы — с допуском 0,000001 в долях SoH. Ёмкость отложенных ячеек добавляется после расчёта всех прогнозов.

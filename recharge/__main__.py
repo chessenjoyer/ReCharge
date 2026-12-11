@@ -27,12 +27,13 @@ def main(argv=None):
 
         check_release()
     elif args.command == "online":
-        from experiments.xjtu_online.experiment import score, select
+        from experiments.xjtu_stream.evaluate import replay
+        from experiments.xjtu_stream.matched import main as matched
 
-        if args.stage in ("select", "all"):
-            select(args.output)
-        if args.stage in ("score", "all"):
-            score(args.output)
+        stages = ("select", "score") if args.stage == "all" else (args.stage,)
+        for stage in stages:
+            replay(stage, args.output)
+            matched(stage, args.output)
 
 
 if __name__ == "__main__":
