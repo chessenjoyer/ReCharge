@@ -1,0 +1,17 @@
+{
+  "trace": {
+    "span": 1,
+    "weights": {
+      "balance": 13,
+      "krr": 39,
+      "trees": 48
+    }
+  },
+  "wang16": {
+    "span": 1,
+    "weights": {
+      "kernel": 61,
+      "stream": 39
+    }
+  }
+}
