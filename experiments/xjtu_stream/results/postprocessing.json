@@ -1,0 +1,10 @@
+{
+  "blind": {
+    "span": 3,
+    "tree_weight": 0.0
+  },
+  "tagged": {
+    "span": 1,
+    "tree_weight": 0.08
+  }
+}

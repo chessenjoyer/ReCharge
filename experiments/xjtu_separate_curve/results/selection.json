@@ -1,0 +1,104 @@
+{
+  "XJTU-2C": {
+    "folds": {
+      "2C_battery-1": 2,
+      "2C_battery-2": 1,
+      "2C_battery-3": 0,
+      "2C_battery-5": 2,
+      "2C_battery-6": 1,
+      "2C_battery-7": 0
+    },
+    "limit": 0.1,
+    "peng_rows": 2048,
+    "separate_curve": 360,
+    "separate_curve_2048": 360,
+    "train_rows": 2219,
+    "validation_seed": 42
+  },
+  "XJTU-3C": {
+    "folds": {
+      "3C_battery-1": 2,
+      "3C_battery-10": 1,
+      "3C_battery-11": 0,
+      "3C_battery-12": 2,
+      "3C_battery-13": 1,
+      "3C_battery-15": 0,
+      "3C_battery-2": 2,
+      "3C_battery-3": 1,
+      "3C_battery-5": 0,
+      "3C_battery-6": 2,
+      "3C_battery-7": 1,
+      "3C_battery-9": 0
+    },
+    "limit": 0.1,
+    "peng_rows": 2048,
+    "separate_curve": 360,
+    "separate_curve_2048": 360,
+    "train_rows": 2788,
+    "validation_seed": 42
+  },
+  "XJTU-R2.5": {
+    "folds": {
+      "R2.5_battery-1": 2,
+      "R2.5_battery-2": 1,
+      "R2.5_battery-3": 0,
+      "R2.5_battery-5": 2,
+      "R2.5_battery-6": 1,
+      "R2.5_battery-7": 0
+    },
+    "limit": 0.1,
+    "peng_rows": 2048,
+    "separate_curve": 40,
+    "separate_curve_2048": 40,
+    "train_rows": 3311,
+    "validation_seed": 42
+  },
+  "XJTU-R3": {
+    "folds": {
+      "R3_battery-1": 2,
+      "R3_battery-2": 1,
+      "R3_battery-3": 0,
+      "R3_battery-5": 2,
+      "R3_battery-6": 1,
+      "R3_battery-7": 0
+    },
+    "limit": 0.1,
+    "peng_rows": 2048,
+    "separate_curve": 40,
+    "separate_curve_2048": 40,
+    "train_rows": 3367,
+    "validation_seed": 42
+  },
+  "XJTU-RW": {
+    "folds": {
+      "RW_battery-1": 2,
+      "RW_battery-2": 1,
+      "RW_battery-3": 0,
+      "RW_battery-5": 2,
+      "RW_battery-6": 1,
+      "RW_battery-7": 0
+    },
+    "limit": 0.1,
+    "peng_rows": 1191,
+    "separate_curve": 40,
+    "separate_curve_2048": 40,
+    "train_rows": 1191,
+    "validation_seed": 42
+  },
+  "XJTU-satellite": {
+    "folds": {
+      "Sim_satellite_battery-1": 2,
+      "Sim_satellite_battery-2": 1,
+      "Sim_satellite_battery-3": 0,
+      "Sim_satellite_battery-5": 2,
+      "Sim_satellite_battery-6": 1,
+      "Sim_satellite_battery-7": 0
+    },
+    "limit": 0.1,
+    "peng_rows": 2048,
+    "separate_curve": 360,
+    "separate_curve_2048": 40,
+    "train_rows": 4683,
+    "validation_seed": 42
+  }
+}
