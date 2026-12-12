@@ -1,0 +1,124 @@
+{
+  "folds": [
+    {
+      "excluded": [
+        "CS2_35",
+        "CS2_36"
+      ],
+      "train": [
+        "CS2_37",
+        "CS2_38"
+      ],
+      "rows": 2061,
+      "pairs": 2045,
+      "sha256": "a329c8201155ae245405d5c4af85891da6ec46b79618b74484d92c2e6758b143"
+    },
+    {
+      "excluded": [
+        "CS2_35",
+        "CS2_37"
+      ],
+      "train": [
+        "CS2_36",
+        "CS2_38"
+      ],
+      "rows": 1995,
+      "pairs": 1980,
+      "sha256": "a3e126ed72e4b4175a292b71678c7173518f98b1dd7ac0bfb3d6196dfce1887c"
+    },
+    {
+      "excluded": [
+        "CS2_35",
+        "CS2_38"
+      ],
+      "train": [
+        "CS2_36",
+        "CS2_37"
+      ],
+      "rows": 2006,
+      "pairs": 1991,
+      "sha256": "b4cfef0dc286f63d0c13d2925ece69785c53b7e4bbcc087a5964c31b72b08be6"
+    },
+    {
+      "excluded": [
+        "CS2_36",
+        "CS2_37"
+      ],
+      "train": [
+        "CS2_35",
+        "CS2_38"
+      ],
+      "rows": 1905,
+      "pairs": 1890,
+      "sha256": "13083b335c3ea9c578547a764868fa6cda2e312f9ebf643ec65c5835547beab2"
+    },
+    {
+      "excluded": [
+        "CS2_36",
+        "CS2_38"
+      ],
+      "train": [
+        "CS2_35",
+        "CS2_37"
+      ],
+      "rows": 1916,
+      "pairs": 1901,
+      "sha256": "182d44e977e24e97774cbaecef53d5a71a040fc0546f0f0fa15fcbf91f73e080"
+    },
+    {
+      "excluded": [
+        "CS2_37",
+        "CS2_38"
+      ],
+      "train": [
+        "CS2_35",
+        "CS2_36"
+      ],
+      "rows": 1850,
+      "pairs": 1836,
+      "sha256": "bda7eed8fc28ec8d77ffe74fc2ef3b4259507c75bec135108667eee816e5862c"
+    }
+  ],
+  "outer": {
+    "CS2_35": {
+      "epoch": null,
+      "train": [
+        "CS2_36",
+        "CS2_37",
+        "CS2_38"
+      ],
+      "rows": 3031,
+      "pairs": 3008
+    },
+    "CS2_36": {
+      "epoch": null,
+      "train": [
+        "CS2_35",
+        "CS2_37",
+        "CS2_38"
+      ],
+      "rows": 2941,
+      "pairs": 2918
+    },
+    "CS2_37": {
+      "epoch": null,
+      "train": [
+        "CS2_35",
+        "CS2_36",
+        "CS2_38"
+      ],
+      "rows": 2875,
+      "pairs": 2853
+    },
+    "CS2_38": {
+      "epoch": null,
+      "train": [
+        "CS2_35",
+        "CS2_36",
+        "CS2_37"
+      ],
+      "rows": 2886,
+      "pairs": 2864
+    }
+  }
+}

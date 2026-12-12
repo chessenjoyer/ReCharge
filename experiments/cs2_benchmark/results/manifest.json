@@ -1,0 +1,41 @@
+{
+  "dependencies": {
+    "soh/online/features.py": "8f0758700df7d59614ff85d64f625785efe642e431558b1aa59db26c834af895",
+    "soh/online/estimators.py": "2cb5148f28659ad07069c464e0d9636c84a16cd5908e5e0c3f769cb92e9bed39",
+    "soh/online/selection.py": "fef69b8ba44c5dfed160e84dab895d2bb9b0c6de09c6e1de62f875fb533c52fc",
+    "soh/peng/charge_attention.py": "4aeb7bf5db790110106fc1e3f39365dfd5c3d73f6a12994503ebacac491afebf",
+    "experiments/charge_transfer/run.py": "17e6d81d5624e099069e7bb35f6431ef71f17c6ec7946fed471130dd1ccc7912",
+    "experiments/charge_transfer/prepare.py": "760585a828009a11b5a594696295c0dc2aec50962021337eeb0b987f43368809",
+    "experiments/charge_transfer/extract.py": "72983d172b03c00873faa48fad1bdbc11484075c77db030271cc6052800a2525",
+    "experiments/xjtu_paper26/run.py": "cfcc352892ebfae91f7a9e01561a73183bce07323c5e1f5380783cdf8a926ccc",
+    "experiments/xjtu_paper26/models.py": "0c099d9ae51f3a60e0bfc7a95794f7b3537f8c869ee0558e85b29be1a534e252",
+    "experiments/charge_pinn/authors.py": "804c098ac1a5c1e53b5945e3235eebad6266a9bdc1f609f5c5bed9c217ea70e3",
+    "experiments/charge_pinn/yohannes.py": "ee6758e909323fc4abd2d3c185c19548323a0267370fdaf745ad0ed4b1d3e73a",
+    "experiments/benchmark26/pgkan.py": "9dd4dcd123a809f00d600ac96d131fe358d7613b84262a8b7e286e1a4313c52d",
+    "experiments/benchmark26/sequence.py": "c3817bc0b0ac540a12632997780329df3a664bf9e7dd8eb9adee618138f2debc"
+  },
+  "fits": {
+    "liang": "136dc6be83148604884bab94a0e28bd70f4d7d4533d6e8df50b7365e7e83bc6d",
+    "plain": "15c3746dad61bdc036b9584cfbee7730ef5b0177cc7da35858fc5e8e2783d731",
+    "zhang": "f11a281962ed8a681c8e4688f1d0e35b7f403e7d4b0fcee88803c72ab89fb5f5",
+    "gru": "24db6c98fb7ab24872d4f407139eedd773fb0012dc5a0843b6ed574fd3ca8a56",
+    "sc_pinn": "c1ef308cbdeffc8453f70d600c0e8854635b23e245b1d2337e3daef8248ca1d6",
+    "wang": "e02fb648659e3cf4e403cb8f7f1fd0c8345cf9b636528caf8bd69b4ddf4272cf",
+    "liu": "087992e5de1b867a1af0411f2e5ec03617e06c24a38c79fc36fa3287b2560973",
+    "pgkan": "768f6140f588cc333beb30d1bc1a7afc268ac04c19f4a48e127c7ef1441bdebe",
+    "yohannes": "a8967f7d6e3f5b0e015d95aadd724920ce147fe89a54972ce2c82d4004d0995b",
+    "base": "4b26390d837cd31b4c1069c53f164a847ce718fc69fcb0b49eb940d1daccf07b",
+    "paired": "72339b9f265c4b21202025fb6934533e5ef45a6721abbf98e6bd78197f8f1384"
+  },
+  "tables": {
+    "by_cell.csv": "c9a71ab5a314486237e290265a62229c4779caae8dea15b5359ae30f04495c43",
+    "by_seed.csv": "1f14331f35b24158007b7cd753ca506d371351ce08b80a2c9a063e9fd18c7c6e",
+    "gap_totals.csv": "ff2a8bdfd6e9d69ab0e1ca84137cfa95f4133d6ef41cd95755ca43bb818de180",
+    "gaps.csv": "cb574b2a6170de2833b1a5223274d3dfa51281eb5e7bc79c82b1bc35c3af0518",
+    "scores.csv": "3ab96d6335d5895edd285e6513992a7ba308a0a12c8770817b3b87fe036a56e6",
+    "summary.csv": "b92b417259ffdfae5ad70cee153caf210388dfe2c21b1f58c4bbd9d2d8a14737",
+    "tails.csv": "f7e553ec8f3dc0b0cc8de341165c81f92f270c08cf3670352c3f26735ef9688b",
+    "validation.csv": "2a98abb94067336cb25d403acb08f6d2ccb7e68bf93c11f833ae0b53ab323946"
+  },
+  "choices": "c892b1943af38f9fdda6e0a5895c7100352e2490a5f9a56791c8c999b6ba593c"
+}

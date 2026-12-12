@@ -6,6 +6,8 @@
 
 | Папка в experiments | Файлы и порядок работы |
 |---|---|
+| [cs2_benchmark](experiments/cs2_benchmark/README.md) | `prepare.py` восстанавливает выгрузки, `design.py` формирует признаки и разбиения. `refit.py` запускает `train.py` для каждой группы. `trees.py` и `physical.py` задают методы. `forecasts.py` проверяет прогнозы, `compare.py` выбирает веса и считает ошибки, `diagnostics.py` разбирает пропуски, `figures.py` строит графики. |
+| [xjtu_evidence](experiments/xjtu_evidence/README.md) | `audit_xjtu.py` пересчитывает ошибки и ранги при изменении состава тестовой выборки без повторного обучения. |
 | [benchmark26](experiments/benchmark26/README.md) | `protocol.py` сверяет разбиения и хеши. `pgkan.py` и `sequence.py` реализуют модели. `check_pgkan.py` сопоставляет градиенты. `train.py` обучает, `selection.py` выбирает эпохи и веса, `score.py` проверяет прогнозы, `figures.py` строит графики. `transfer.py` обучает на XJTU и проверяет на CX2. `sessions.py` пересчитывает CX2_4 независимо для каждого файла. |
 | [xjtu_paper26](experiments/xjtu_paper26/README.md) | `models.py` задаёт свёрточные сети. `run.py` формирует окна и обучает, `score.py` сравнивает модели, `figure.py` строит график валидации. |
 | [charge_pinn](experiments/charge_pinn/README.md) | `authors.py` подключает код Wang и Liu, `check_loss.py` проверяет градиенты. `run.py` и `yohannes.py` обучают, `score.py` проверяет выбор эпохи и метрики. |

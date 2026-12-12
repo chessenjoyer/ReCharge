@@ -4,6 +4,8 @@
 
 | Цель | Команда | Где искать результат |
 |---|---|---|
+| Проверить контрольные суммы прогнозов и итоги на CALCE CS2 | `python -m experiments.cs2_benchmark.compare` | [Подготовка и повторное обучение](experiments/cs2_benchmark/README.md) |
+| Восстановить 975 пар метрик и проанализировать устойчивость вывода на XJTU | `python experiments/xjtu_evidence/audit_xjtu.py . --out runs/xjtu_audit` | [Аудит XJTU](experiments/xjtu_evidence/README.md) |
 | Проверить расчёты на XJTU для работ 2026 года | `python -m experiments.benchmark26.score --check` | [Сводка и протокол](experiments/benchmark26/README.md) |
 | Проверить перенос нового состава XJTU на CALCE | `python -m experiments.benchmark26.transfer check` | [Четыре отложенные ячейки](experiments/benchmark26/results/transfer/summary.csv) |
 | Повторить расчёт на новых условиях разряда | `python -m experiments.cx2_shift.score` | [3C и изменение температуры](experiments/cx2_shift/README.md) |

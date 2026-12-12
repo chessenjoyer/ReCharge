@@ -1,0 +1,179 @@
+{
+  "CS2_35": {
+    "epochs": {
+      "liang": 200,
+      "plain": 200,
+      "zhang": 200,
+      "gru": 160,
+      "sc_pinn": 170,
+      "wang": 90,
+      "liu": 200,
+      "pgkan": 200,
+      "yohannes": 200
+    },
+    "weights": {
+      "xjtu_fixed": {
+        "balance_rmse": 0.52,
+        "cyclic_rmse": 0.17,
+        "zhang130": 0.31
+      },
+      "recharge": {
+        "balance_rmse": 0.45,
+        "cyclic_rmse": 0.55
+      },
+      "balance_selected": {
+        "balance_240": 1.0
+      },
+      "recharge_pairs": {
+        "pair_balance_rmse": 0.62,
+        "pair_cyclic_rmse": 0.38
+      },
+      "expanded": {
+        "balance_rmse": 0.4,
+        "cyclic_rmse": 0.46,
+        "liang": 0.14
+      },
+      "expanded_with_pair_nets": {
+        "balance_rmse": 0.4,
+        "cyclic_rmse": 0.46,
+        "liang": 0.14
+      },
+      "best_single": {
+        "cyclic_rmse": 1.0
+      }
+    }
+  },
+  "CS2_36": {
+    "epochs": {
+      "liang": 190,
+      "plain": 170,
+      "zhang": 180,
+      "gru": 190,
+      "sc_pinn": 200,
+      "wang": 100,
+      "liu": 110,
+      "pgkan": 200,
+      "yohannes": 200
+    },
+    "weights": {
+      "xjtu_fixed": {
+        "balance_rmse": 0.52,
+        "cyclic_rmse": 0.17,
+        "zhang130": 0.31
+      },
+      "recharge": {
+        "balance_rmse": 0.41,
+        "cyclic_rmse": 0.59
+      },
+      "balance_selected": {
+        "balance_240": 1.0
+      },
+      "recharge_pairs": {
+        "pair_balance_rmse": 0.34,
+        "pair_cyclic_rmse": 0.57,
+        "pair_balance_240": 0.09
+      },
+      "expanded": {
+        "balance_rmse": 0.41,
+        "cyclic_rmse": 0.54,
+        "zhang": 0.05
+      },
+      "expanded_with_pair_nets": {
+        "balance_rmse": 0.37,
+        "cyclic_rmse": 0.52,
+        "liu": 0.11
+      },
+      "best_single": {
+        "cyclic_rmse": 1.0
+      }
+    }
+  },
+  "CS2_37": {
+    "epochs": {
+      "liang": 200,
+      "plain": 200,
+      "zhang": 200,
+      "gru": 130,
+      "sc_pinn": 130,
+      "wang": 90,
+      "liu": 170,
+      "pgkan": 200,
+      "yohannes": 200
+    },
+    "weights": {
+      "xjtu_fixed": {
+        "balance_rmse": 0.52,
+        "cyclic_rmse": 0.17,
+        "zhang130": 0.31
+      },
+      "recharge": {
+        "balance_rmse": 0.61,
+        "cyclic_rmse": 0.39
+      },
+      "balance_selected": {
+        "balance_240": 1.0
+      },
+      "recharge_pairs": {
+        "pair_balance_rmse": 0.54,
+        "pair_cyclic_rmse": 0.46
+      },
+      "expanded": {
+        "balance_rmse": 0.6,
+        "cyclic_rmse": 0.36,
+        "zhang": 0.04
+      },
+      "expanded_with_pair_nets": {
+        "balance_rmse": 0.6,
+        "cyclic_rmse": 0.36,
+        "zhang": 0.04
+      },
+      "best_single": {
+        "balance_rmse": 1.0
+      }
+    }
+  },
+  "CS2_38": {
+    "epochs": {
+      "liang": 200,
+      "plain": 200,
+      "zhang": 200,
+      "gru": 180,
+      "sc_pinn": 170,
+      "wang": 100,
+      "liu": 180,
+      "pgkan": 180,
+      "yohannes": 200
+    },
+    "weights": {
+      "xjtu_fixed": {
+        "balance_rmse": 0.52,
+        "cyclic_rmse": 0.17,
+        "zhang130": 0.31
+      },
+      "recharge": {
+        "balance_rmse": 0.41,
+        "cyclic_rmse": 0.59
+      },
+      "balance_selected": {
+        "balance_120": 1.0
+      },
+      "recharge_pairs": {
+        "pair_balance_rmse": 0.67,
+        "pair_cyclic_rmse": 0.33
+      },
+      "expanded": {
+        "balance_rmse": 0.37,
+        "cyclic_rmse": 0.48,
+        "liang": 0.15
+      },
+      "expanded_with_pair_nets": {
+        "balance_rmse": 0.25,
+        "cyclic_rmse": 0.46,
+        "liu": 0.29
+      },
+      "best_single": {
+        "cyclic_rmse": 1.0
+      }
+    }
+  }
+}

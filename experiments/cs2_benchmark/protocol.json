@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "dataset": "CALCE CS2 35-38",
+  "source": "https://calce.umd.edu/battery-data",
+  "prior_exposure": "Partial benchmarking on these cells in experiments/charge_transfer. This is a retrospective extension.",
+  "cells": [
+    "CS2_35",
+    "CS2_36",
+    "CS2_37",
+    "CS2_38"
+  ],
+  "cycles": 3937,
+  "labels": 3911,
+  "nominal_Ah": 1.1,
+  "question": "Estimate capacity of next complete discharge / 1.1 Ah at end of current charge using current and previous charges only.",
+  "features": "72 non-thermal charge features. Age = zero-based charge order / 500. No cell ID, end-of-life or total length.",
+  "data": "Predict every charge. Evaluate every available complete subsequent discharge, no label filtering.",
+  "split": "LOCO outer four; for each test cell, inner LOCO of three development cells. Reuse models trained on the same pair for both query cells separately.",
+  "validation": "Mean of three cell RMSE values with seed 42. For each neural model choose from epochs 10..200 step 10. BalanceNetwork 60/120/240.",
+  "pair_rule": "Adjacent labels from same cell at consecutive raw charge indices. Pair baseline sees both endpoints retaining multiplicities.",
+  "candidates": [
+    "balance_rmse",
+    "cyclic_rmse",
+    "balance_60",
+    "balance_120",
+    "balance_240",
+    "liang",
+    "plain",
+    "zhang",
+    "gru",
+    "sc_pinn"
+  ],
+  "pair_methods": [
+    "wang",
+    "liu",
+    "yohannes",
+    "pgkan"
+  ],
+  "single_controls": [
+    "q",
+    "direct",
+    "ridge",
+    "eta_q"
+  ],
+  "blended": [
+    "recharge",
+    "recharge_pairs",
+    "expanded",
+    "expanded_with_pair_nets"
+  ],
+  "selection": "Up to 3 nonnegative weights on 0.01 simplex. Primary expanded uses two CatBoost corrections, best BalanceNetwork checkpoint and five sequence models. Also report extension with four pair networks. Do not select by outer scores.",
+  "test_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "metrics": "For each seed mean RMSE pp / MAPE percent over four cells. Then median over five seeds. Equal-cell weighting. Compare XJTU recipe frozen weights 52/17/31 at epoch 130 after refit as separate control."
+}
