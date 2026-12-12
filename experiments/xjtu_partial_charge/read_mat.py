@@ -38,7 +38,7 @@ def element(stream):
     return kind, data[:length]
 
 
-def read_cell(blob):
+def read_cell(blob, *, include_temperature=False):
     file = BytesIO(blob)
     summary = loadmat(file, variable_names=["summary"], simplify_cells=True)["summary"]
     file.seek(128)
@@ -58,6 +58,8 @@ def read_cell(blob):
     fields = element(stream)[1]
     names = [fields[i:i+width].rstrip(b"\0").decode() for i in range(0, len(fields), width)]
     selected = {"relative_time_min", "voltage_V", "current_A", "capacity_Ah", "description"}
+    if include_temperature:
+        selected.add("temperature_C")
     if not selected.issubset(names) or len(summary["discharge_capacity_Ah"]) != count:
         raise ValueError("Raw records and summary differ")
 

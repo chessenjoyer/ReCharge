@@ -1,0 +1,98 @@
+{
+  "weights": {
+    "balance_240": 0.2,
+    "charge_mae": 0.17,
+    "cyclic_rmse": 0.63
+  },
+  "network": "balance_240",
+  "validation": {
+    "rmse_pp": 0.15913306460172955,
+    "mape_pct": 0.10244832837939678
+  },
+  "source": {
+    "__init__.py": "5d042ab904c6349bafaf1954ab4c288b3383b0880ac4a57ae6390382033cb0a1",
+    "charge.py": "1b58d2887a7cc216c123ff5ab4af2825376a8e9b146e06ecd7889940cbe40e9f",
+    "estimators.py": "2cb5148f28659ad07069c464e0d9636c84a16cd5908e5e0c3f769cb92e9bed39",
+    "features.py": "8f0758700df7d59614ff85d64f625785efe642e431558b1aa59db26c834af895",
+    "selection.py": "fef69b8ba44c5dfed160e84dab895d2bb9b0c6de09c6e1de62f875fb533c52fc",
+    "run_charge.py": "8d3d1722ef0ad10e866597b20de91a08a7ec84d560a832ed4e9312d9d1a24e93"
+  },
+  "train": {
+    "2C_battery-1": 2,
+    "2C_battery-2": 1,
+    "2C_battery-3": 0,
+    "2C_battery-5": 2,
+    "2C_battery-6": 1,
+    "2C_battery-7": 0,
+    "3C_battery-1": 2,
+    "3C_battery-10": 1,
+    "3C_battery-11": 0,
+    "3C_battery-12": 2,
+    "3C_battery-13": 1,
+    "3C_battery-15": 0,
+    "3C_battery-2": 2,
+    "3C_battery-3": 1,
+    "3C_battery-5": 0,
+    "3C_battery-6": 2,
+    "3C_battery-7": 1,
+    "3C_battery-9": 0,
+    "R2.5_battery-1": 2,
+    "R2.5_battery-2": 1,
+    "R2.5_battery-3": 0,
+    "R2.5_battery-5": 2,
+    "R2.5_battery-6": 1,
+    "R2.5_battery-7": 0
+  },
+  "test": [
+    "2C_battery-4",
+    "2C_battery-8",
+    "3C_battery-14",
+    "3C_battery-4",
+    "3C_battery-8",
+    "R2.5_battery-4",
+    "R2.5_battery-8"
+  ],
+  "n_train": 8318,
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "single": "cyclic_rmse",
+  "candidates": {
+    "balance_60": {
+      "rmse_pp": 0.2253100147405388,
+      "mape_pct": 0.14604285434008865
+    },
+    "balance_120": {
+      "rmse_pp": 0.1978276540949398,
+      "mape_pct": 0.12062054819181915
+    },
+    "balance_240": {
+      "rmse_pp": 0.1921706731039924,
+      "mape_pct": 0.11597578708877332
+    },
+    "anchor": {
+      "rmse_pp": 0.4360216819806266,
+      "mape_pct": 0.2171358772971819
+    },
+    "balance_mae": {
+      "rmse_pp": 0.20749181538265363,
+      "mape_pct": 0.11717905148972622
+    },
+    "balance_rmse": {
+      "rmse_pp": 0.2000930688277417,
+      "mape_pct": 0.11356496959325356
+    },
+    "charge_mae": {
+      "rmse_pp": 0.1757850889147922,
+      "mape_pct": 0.11382841173633682
+    },
+    "cyclic_rmse": {
+      "rmse_pp": 0.16349854780424974,
+      "mape_pct": 0.10523924527042097
+    }
+  }
+}

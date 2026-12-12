@@ -1,0 +1,20 @@
+{
+  "source": "https://web.calce.umd.edu/batteries/data/",
+  "family": "CALCE CX2, LiCoO2, 1.35 Ah, all constant 0.5C and 1C discharge series",
+  "nominal_ah": 1.35,
+  "rates": {
+    "0.5C": ["CX2_16", "CX2_31", "CX2_33", "CX2_35"],
+    "1C": ["CX2_34", "CX2_36", "CX2_37", "CX2_38"]
+  },
+  "split": "Within each rate sorted by numeric ID. Last cell held out. The first three cells are assigned to folds 0,1,2. Weighting is equal per cell.",
+  "validation": "Cell-held-out predictions with seed 42. Select network checkpoint by mean cell RMSE. Search mixtures of up to three components with nonnegative weights on the unit simplex, step 0.01, minimizing mean cell RMSE.",
+  "seeds": [0,1,2,3,4],
+  "selection_seed": 42,
+  "secondary": "Before predicting the two held-out cells, after identifying an anomalous development discharge, compare a sensitivity arm optimizing equal-cell MAE on the same OOF rows at 1 percent increments. Keep the primary RMSE arm and every training label.",
+  "models": ["balance_mae", "balance_rmse", "charge_mae", "cyclic_rmse", "anchor", "balance_60", "balance_120", "balance_240"],
+  "controls": ["direct_catboost", "ridge", "q", "best_single"],
+  "signals": "Current, time and voltage at end of charge. History of all available charges within a cell. No temperature, ID, absolute timestamp, rate, capacity or discharge in features.",
+  "target": "Integral of discharge current over time in the following completed discharge divided by 1.35 Ah. No filtering by target. Partial discharges without a completion marker have no ground truth.",
+  "metric": "Median across five seeds of the equal-cell mean RMSE in percentage points. Secondary metric MAPE in percent.",
+  "slices": ["all", "first_100_charges", "after_100_charges"]
+}

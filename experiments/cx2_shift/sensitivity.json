@@ -1,0 +1,6 @@
+{
+    "selection": "Exploratory input-side sensitivity predeclared after examination of unlabeled current timestamps and before opening test labels. Original trial remains primary.",
+    "cell": "CX2_4",
+    "max_seconds": 120,
+    "rule": "For the text logger only, integrate charging current over min(delta_t,120 seconds). Maintain actual time inputs, original training, history sequence, labels, all rows, frozen network and fixed seeds. Leave the adaptive sampling XLSX file unchanged. Do not select any parameters by these results."
+}

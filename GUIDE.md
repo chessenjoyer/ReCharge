@@ -4,6 +4,9 @@
 
 | Цель | Команда | Где искать результат |
 |---|---|---|
+| Проверить расчёты на XJTU для работ 2026 года | `python -m experiments.benchmark26.score --check` | [Сводка и протокол](experiments/benchmark26/README.md) |
+| Проверить перенос нового состава XJTU на CALCE | `python -m experiments.benchmark26.transfer check` | [Четыре отложенные ячейки](experiments/benchmark26/results/transfer/summary.csv) |
+| Повторить расчёт на новых условиях разряда | `python -m experiments.cx2_shift.score` | [3C и изменение температуры](experiments/cx2_shift/README.md) |
 | Проверить веса и ошибки нового ансамбля по зарядке | `python -m recharge frontier` | `runs/frontier/summary.csv` |
 | Восстановить сравнение с Peng | `python -m experiments.online_comparisons.replay` | [11 групп и калибровка](experiments/online_comparisons/README.md) |
 | Пересчитать контрольные серии | `python -m recharge online` | `runs/xjtu_online/` |

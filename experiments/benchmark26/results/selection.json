@@ -1,0 +1,114 @@
+{
+  "protocol": "e1651dff9f780161555f6f1e86bef45475aed123e9b66fc47931d0803bbcf9b8",
+  "candidates": [
+    "balance_240",
+    "balance_rmse",
+    "cyclic_rmse",
+    "liang",
+    "plain",
+    "zhang",
+    "sc_pinn",
+    "gru"
+  ],
+  "weights": {
+    "recharge": {
+      "balance_240": 0.17,
+      "balance_rmse": 0.58,
+      "cyclic_rmse": 0.25
+    },
+    "recharge_pairs": {
+      "balance_240": 0.18,
+      "balance_rmse": 0.59,
+      "cyclic_rmse": 0.23
+    },
+    "expanded": {
+      "balance_rmse": 0.52,
+      "cyclic_rmse": 0.17,
+      "zhang": 0.31
+    }
+  },
+  "validation": {
+    "balance_240": {
+      "rmse_pp": 0.3433222463025899,
+      "mape_pct": 0.22422373388499872
+    },
+    "balance_rmse": {
+      "rmse_pp": 0.2981652048197843,
+      "mape_pct": 0.18814148513886605
+    },
+    "cyclic_rmse": {
+      "rmse_pp": 0.3558739824603301,
+      "mape_pct": 0.23682608873580863
+    },
+    "liang": {
+      "epoch": 190,
+      "rmse_pp": 0.3577271366380768,
+      "mape_pct": 0.2490759427232773
+    },
+    "plain": {
+      "epoch": 200,
+      "rmse_pp": 0.3719234394299744,
+      "mape_pct": 0.25897190862569075
+    },
+    "zhang": {
+      "epoch": 130,
+      "rmse_pp": 0.3635547130368561,
+      "mape_pct": 0.25286007118028225
+    },
+    "sc_pinn": {
+      "epoch": 190,
+      "rmse_pp": 0.38803764857687345,
+      "mape_pct": 0.2771595899025314
+    },
+    "gru": {
+      "epoch": 200,
+      "rmse_pp": 0.3682267234160211,
+      "mape_pct": 0.26625226055221624
+    },
+    "pgkan": {
+      "epoch": 140,
+      "rmse_pp": 0.4391957191575643,
+      "mape_pct": 0.3272174592148331
+    },
+    "liu": {
+      "epoch": 190,
+      "rmse_pp": 0.41834977396375633,
+      "mape_pct": 0.31405094196664096
+    },
+    "yohannes": {
+      "epoch": 180,
+      "rmse_pp": 0.7799499922791644,
+      "mape_pct": 0.48265759777559264
+    },
+    "wang": {
+      "epoch": 170,
+      "rmse_pp": 1.097567831315224,
+      "mape_pct": 0.8642791271290664
+    },
+    "recharge": {
+      "rmse_pp": 0.28448500857894454,
+      "mape_pct": 0.18279156356350554
+    },
+    "recharge_pairs": {
+      "rmse_pp": 0.2865581764514102,
+      "mape_pct": 0.1842300344880739
+    },
+    "expanded": {
+      "rmse_pp": 0.2687758730762358,
+      "mape_pct": 0.18003057619134277
+    }
+  },
+  "best_external": "liang",
+  "best_pair": "liu",
+  "validation_files": {
+    "liang": "3f73bb5f436f91416f19f8c4b4b6629d1f23d0a08d86e0c68b425e4372155aab",
+    "plain": "7537592995b80d874d7d3a9c397537c17553ba94818eeeafa6fa351ba279ab88",
+    "zhang": "023b08fd171f4c4b2c5a6e1876fbf4425394b04d5ae39381e7b240746e5ffd87",
+    "sc_pinn": "fc8950ca96b94c7810520d3fa5ef0f62bdba31bf20fd8ad65ac57d48315f8885",
+    "gru": "3c4637cd5a3f385510263652d68242b4ced564338b800ae4f9ea2df4528b0fde",
+    "pgkan": "cd9fa456386d5f203609d9d9fff5cc5bbcf4df877c2e38c7dde8085456e0853f",
+    "liu": "40aed5cb2e050078499ccfddc21fa35db1b9972bb09dcd169f3d9b939d94785c",
+    "yohannes": "596655c5f95f4ef6e174187dbf8a8f7bb4cf8ba091aa5f302172ba5f80b61758",
+    "wang": "8fc97efd26a85820d17cca9fb3d862ab50c71a96dafd6c67014b316199f56e3d"
+  }
+}

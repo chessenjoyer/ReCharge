@@ -1,0 +1,44 @@
+{
+  "plan": {
+    "source": "https://web.calce.umd.edu/batteries/data/",
+    "train": [
+      "CX2_16",
+      "CX2_31",
+      "CX2_33",
+      "CX2_34",
+      "CX2_36",
+      "CX2_37"
+    ],
+    "test": {
+      "CX2_8": "3C",
+      "CX2_4": "1C, temperature cycling"
+    },
+    "training": "Use exactly the previous six CALCE CX2 training cells and 13150 training labels. Do not retrain on any other CX2 series.",
+    "features": "72 charge-only features without temperature. No target, rate or identity used by estimator. State is reset at every cell boundary.",
+    "main": {
+      "balance_240": 1.0
+    },
+    "comparison": "direct_catboost",
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "metric": "For each seed take RMSE in percentage points and MAPE in percent over paired rows of each cell, then equal-weight mean over cells. Report median across seeds.",
+    "eligibility": "All observed charges are predicted. Score subsequent completed discharge if available. No filtering by target. Separate pulse rows from protocol-level single constant-current discharges when identifying the relevant measuring stage.",
+    "nominal_ah": 1.35,
+    "test_access": "Seal predictions for every seed and cell before computing any test labels."
+  },
+  "code": {
+    "source.py": "bc0727aa427352bcc66f9e45d02a85990f04194a59c4256db58a1c6656ffa207",
+    "signals.py": "c120e9b8e6a3ee0a4ec42ec8cd240d0cd02ec31c4ef0b41e0d77baea27d94dc8",
+    "fit.py": "4d0357883571508b76f698c709054ba2616f5da83f0dac9faaa024cdb0a2cc1d",
+    "protocol.json": "649f1f07ab3710c65d16057d52f02e07402650aaf8f367fff5155be213767884",
+    "sources.json": "2874b641f636f32d45af1f26243c72038fb657076e03213975e6bfea6d79fdb9"
+  },
+  "query": "3005428e6c1e59dffaee41926adb89b093ff1124cdc2925c6cee07b0d9d92c3b",
+  "train": "57ce3ca314132348fbe4f48d5fbf7bb6f1c73ca8c83b168f73d27688b4f9f679",
+  "oof": "5ee967b53b7cecda6fb616c9160774751d9f1e25aed4ea04a911008935e1ce3b"
+}

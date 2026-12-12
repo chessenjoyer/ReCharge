@@ -1,0 +1,14 @@
+{
+    "source": "https://web.calce.umd.edu/batteries/data/",
+    "train": ["CX2_16", "CX2_31", "CX2_33", "CX2_34", "CX2_36", "CX2_37"],
+    "test": {"CX2_8": "3C", "CX2_4": "1C, temperature cycling"},
+    "training": "Use exactly the previous six CALCE CX2 training cells and 13150 training labels. Do not retrain on any other CX2 series.",
+    "features": "72 charge-only features without temperature. No target, rate or identity used by estimator. State is reset at every cell boundary.",
+    "main": {"balance_240": 1.0},
+    "comparison": "direct_catboost",
+    "seeds": [0, 1, 2, 3, 4],
+    "metric": "For each seed take RMSE in percentage points and MAPE in percent over paired rows of each cell, then equal-weight mean over cells. Report median across seeds.",
+    "eligibility": "All observed charges are predicted. Score subsequent completed discharge if available. No filtering by target. Separate pulse rows from protocol-level single constant-current discharges when identifying the relevant measuring stage.",
+    "nominal_ah": 1.35,
+    "test_access": "Seal predictions for every seed and cell before computing any test labels."
+}

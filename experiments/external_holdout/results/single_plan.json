@@ -1,0 +1,21 @@
+{
+  "selected": "balance_rmse",
+  "validation": {
+    "balance_mae": {
+      "rmse_pp": 0.36039465126365083,
+      "mape_pct": 0.2891898924003335
+    },
+    "balance_rmse": {
+      "rmse_pp": 0.26929830849158176,
+      "mape_pct": 0.22315468245849646
+    },
+    "charge_mae": {
+      "rmse_pp": 2.3119103817931914,
+      "mape_pct": 1.5701153463457809
+    },
+    "cyclic_rmse": {
+      "rmse_pp": 0.7022736483005763,
+      "mape_pct": 0.42512090674340364
+    }
+  }
+}

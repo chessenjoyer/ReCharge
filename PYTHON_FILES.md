@@ -2,6 +2,21 @@
 
 Для запуска начните с [гайда](GUIDE.md). Здесь можно найти назначение конкретного файла или названия его основных функций.
 
+## Сравнение моделей и независимые проверки
+
+| Папка в experiments | Файлы и порядок работы |
+|---|---|
+| [benchmark26](experiments/benchmark26/README.md) | `protocol.py` сверяет разбиения и хеши. `pgkan.py` и `sequence.py` реализуют модели. `check_pgkan.py` сопоставляет градиенты. `train.py` обучает, `selection.py` выбирает эпохи и веса, `score.py` проверяет прогнозы, `figures.py` строит графики. `transfer.py` обучает на XJTU и проверяет на CX2. `sessions.py` пересчитывает CX2_4 независимо для каждого файла. |
+| [xjtu_paper26](experiments/xjtu_paper26/README.md) | `models.py` задаёт свёрточные сети. `run.py` формирует окна и обучает, `score.py` сравнивает модели, `figure.py` строит график валидации. |
+| [charge_pinn](experiments/charge_pinn/README.md) | `authors.py` подключает код Wang и Liu, `check_loss.py` проверяет градиенты. `run.py` и `yohannes.py` обучают, `score.py` проверяет выбор эпохи и метрики. |
+| [online_challenge](experiments/online_challenge/README.md) | `audit_raw.py` проверяет границу зарядки. `common.py` и `pairs.py` обучают контрольные модели. `compare.py`, `sensitivity.py`, `figures.py` вычисляют ошибки и строят графики. `nested.py` повторяет подбор на внутренних разбиениях, `measured.py` оставляет три режима с измеренной целью. `peng.py`, `tabpfn.py`, `paper_check.py` повторяют эксперименты Peng. |
+| [long_holdout](experiments/long_holdout/README.md) | `source.py`, `signals.py`, `prepare.py` загружают архивы и обрабатывают сигналы. `audit.py` ищет повторы. `fit.py` обучает, `lock.py` фиксирует веса. `score.py`, `diagnostics.py`, `figure.py` проверяют ошибки. `transfer.py` переносит исходный состав XJTU. |
+| [cx2_shift](experiments/cx2_shift/README.md) | `source.py` и `signals.py` разбирают испытания. `fit.py` повторяет локальное обучение, `gap.py` и `refit_gap.py` проверяют влияние пауз. `review.py` сверяет входы, `score.py` считает ошибки. |
+| [external_holdout](experiments/external_holdout/README.md) | `zju.py` читает сигналы, `run.py` обучает, `single.py` проверяет одиночные модели, `transfer.py` проверяет перенос. |
+| [charge_transfer](experiments/charge_transfer/README.md) | `extract.py` и `prepare.py` готовят данные пяти наборов. `run.py` и `score.py` обучают модели и рассчитывают ошибки. |
+
+В этих папках `test_*.py` содержат проверки, которые запускаются через pytest.
+
 ## Оценка по полной кривой зарядки
 
 - [charge.py](soh/online/charge.py) выделяет зарядку в MAT и интегрирует ток. [features.py](soh/online/features.py) формирует 92 признака.

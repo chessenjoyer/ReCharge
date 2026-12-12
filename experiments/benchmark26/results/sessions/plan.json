@@ -1,0 +1,12 @@
+{
+  "weights": {
+    "balance_rmse": 0.52,
+    "cyclic_rmse": 0.17,
+    "zhang": 0.31
+  },
+  "epoch": 130,
+  "selection": "48ac0eba06c589f8975b6ea5bd748de90c050efa99f32a7bed9da0506e17646c",
+  "code": "8b0d6a382378362bcf5fa3ced741e7420ed3a89049c8c9a4263262dcd7e37d24",
+  "sessions": 118,
+  "inputs": "57ce3ca314132348fbe4f48d5fbf7bb6f1c73ca8c83b168f73d27688b4f9f679"
+}

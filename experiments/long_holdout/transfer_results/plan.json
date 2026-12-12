@@ -1,0 +1,71 @@
+{
+  "train": [
+    "2C_battery-1",
+    "2C_battery-2",
+    "2C_battery-3",
+    "2C_battery-5",
+    "2C_battery-6",
+    "2C_battery-7",
+    "3C_battery-1",
+    "3C_battery-10",
+    "3C_battery-11",
+    "3C_battery-12",
+    "3C_battery-13",
+    "3C_battery-15",
+    "3C_battery-2",
+    "3C_battery-3",
+    "3C_battery-5",
+    "3C_battery-6",
+    "3C_battery-7",
+    "3C_battery-9",
+    "R2.5_battery-1",
+    "R2.5_battery-2",
+    "R2.5_battery-3",
+    "R2.5_battery-5",
+    "R2.5_battery-6",
+    "R2.5_battery-7",
+    "R3_battery-1",
+    "R3_battery-2",
+    "R3_battery-3",
+    "R3_battery-5",
+    "R3_battery-6",
+    "R3_battery-7",
+    "RW_battery-1",
+    "RW_battery-2",
+    "RW_battery-3",
+    "RW_battery-5",
+    "RW_battery-6",
+    "RW_battery-7",
+    "Sim_satellite_battery-1",
+    "Sim_satellite_battery-2",
+    "Sim_satellite_battery-3",
+    "Sim_satellite_battery-5",
+    "Sim_satellite_battery-6",
+    "Sim_satellite_battery-7"
+  ],
+  "test": [
+    "CX2_35",
+    "CX2_38"
+  ],
+  "weights": {
+    "balance_240": 0.17,
+    "balance_rmse": 0.58,
+    "cyclic_rmse": 0.25
+  },
+  "network": "balance_240",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "source": {
+    "__init__.py": "5d042ab904c6349bafaf1954ab4c288b3383b0880ac4a57ae6390382033cb0a1",
+    "charge.py": "1b58d2887a7cc216c123ff5ab4af2825376a8e9b146e06ecd7889940cbe40e9f",
+    "estimators.py": "2cb5148f28659ad07069c464e0d9636c84a16cd5908e5e0c3f769cb92e9bed39",
+    "features.py": "8f0758700df7d59614ff85d64f625785efe642e431558b1aa59db26c834af895",
+    "selection.py": "fef69b8ba44c5dfed160e84dab895d2bb9b0c6de09c6e1de62f875fb533c52fc",
+    "run_charge.py": "8d3d1722ef0ad10e866597b20de91a08a7ec84d560a832ed4e9312d9d1a24e93"
+  }
+}

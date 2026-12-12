@@ -1,0 +1,71 @@
+{
+  "weights": {
+    "balance_60": 0.24,
+    "balance_rmse": 0.72,
+    "cyclic_rmse": 0.04
+  },
+  "network": "balance_60",
+  "validation": {
+    "rmse_pp": 0.25776325888230206,
+    "mape_pct": 0.21160137353071212
+  },
+  "source": "ddc3085eeb3fff91d985910b9d3aa5fd48389a5c",
+  "training": {
+    "CC_1": 0,
+    "CC_2": 1,
+    "CC_3": 2,
+    "CC_4": 0,
+    "CC_5": 1,
+    "CC_6": 2,
+    "RC_1": 0,
+    "RC_2": 1,
+    "RC_3": 2,
+    "RC_4": 0,
+    "RC_5": 1,
+    "RC_6": 2,
+    "DST_1": 0,
+    "DST_2": 1,
+    "DST_3": 2,
+    "DST_4": 0,
+    "DST_5": 1,
+    "DST_6": 2
+  },
+  "heldout": [
+    "CC_7",
+    "CC_8",
+    "RC_7",
+    "RC_8",
+    "DST_7",
+    "DST_8"
+  ],
+  "candidates": [
+    "balance_60",
+    "balance_120",
+    "balance_240",
+    "anchor",
+    "balance_mae",
+    "balance_rmse",
+    "charge_mae",
+    "cyclic_rmse"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "windows": {
+    "all": 1,
+    "from_second": 2
+  },
+  "files": {
+    "charge.py": "1b58d2887a7cc216c123ff5ab4af2825376a8e9b146e06ecd7889940cbe40e9f",
+    "features.py": "8f0758700df7d59614ff85d64f625785efe642e431558b1aa59db26c834af895",
+    "estimators.py": "2cb5148f28659ad07069c464e0d9636c84a16cd5908e5e0c3f769cb92e9bed39",
+    "selection.py": "fef69b8ba44c5dfed160e84dab895d2bb9b0c6de09c6e1de62f875fb533c52fc",
+    "run.py": "562be96464fc29d2e37fa4396d62787b2b3c50a096dbc9d39397ceb9b0f41f5b",
+    "zju.py": "1c654f8b15aa9d4db8866f039c8619ec6132193e68c66f488ede4e597d62a20e",
+    "sources.json": "239cd6ed6cd22fbb2d74db25377814eccd720e111ebd2f4a3a213895320f7814"
+  }
+}

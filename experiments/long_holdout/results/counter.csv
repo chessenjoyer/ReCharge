@@ -1,0 +1,2 @@
+file,cycle,step,samples,duration_s,max_gap_s,integral_ah,counter_delta_ah,nominal_ah
+CX2_16/CX2_16_10_4_11.xlsx,43,7,2727,81765.93344215282,30.018189254842582,12.497290194248363,12.497310866446206,1.35
