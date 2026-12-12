@@ -8,10 +8,11 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from experiments.xjtu_online.experiment import _check_roster, paired_changes, smooth
-from experiments.xjtu_stream.evaluate import BOOST, ERRORS, GROUPS, ROOT, load
+from experiments.xjtu_pooled.protocol import GROUPS, check_roster
+from experiments.xjtu_stream.evaluate import BOOST, ROOT, load
 from soh.metrics import summarize
 from soh.peng.protocol import locked
+from soh.xjtu.evaluation import paired_intervals, regime_scores, smooth
 
 OUT = Path(__file__).parent / "results"
 KERNEL = ROOT.parent / "xjtu_kernel/results"
@@ -28,7 +29,7 @@ def predictions(validation):
     suffix = "validation.csv.gz" if validation else "test.csv.gz"
     stream = load(ROOT / "results" / ("blind_" + suffix if validation else "predictions.csv.gz"))
     if validation:
-        _check_roster(stream, "development")
+        check_roster(stream, "development")
         df = stream.rename(columns={"prediction": "stream"}).copy()
     else:
         df = stream.filter(regex=r"^blind__").rename(columns=lambda c: c.replace("blind__", "stream__"))
@@ -113,7 +114,7 @@ def evaluate(output, plan):
     forecasts = apply_plan(estimates, plan)
     # First access to held-out labels, after all forecasts for all seeds.
     reference = load(BOOST / "test.csv.gz")
-    _check_roster(reference, "test")
+    check_roster(reference, "test")
     pd.testing.assert_index_equal(estimates.index, reference.index)
     records, slices = [], []
     for seed, table in forecasts.items():
@@ -131,24 +132,15 @@ def evaluate(output, plan):
                 _, cells = summarize(rows.index.get_level_values("cell"), y, rows[name])
                 records.append(cells.assign(group=group, model=name, seed=seed))
     cells = pd.concat(records, ignore_index=True)
-    by_seed = cells.groupby(["group", "model", "seed"])[ERRORS].mean()
-    summary = by_seed.groupby(["group", "model"]).median().unstack()
-    summary.columns = [f"{name}_{metric}" for metric, name in summary]
-    summary = summary.loc[list(GROUPS)]
-    summary["peng_rmse_pp"] = pd.read_csv(ROOT / "results/comparison.csv", index_col=0).peng_rmse_pp
-    summary.loc["macro"] = summary.mean()
+    summary = regime_scores(cells)
     cells.to_csv(output / "cells.csv", index=False)
     summary.to_csv(output / "comparison.csv")
     pd.DataFrame(slices).groupby(["charge", "rows", "cells", "model"]).mae_pp.median().unstack().to_csv(
         output / "charge_amount.csv")
-    intervals = []
-    for name, baseline in (("wang16", "stream"), ("trace", "stream"), ("trace", "trees"),
-                           ("balance", "direct"), ("trace", "wang16"), ("shape", "trace"),
-                           ("shape", "wang16"), ("shape", "trees")):
-        data = cells[cells.model.isin([baseline, name])].copy()
-        data["model"] = data.model.map({baseline: "blind", name: "blind_filtered"})
-        intervals.append(paired_changes(data).assign(model=name, reference=baseline))
-    pd.concat(intervals).to_csv(output / "intervals.csv", index=False)
+    pairs = [("wang16", "stream"), ("trace", "stream"), ("trace", "trees"),
+             ("balance", "direct"), ("trace", "wang16"), ("shape", "trace"),
+             ("shape", "wang16"), ("shape", "trees")]
+    paired_intervals(cells, pairs).to_csv(output / "intervals.csv", index=False)
     print("Charge traces available:", int(estimates.trace_available.sum()), "/", len(estimates))
     print(summary.filter(regex="^(wang16|stream|trace|shape|peng)_").round(5).to_string())
 

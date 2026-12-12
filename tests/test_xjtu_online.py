@@ -51,6 +51,46 @@ def test_cell_resampling_reproduces_the_reported_difference():
         assert changes.at[metric, "delta"] == pytest.approx(expected)
 
 
+@pytest.mark.parametrize("corruption", ["missing", "duplicate", "count", "nonfinite"])
+def test_paired_scores_reject_incomplete_runs(corruption):
+    from soh.xjtu.evaluation import regime_scores
+
+    root = Path(online.__file__).parent / "results"
+    cells = pd.read_csv(root / "test_cells.csv")
+    if corruption == "missing":
+        cells = cells.iloc[1:]
+    elif corruption == "duplicate":
+        cells = pd.concat([cells, cells.iloc[:1]])
+    elif corruption == "count":
+        cells.loc[0, "rows"] += 1
+    else:
+        cells.loc[0, "mape_pct"] = np.nan
+    with pytest.raises(ValueError):
+        regime_scores(cells)
+
+
+def test_all_plans_checked_before_first_test_read(tmp_path, monkeypatch):
+    from shutil import copyfile
+
+    from experiments.xjtu_balance import compare
+    from experiments.xjtu_local import blend
+    from experiments.xjtu_stream import evaluate
+    from recharge.online import run
+
+    for source, folder, files in (
+        (evaluate.ROOT / "results", tmp_path, ["postprocessing.json", "matched_plan.json"]),
+        (compare.OUT, tmp_path / "balance", ["weights.json", "shape.json"]),
+        (blend.OUT, tmp_path / "local", ["weights.json"]),
+    ):
+        folder.mkdir(exist_ok=True)
+        for name in files:
+            copyfile(source / name, folder / name)
+    (tmp_path / "local/weights.json").write_text("{}")
+    monkeypatch.setattr(evaluate, "replay", lambda *_: pytest.fail("opened test data"))
+    with pytest.raises(ValueError, match="weights.json"):
+        run("score", tmp_path)
+
+
 def test_readme_uses_paired_runs_and_the_validation_winner(tmp_path):
     from shutil import copytree
 

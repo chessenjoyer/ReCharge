@@ -2,6 +2,14 @@
 
 Для запуска начните с [гайда](GUIDE.md). Здесь можно найти назначение конкретного файла или названия его основных функций.
 
+## Оценка по полной кривой зарядки
+
+- [charge.py](soh/online/charge.py) выделяет зарядку в MAT и интегрирует ток. [features.py](soh/online/features.py) формирует 92 признака.
+- [estimators.py](soh/online/estimators.py) обучает адаптивную сеть и варианты CatBoost. [selection.py](soh/online/selection.py) выбирает эпоху и веса.
+- [run_charge.py](experiments/xjtu_frontier/run_charge.py) разделяет извлечение данных, валидацию, переобучение и оценку. [frontier.py](recharge/frontier.py) сверяет выпуск и пересчитывает парные интервалы.
+- [online.py](recharge/online.py) запускает контрольные серии. [evaluation.py](soh/xjtu/evaluation.py) содержит общие функции сглаживания, расчёта метрик и бутстрэпа.
+- [replay.py](experiments/online_comparisons/replay.py) пересчитывает результаты для двух протоколов Peng.
+
 ## Команды воспроизведения
 
 | Файл | Назначение |

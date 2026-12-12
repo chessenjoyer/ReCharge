@@ -7,11 +7,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from experiments.xjtu_online.experiment import _check_roster
-from experiments.xjtu_stream.evaluate import ERRORS, GROUPS, LOCAL, ROOT, load
-from soh.constants import PROCESSED_RESULTS
+from experiments.xjtu_pooled.protocol import GROUPS, check_roster
+from experiments.xjtu_stream.evaluate import LOCAL, ROOT, load
 from soh.metrics import summarize
 from soh.peng.protocol import locked
+from soh.xjtu.evaluation import regime_scores
 
 TREE = ROOT.parent / "xjtu_separate_boost/results"
 NET = "separate_curve_2048"
@@ -27,8 +27,8 @@ def paired(split):
         raise ValueError("Incomplete train contexts")
     file = "validation.csv.gz" if split == "development" else "test.csv.gz"
     curve, tree = load(LOCAL / file), load(TREE / file)
-    _check_roster(curve, split)
-    _check_roster(tree, split)
+    check_roster(curve, split)
+    check_roster(tree, split)
     pd.testing.assert_index_equal(curve.index, tree.index)
     np.testing.assert_allclose(curve.target, tree.target, atol=1e-9, rtol=0)
     return curve.join(tree.filter(like=BOOST))
@@ -54,13 +54,8 @@ def compare(frame, plan):
             net, tree = (part[f"{name}__s{seed}"] for name in (NET, BOOST))
             for name, pred in (("curve", net), ("tree", tree), ("blend", (1 - w) * net + w * tree)):
                 _, cells = summarize(part.index.get_level_values("cell"), part.target, pred)
-                rows.append(dict(group=group, model=name, **cells[ERRORS].mean()))
-    scores = pd.DataFrame(rows).groupby(["group", "model"])[ERRORS].median().unstack()
-    scores.columns = [f"{name}_{metric}" for metric, name in scores]
-    scores = scores.loc[list(GROUPS)]
-    peng = pd.read_csv(PROCESSED_RESULTS / "selections/published_peng.csv").set_index("group")
-    scores["peng_rmse_pp"] = peng.loc[scores.index, "rmse_pp"]
-    scores.loc["macro"] = scores.mean()
+                rows.append(cells.assign(group=group, model=name, seed=seed))
+    scores = regime_scores(pd.concat(rows, ignore_index=True))
     scores.insert(0, "tree_weight", pd.Series(plan))
     return scores
 

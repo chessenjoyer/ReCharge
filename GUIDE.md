@@ -2,6 +2,15 @@
 
 Начните с [установки и подготовки данных](README.md#воспроизведение). Все команды ниже выполняются из корня репозитория.
 
+| Цель | Команда | Где искать результат |
+|---|---|---|
+| Проверить веса и ошибки нового ансамбля по зарядке | `python -m recharge frontier` | `runs/frontier/summary.csv` |
+| Восстановить сравнение с Peng | `python -m experiments.online_comparisons.replay` | [11 групп и калибровка](experiments/online_comparisons/README.md) |
+| Пересчитать контрольные серии | `python -m recharge online` | `runs/xjtu_online/` |
+| Проверить публикацию и прежние таблицы | `python -m recharge check` | Диагностика в терминале |
+
+Для нового обучения пройдите [четыре этапа эксперимента на исходных MAT](experiments/xjtu_frontier/README.md). Порядок чтения кода — [сигналы](soh/online/charge.py), [признаки](soh/online/features.py), [модели](soh/online/estimators.py), [веса](soh/online/selection.py), [запуск и оценка](experiments/xjtu_frontier/run_charge.py).
+
 ## Как читать код
 
 В [сравнении на метках Peng](experiments/xjtu_local/README.md) проверьте хеши контекстов и веса по режимам. Если режим неизвестен, начните с [потоков данных](experiments/xjtu_balance/README.md), затем посмотрите [поправку по форме зарядки](experiments/xjtu_balance/observer.py) и [подбор ансамбля](experiments/xjtu_balance/compare.py). Вложенные папки `local/` и `balance/` содержат отдельные таблицы этих серий.

@@ -8,12 +8,33 @@ import pandas as pd
 
 from soh.peng.data import (article_archive, author_api, build_features, cell_rows, read_cells,
                            source_bounds, source_folds, split_paths, targets)
+from soh.xjtu.evaluation import GROUPS
 
-
-GROUPS = ("XJTU-2C", "XJTU-3C", "XJTU-R2.5", "XJTU-R3", "XJTU-RW", "XJTU-satellite")
 MODES = ("separate", "pooled_blind", "pooled_tagged")
 NOMINAL_AH = 2.
 KEY = ["group", "cell", "original_row"]
+
+
+def check_roster(frame, split):
+    """Require the original held-out batteries and development fold assignments."""
+    if split not in ("development", "test") or frame.index.has_duplicates:
+        raise ValueError("Expected distinct cycles from either development or test")
+    roster = json.loads((Path(__file__).parent / "results" / "plan.json").read_bytes())["batteries"]
+    for group in GROUPS:
+        expected = roster[group]
+        if set(expected["development"]) & set(expected["test"]):
+            raise ValueError("Development and test overlap")
+        section = frame.xs(group, level="group")
+        if set(section.index.get_level_values("cell")) != set(expected[split]):
+            raise ValueError(f"{group}: invalid cell IDs")
+        if split == "development":
+            folds = section.index.get_level_values("cell").map(expected[split])
+            np.testing.assert_array_equal(section.fold, folds)
+    size = 17559 if split == "development" else 5587
+    if len(frame) != size or set(frame.index.get_level_values("group")) != set(GROUPS):
+        raise ValueError("Incomplete XJTU sample")
+    if not np.isfinite(frame.to_numpy()).all() or (frame.target <= 0).any():
+        raise ValueError("Invalid input")
 
 
 class Protocol:

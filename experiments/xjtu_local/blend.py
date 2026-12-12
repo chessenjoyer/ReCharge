@@ -8,12 +8,11 @@ import numpy as np
 import pandas as pd
 
 from experiments.xjtu_local.experiment import OUT
-from experiments.xjtu_online.experiment import paired_changes
 from experiments.xjtu_pooled.protocol import GROUPS, KEY
 from experiments.xjtu_stream.matched import BOOST, NET, LOCAL, TREE, choose, load, paired
-from soh.constants import PROCESSED_RESULTS
 from soh.metrics import pooled_scores, summarize
 from soh.peng.protocol import locked
+from soh.xjtu.evaluation import paired_intervals, regime_scores
 
 
 def weights(part):
@@ -85,21 +84,11 @@ def evaluate(output, plans, old):
             _, cells = summarize(table.index.get_level_values("cell"), truth, table[model])
             records.append(cells.assign(group=group, model=model, seed=seed))
     cells = pd.concat(records, ignore_index=True)
-    summary = cells.groupby(["group", "model", "seed"])[["rmse_pp", "mape_pct"]].mean()
-    summary = summary.groupby(["group", "model"]).median().unstack()
-    summary.columns = [f"{name}_{metric}" for metric, name in summary]
-    summary = summary.loc[list(GROUPS)]
-    peng = pd.read_csv(PROCESSED_RESULTS / "selections/published_peng.csv").set_index("group")
-    summary["peng_rmse_pp"] = peng.loc[summary.index, "rmse_pp"]
-    summary.loc["macro"] = summary.mean()
+    summary = regime_scores(cells)
     cells.to_csv(output / "cells.csv", index=False)
     summary.to_csv(output / "comparison.csv")
-    intervals = []
-    for reference in ("pair", "extra", "catboost", "curve"):
-        pair = cells[cells.model.isin([reference, "blend"])].copy()
-        pair["model"] = pair.model.map({reference: "blind", "blend": "blind_filtered"})
-        intervals.append(paired_changes(pair).assign(model="blend", reference=reference))
-    pd.concat(intervals).to_csv(output / "intervals.csv", index=False)
+    pairs = [("blend", reference) for reference in ("pair", "extra", "catboost", "curve")]
+    paired_intervals(cells, pairs).to_csv(output / "intervals.csv", index=False)
     print(summary.round(5).to_string())
 
 

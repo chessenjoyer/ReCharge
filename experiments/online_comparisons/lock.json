@@ -1,0 +1,1000 @@
+{
+  "groups": {
+    "XJTU-2C": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "2C_battery-1",
+        "2C_battery-2",
+        "2C_battery-3",
+        "2C_battery-5",
+        "2C_battery-6",
+        "2C_battery-7"
+      ],
+      "test": [
+        "2C_battery-4",
+        "2C_battery-8"
+      ],
+      "rows": 750,
+      "peng_rmse_pp": 0.83,
+      "peng_best": "gbdt_history",
+      "base": {
+        "weights": {
+          "gbdt_srl": 0.39,
+          "gbdt_history": 0.41,
+          "pi_100": 0.2
+        },
+        "val_rmse_pp": 0.5495036956866435,
+        "val_mape_pct": 0.4613509083617017
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_srl": 0.2,
+          "gbdt_history": 0.57,
+          "pi_100": 0.23
+        },
+        "val_rmse_pp": 0.5335142046205184,
+        "val_mape_pct": 0.45049541119577863,
+        "filters": {
+          "gbdt_srl": "ema3",
+          "gbdt_history": "ema3",
+          "pi_100": "ema9"
+        }
+      },
+      "extended": {
+        "weights": {
+          "gbdt_history": 0.37,
+          "gbdt_srl": 0.22,
+          "mlp_100": 0.19,
+          "gbdt_raw": 0.07,
+          "rbf_wide_narrow": 0.15
+        },
+        "val_rmse_pp": 0.498443594811984,
+        "val_mape_pct": 0.42051989840743204,
+        "filters": {
+          "gbdt_history": "ema3",
+          "gbdt_srl": "ema3",
+          "mlp_100": "ema9",
+          "gbdt_raw": "ema9",
+          "rbf_wide_narrow": "raw"
+        }
+      },
+      "sha256": "6f8d8bf5a94fccc55118c6f1bab6cdfaa3fbac84e53bff56f6df4eae8a64da24"
+    },
+    "XJTU-3C": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "3C_battery-1",
+        "3C_battery-10",
+        "3C_battery-11",
+        "3C_battery-12",
+        "3C_battery-13",
+        "3C_battery-15",
+        "3C_battery-2",
+        "3C_battery-3",
+        "3C_battery-5",
+        "3C_battery-6",
+        "3C_battery-7",
+        "3C_battery-9"
+      ],
+      "test": [
+        "3C_battery-14",
+        "3C_battery-4",
+        "3C_battery-8"
+      ],
+      "rows": 699,
+      "peng_rmse_pp": 0.78,
+      "peng_best": "tabpfn_raw",
+      "base": {
+        "weights": {
+          "cat_history": 0.3,
+          "gbdt_raw": 0.13,
+          "pi_200": 0.57
+        },
+        "val_rmse_pp": 1.338182552175709,
+        "val_mape_pct": 1.1365818238469947
+      },
+      "filtered": {
+        "weights": {
+          "cat_history": 0.28,
+          "gbdt_raw": 0.13,
+          "pi_200": 0.59
+        },
+        "val_rmse_pp": 1.33057956809419,
+        "val_mape_pct": 1.1310085332821587,
+        "filters": {
+          "cat_history": "trend3",
+          "gbdt_raw": "ema3",
+          "pi_200": "trend21"
+        }
+      },
+      "extended": {
+        "weights": {
+          "pi_200": 0.34,
+          "pls_narrow": 0.25,
+          "et_broad": 0.21,
+          "et_relative": 0.16,
+          "rbf_narrow_core": 0.04
+        },
+        "val_rmse_pp": 1.213501683478475,
+        "val_mape_pct": 1.0229589828069192,
+        "filters": {
+          "pi_200": "ema9",
+          "pls_narrow": "raw",
+          "et_broad": "raw",
+          "et_relative": "trend9",
+          "rbf_narrow_core": "raw"
+        }
+      },
+      "sha256": "f668c34c4510312a4d6122d9ae5a84de6253c060d5cb5d30ff9dc26d363c0fb0"
+    },
+    "XJTU-R2.5": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "R2.5_battery-1",
+        "R2.5_battery-2",
+        "R2.5_battery-3",
+        "R2.5_battery-5",
+        "R2.5_battery-6",
+        "R2.5_battery-7"
+      ],
+      "test": [
+        "R2.5_battery-4",
+        "R2.5_battery-8"
+      ],
+      "rows": 1123,
+      "peng_rmse_pp": 0.841,
+      "peng_best": "gbdt_raw",
+      "base": {
+        "weights": {
+          "cat_history": 0.17,
+          "gbdt_history": 0.06,
+          "pi_100": 0.77
+        },
+        "val_rmse_pp": 1.2177599411647853,
+        "val_mape_pct": 1.015156379074781
+      },
+      "filtered": {
+        "weights": {
+          "cat_history": 0.18,
+          "gbdt_history": 0.05,
+          "pi_100": 0.77
+        },
+        "val_rmse_pp": 1.2168765441794354,
+        "val_mape_pct": 1.0179124278405607,
+        "filters": {
+          "cat_history": "identity",
+          "gbdt_history": "identity",
+          "pi_100": "trend3"
+        }
+      },
+      "extended": {
+        "weights": {
+          "rbf_narrow_relative": 0.34,
+          "rbf_narrow_core": 0.18,
+          "ridge_narrow": 0.17,
+          "pi_100": 0.17,
+          "rbf_narrow_narrow": 0.14
+        },
+        "val_rmse_pp": 0.9262899656094478,
+        "val_mape_pct": 0.7702026547800517,
+        "filters": {
+          "rbf_narrow_relative": "raw",
+          "rbf_narrow_core": "raw",
+          "ridge_narrow": "raw",
+          "pi_100": "trend3",
+          "rbf_narrow_narrow": "raw"
+        }
+      },
+      "sha256": "99d26aec796195acd42a08416062a453580e0ac97a1c95bb2298a8e4ad4283b1"
+    },
+    "XJTU-R3": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "R3_battery-1",
+        "R3_battery-2",
+        "R3_battery-3",
+        "R3_battery-5",
+        "R3_battery-6",
+        "R3_battery-7"
+      ],
+      "test": [
+        "R3_battery-4",
+        "R3_battery-8"
+      ],
+      "rows": 1208,
+      "peng_rmse_pp": 1.177,
+      "peng_best": "gbdt_srl",
+      "base": {
+        "weights": {
+          "gbdt_srl": 0.21,
+          "pi_100": 0.79
+        },
+        "val_rmse_pp": 1.1856466855711942,
+        "val_mape_pct": 0.9978929029549243
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_srl": 0.15,
+          "pi_100": 0.85
+        },
+        "val_rmse_pp": 1.1351608101319717,
+        "val_mape_pct": 0.9766129390557197,
+        "filters": {
+          "gbdt_srl": "ema9",
+          "pi_100": "ema9"
+        }
+      },
+      "extended": {
+        "weights": {
+          "pls_core": 0.3,
+          "mlp_100": 0.27,
+          "pi_100": 0.22,
+          "rbf_narrow_core": 0.14,
+          "splines_narrow": 0.07
+        },
+        "val_rmse_pp": 1.0303442424096898,
+        "val_mape_pct": 0.8969827608377129,
+        "filters": {
+          "pls_core": "ema9",
+          "mlp_100": "ema21",
+          "pi_100": "ema21",
+          "rbf_narrow_core": "ema21",
+          "splines_narrow": "ema9"
+        }
+      },
+      "sha256": "70b985fd7d237621d3b3ee4a6521ae22e8ec794ab0d3faff2d26c78fe0590da8"
+    },
+    "XJTU-RW": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "RW_battery-1",
+        "RW_battery-2",
+        "RW_battery-3",
+        "RW_battery-5",
+        "RW_battery-6",
+        "RW_battery-7"
+      ],
+      "test": [
+        "RW_battery-4",
+        "RW_battery-8"
+      ],
+      "rows": 344,
+      "peng_rmse_pp": 0.607,
+      "peng_best": "tabpfn_raw",
+      "base": {
+        "weights": {
+          "cat_history": 0.67,
+          "extra_history": 0.09,
+          "pi_100": 0.24
+        },
+        "val_rmse_pp": 1.077172344521808,
+        "val_mape_pct": 0.8760583043620216
+      },
+      "filtered": {
+        "weights": {
+          "cat_history": 0.68,
+          "extra_history": 0.08,
+          "pi_100": 0.24
+        },
+        "val_rmse_pp": 1.074824902508144,
+        "val_mape_pct": 0.8755645235003098,
+        "filters": {
+          "cat_history": "trend3",
+          "extra_history": "identity",
+          "pi_100": "identity"
+        }
+      },
+      "extended": {
+        "weights": {
+          "cat_history": 0.53,
+          "rbf_narrow_core": 0.2,
+          "splines_core": 0.21,
+          "rbf_narrow_narrow": 0.03,
+          "rbf_wide_relative": 0.03
+        },
+        "val_rmse_pp": 0.8949082461546819,
+        "val_mape_pct": 0.7445247893016743,
+        "filters": {
+          "cat_history": "trend3",
+          "rbf_narrow_core": "ema3",
+          "splines_core": "trend3",
+          "rbf_narrow_narrow": "ema3",
+          "rbf_wide_relative": "raw"
+        }
+      },
+      "sha256": "f5d47be4efaa662a34db11f22774462009989eb944f1e81c680846e6c6cd4881"
+    },
+    "XJTU-satellite": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "Sim_satellite_battery-1",
+        "Sim_satellite_battery-2",
+        "Sim_satellite_battery-3",
+        "Sim_satellite_battery-5",
+        "Sim_satellite_battery-6",
+        "Sim_satellite_battery-7"
+      ],
+      "test": [
+        "Sim_satellite_battery-4",
+        "Sim_satellite_battery-8"
+      ],
+      "rows": 1463,
+      "peng_rmse_pp": 0.926,
+      "peng_best": "tabpfn_history",
+      "base": {
+        "weights": {
+          "gbdt_raw": 0.46,
+          "pi_40": 0.54
+        },
+        "val_rmse_pp": 1.5143381208236344,
+        "val_mape_pct": 1.4114202590041973
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_raw": 0.44,
+          "pi_40": 0.56
+        },
+        "val_rmse_pp": 1.4195982350673286,
+        "val_mape_pct": 1.3633102224469495,
+        "filters": {
+          "gbdt_raw": "ema21",
+          "pi_40": "ema21"
+        }
+      },
+      "extended": {
+        "weights": {
+          "mlp_40": 0.33,
+          "gbdt_raw": 0.33,
+          "pi_40": 0.26,
+          "et_relative": 0.05,
+          "rbf_narrow_narrow": 0.03
+        },
+        "val_rmse_pp": 1.41292015970528,
+        "val_mape_pct": 1.3607759427666801,
+        "filters": {
+          "mlp_40": "ema21",
+          "gbdt_raw": "ema9",
+          "pi_40": "ema21",
+          "et_relative": "ema21",
+          "rbf_narrow_narrow": "ema21"
+        }
+      },
+      "sha256": "27db6007f2c34fef855087e0ac4a1482e52c8f015e082d5804c218a82e567941"
+    },
+    "TJU-1": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "CY25-025_1-#1",
+        "CY25-025_1-#2",
+        "CY25-025_1-#3",
+        "CY25-025_1-#4",
+        "CY25-025_1-#6",
+        "CY25-025_1-#7",
+        "CY25-05_1-#1",
+        "CY25-05_1-#11",
+        "CY25-05_1-#12",
+        "CY25-05_1-#13",
+        "CY25-05_1-#14",
+        "CY25-05_1-#15",
+        "CY25-05_1-#17",
+        "CY25-05_1-#18",
+        "CY25-05_1-#19",
+        "CY25-05_1-#3",
+        "CY25-05_1-#4",
+        "CY25-05_1-#5",
+        "CY25-05_1-#6",
+        "CY25-05_1-#7",
+        "CY25-05_1-#9",
+        "CY25-1_1-#1",
+        "CY25-1_1-#2",
+        "CY25-1_1-#4",
+        "CY25-1_1-#5",
+        "CY25-1_1-#6",
+        "CY25-1_1-#7",
+        "CY25-1_1-#8",
+        "CY35-05_1-#1",
+        "CY35-05_1-#2",
+        "CY35-05_1-#3",
+        "CY45-05_1-#10",
+        "CY45-05_1-#11",
+        "CY45-05_1-#12",
+        "CY45-05_1-#13",
+        "CY45-05_1-#14",
+        "CY45-05_1-#16",
+        "CY45-05_1-#17",
+        "CY45-05_1-#18",
+        "CY45-05_1-#2",
+        "CY45-05_1-#20",
+        "CY45-05_1-#21",
+        "CY45-05_1-#22",
+        "CY45-05_1-#23",
+        "CY45-05_1-#25",
+        "CY45-05_1-#26",
+        "CY45-05_1-#27",
+        "CY45-05_1-#3",
+        "CY45-05_1-#4",
+        "CY45-05_1-#5",
+        "CY45-05_1-#6",
+        "CY45-05_1-#7",
+        "CY45-05_1-#9"
+      ],
+      "test": [
+        "CY25-025_1-#5",
+        "CY25-05_1-#10",
+        "CY25-05_1-#16",
+        "CY25-05_1-#2",
+        "CY25-05_1-#8",
+        "CY25-1_1-#3",
+        "CY25-1_1-#9",
+        "CY45-05_1-#1",
+        "CY45-05_1-#15",
+        "CY45-05_1-#19",
+        "CY45-05_1-#24",
+        "CY45-05_1-#28",
+        "CY45-05_1-#8"
+      ],
+      "rows": 4610,
+      "peng_rmse_pp": 0.655,
+      "peng_best": "tabpfn_raw",
+      "base": {
+        "weights": {
+          "extra_history": 0.48,
+          "gbdt_raw": 0.35,
+          "pi_200": 0.17
+        },
+        "val_rmse_pp": 0.8145819672367496,
+        "val_mape_pct": 0.8538971969465866
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_raw": 0.48,
+          "cat_history": 0.27,
+          "pi_200": 0.25
+        },
+        "val_rmse_pp": 0.7830337182488853,
+        "val_mape_pct": 0.8178216066661498,
+        "filters": {
+          "gbdt_raw": "trend9",
+          "cat_history": "ema3",
+          "pi_200": "trend21"
+        }
+      }
+    },
+    "TJU-2": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "CY25-05_1-#1",
+        "CY25-05_1-#10",
+        "CY25-05_1-#11",
+        "CY25-05_1-#13",
+        "CY25-05_1-#14",
+        "CY25-05_1-#15",
+        "CY25-05_1-#17",
+        "CY25-05_1-#18",
+        "CY25-05_1-#19",
+        "CY25-05_1-#2",
+        "CY25-05_1-#20",
+        "CY25-05_1-#22",
+        "CY25-05_1-#23",
+        "CY25-05_1-#3",
+        "CY25-05_1-#5",
+        "CY25-05_1-#6",
+        "CY25-05_1-#7",
+        "CY25-05_1-#8",
+        "CY25-05_1-#9",
+        "CY35-05_1-#2",
+        "CY35-05_1-#3",
+        "CY35-05_1-#4",
+        "CY45-05_1-#10",
+        "CY45-05_1-#11",
+        "CY45-05_1-#12",
+        "CY45-05_1-#13",
+        "CY45-05_1-#14",
+        "CY45-05_1-#16",
+        "CY45-05_1-#17",
+        "CY45-05_1-#18",
+        "CY45-05_1-#2",
+        "CY45-05_1-#20",
+        "CY45-05_1-#21",
+        "CY45-05_1-#22",
+        "CY45-05_1-#23",
+        "CY45-05_1-#25",
+        "CY45-05_1-#26",
+        "CY45-05_1-#27",
+        "CY45-05_1-#3",
+        "CY45-05_1-#4",
+        "CY45-05_1-#5",
+        "CY45-05_1-#6",
+        "CY45-05_1-#7",
+        "CY45-05_1-#9"
+      ],
+      "test": [
+        "CY25-05_1-#12",
+        "CY25-05_1-#16",
+        "CY25-05_1-#21",
+        "CY25-05_1-#4",
+        "CY35-05_1-#1",
+        "CY45-05_1-#1",
+        "CY45-05_1-#15",
+        "CY45-05_1-#19",
+        "CY45-05_1-#24",
+        "CY45-05_1-#28",
+        "CY45-05_1-#8"
+      ],
+      "rows": 5699,
+      "peng_rmse_pp": 0.363,
+      "peng_best": "tabpfn_srl",
+      "base": {
+        "weights": {
+          "gbdt_history": 0.55,
+          "extra_history": 0.21,
+          "pi_200": 0.24
+        },
+        "val_rmse_pp": 0.5006698796226314,
+        "val_mape_pct": 0.5289333627167242
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_history": 0.55,
+          "gbdt_raw": 0.18,
+          "pi_200": 0.27
+        },
+        "val_rmse_pp": 0.49008679479216394,
+        "val_mape_pct": 0.5141813295453802,
+        "filters": {
+          "gbdt_history": "trend9",
+          "gbdt_raw": "trend21",
+          "pi_200": "ema3"
+        }
+      }
+    },
+    "TJU-3": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "CY25-05_1-#1",
+        "CY25-05_1-#2",
+        "CY25-05_1-#3",
+        "CY25-05_2-#1",
+        "CY25-05_2-#3",
+        "CY25-05_4-#1",
+        "CY25-05_4-#2"
+      ],
+      "test": [
+        "CY25-05_2-#2",
+        "CY25-05_4-#3"
+      ],
+      "rows": 1790,
+      "peng_rmse_pp": 1.119,
+      "peng_best": "gbdt_raw",
+      "base": {
+        "weights": {
+          "gbdt_raw": 0.77,
+          "extra_history": 0.19,
+          "cat_raw": 0.04
+        },
+        "val_rmse_pp": 0.5777885511981142,
+        "val_mape_pct": 0.6548955846847756
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_raw": 0.85,
+          "cat_raw": 0.15
+        },
+        "val_rmse_pp": 0.5506569083281866,
+        "val_mape_pct": 0.621677727571054,
+        "filters": {
+          "gbdt_raw": "ema9",
+          "cat_raw": "trend51"
+        }
+      }
+    },
+    "HUST": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "1-1",
+        "1-2",
+        "1-3",
+        "1-5",
+        "1-6",
+        "1-7",
+        "10-1",
+        "10-2",
+        "10-3",
+        "10-5",
+        "10-6",
+        "10-7",
+        "2-2",
+        "2-3",
+        "2-5",
+        "2-6",
+        "2-7",
+        "3-1",
+        "3-2",
+        "3-3",
+        "3-5",
+        "3-6",
+        "3-7",
+        "4-1",
+        "4-2",
+        "4-3",
+        "4-5",
+        "4-6",
+        "4-7",
+        "5-1",
+        "5-2",
+        "5-3",
+        "5-5",
+        "5-6",
+        "6-1",
+        "6-2",
+        "6-3",
+        "6-5",
+        "6-6",
+        "7-1",
+        "7-2",
+        "7-3",
+        "7-5",
+        "7-6",
+        "7-7",
+        "8-1",
+        "8-2",
+        "8-3",
+        "8-5",
+        "8-6",
+        "8-7",
+        "9-1",
+        "9-2",
+        "9-3",
+        "9-5",
+        "9-6",
+        "9-7"
+      ],
+      "test": [
+        "1-4",
+        "1-8",
+        "10-4",
+        "10-8",
+        "2-4",
+        "2-8",
+        "3-4",
+        "3-8",
+        "4-4",
+        "4-8",
+        "5-4",
+        "5-7",
+        "6-4",
+        "6-8",
+        "7-4",
+        "7-8",
+        "8-4",
+        "8-8",
+        "9-4",
+        "9-8"
+      ],
+      "rows": 35592,
+      "peng_rmse_pp": 2.059,
+      "peng_best": "gbdt_history",
+      "base": {
+        "weights": {
+          "gbdt_raw": 0.18,
+          "gbdt_history": 0.12,
+          "pi_200": 0.7
+        },
+        "val_rmse_pp": 1.7910327859527615,
+        "val_mape_pct": 1.3510587980121427
+      },
+      "filtered": {
+        "weights": {
+          "gbdt_raw": 0.16,
+          "cat_raw": 0.04,
+          "pi_200": 0.8
+        },
+        "val_rmse_pp": 1.707458308745059,
+        "val_mape_pct": 1.307420295946753,
+        "filters": {
+          "gbdt_raw": "ema21",
+          "cat_raw": "ema51",
+          "pi_200": "ema51"
+        }
+      }
+    },
+    "MIT": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "train": [
+        "2017-05-12_battery-1",
+        "2017-05-12_battery-11",
+        "2017-05-12_battery-12",
+        "2017-05-12_battery-13",
+        "2017-05-12_battery-14",
+        "2017-05-12_battery-16",
+        "2017-05-12_battery-17",
+        "2017-05-12_battery-18",
+        "2017-05-12_battery-19",
+        "2017-05-12_battery-2",
+        "2017-05-12_battery-21",
+        "2017-05-12_battery-22",
+        "2017-05-12_battery-23",
+        "2017-05-12_battery-24",
+        "2017-05-12_battery-26",
+        "2017-05-12_battery-27",
+        "2017-05-12_battery-28",
+        "2017-05-12_battery-29",
+        "2017-05-12_battery-3",
+        "2017-05-12_battery-31",
+        "2017-05-12_battery-32",
+        "2017-05-12_battery-33",
+        "2017-05-12_battery-34",
+        "2017-05-12_battery-36",
+        "2017-05-12_battery-37",
+        "2017-05-12_battery-38",
+        "2017-05-12_battery-39",
+        "2017-05-12_battery-4",
+        "2017-05-12_battery-41",
+        "2017-05-12_battery-42",
+        "2017-05-12_battery-43",
+        "2017-05-12_battery-44",
+        "2017-05-12_battery-46",
+        "2017-05-12_battery-6",
+        "2017-05-12_battery-7",
+        "2017-05-12_battery-8",
+        "2017-05-12_battery-9",
+        "2017-06-30_battery-1",
+        "2017-06-30_battery-11",
+        "2017-06-30_battery-12",
+        "2017-06-30_battery-13",
+        "2017-06-30_battery-14",
+        "2017-06-30_battery-18",
+        "2017-06-30_battery-19",
+        "2017-06-30_battery-2",
+        "2017-06-30_battery-21",
+        "2017-06-30_battery-22",
+        "2017-06-30_battery-23",
+        "2017-06-30_battery-24",
+        "2017-06-30_battery-26",
+        "2017-06-30_battery-27",
+        "2017-06-30_battery-28",
+        "2017-06-30_battery-29",
+        "2017-06-30_battery-3",
+        "2017-06-30_battery-31",
+        "2017-06-30_battery-32",
+        "2017-06-30_battery-33",
+        "2017-06-30_battery-34",
+        "2017-06-30_battery-36",
+        "2017-06-30_battery-37",
+        "2017-06-30_battery-38",
+        "2017-06-30_battery-39",
+        "2017-06-30_battery-4",
+        "2017-06-30_battery-41",
+        "2017-06-30_battery-42",
+        "2017-06-30_battery-43",
+        "2017-06-30_battery-44",
+        "2017-06-30_battery-46",
+        "2017-06-30_battery-47",
+        "2017-06-30_battery-48",
+        "2017-06-30_battery-6",
+        "2017-06-30_battery-7",
+        "2018-04-12_battery-1",
+        "2018-04-12_battery-11",
+        "2018-04-12_battery-12",
+        "2018-04-12_battery-14",
+        "2018-04-12_battery-16",
+        "2018-04-12_battery-18",
+        "2018-04-12_battery-19",
+        "2018-04-12_battery-2",
+        "2018-04-12_battery-21",
+        "2018-04-12_battery-22",
+        "2018-04-12_battery-24",
+        "2018-04-12_battery-26",
+        "2018-04-12_battery-27",
+        "2018-04-12_battery-29",
+        "2018-04-12_battery-31",
+        "2018-04-12_battery-33",
+        "2018-04-12_battery-34",
+        "2018-04-12_battery-36",
+        "2018-04-12_battery-37",
+        "2018-04-12_battery-38",
+        "2018-04-12_battery-39",
+        "2018-04-12_battery-4",
+        "2018-04-12_battery-41",
+        "2018-04-12_battery-42",
+        "2018-04-12_battery-43",
+        "2018-04-12_battery-44",
+        "2018-04-12_battery-46",
+        "2018-04-12_battery-6",
+        "2018-04-12_battery-8",
+        "2018-04-12_battery-9"
+      ],
+      "test": [
+        "2017-05-12_battery-10",
+        "2017-05-12_battery-15",
+        "2017-05-12_battery-20",
+        "2017-05-12_battery-25",
+        "2017-05-12_battery-30",
+        "2017-05-12_battery-35",
+        "2017-05-12_battery-40",
+        "2017-05-12_battery-45",
+        "2017-05-12_battery-5",
+        "2017-06-30_battery-15",
+        "2017-06-30_battery-20",
+        "2017-06-30_battery-25",
+        "2017-06-30_battery-30",
+        "2017-06-30_battery-35",
+        "2017-06-30_battery-40",
+        "2017-06-30_battery-45",
+        "2017-06-30_battery-5",
+        "2018-04-12_battery-10",
+        "2018-04-12_battery-15",
+        "2018-04-12_battery-25",
+        "2018-04-12_battery-30",
+        "2018-04-12_battery-40",
+        "2018-04-12_battery-45"
+      ],
+      "rows": 14841,
+      "peng_rmse_pp": 0.178,
+      "peng_best": "Peng TabPFN history",
+      "base": {
+        "weights": {
+          "extra_history": 0.44,
+          "cat_raw": 0.1,
+          "pi_200": 0.46
+        },
+        "val_rmse_pp": 0.3090370524180648,
+        "val_mape_pct": 0.20393267529688758
+      },
+      "filtered": {
+        "weights": {
+          "extra_history": 0.29,
+          "gbdt_raw": 0.18,
+          "pi_200": 0.53
+        },
+        "val_rmse_pp": 0.29828001932680837,
+        "val_mape_pct": 0.20204091450482406,
+        "filters": {
+          "extra_history": "trend3",
+          "gbdt_raw": "trend9",
+          "pi_200": "trend9"
+        }
+      }
+    }
+  },
+  "early": {
+    "XJTU-2C": {
+      "development": {
+        "2C_battery-1": 2,
+        "2C_battery-2": 1,
+        "2C_battery-3": 0,
+        "2C_battery-5": 2,
+        "2C_battery-6": 1,
+        "2C_battery-7": 0
+      },
+      "test": [
+        "2C_battery-4",
+        "2C_battery-8"
+      ],
+      "weights": {
+        "local": 0.62,
+        "cyclic": 0.13,
+        "ridge": 0.25
+      },
+      "eta": 0.9997303078179905,
+      "train_rows": 561,
+      "sha256": "03b4bd71d880d0cea940cd1d02dfe72b0d95e1f0b7dd4e369b134c7ce904f093"
+    },
+    "XJTU-3C": {
+      "development": {
+        "3C_battery-1": 2,
+        "3C_battery-10": 1,
+        "3C_battery-11": 0,
+        "3C_battery-12": 2,
+        "3C_battery-13": 1,
+        "3C_battery-15": 0,
+        "3C_battery-2": 2,
+        "3C_battery-3": 1,
+        "3C_battery-5": 0,
+        "3C_battery-6": 2,
+        "3C_battery-7": 1,
+        "3C_battery-9": 0
+      },
+      "test": [
+        "3C_battery-14",
+        "3C_battery-4",
+        "3C_battery-8"
+      ],
+      "weights": {
+        "local": 0.88,
+        "cyclic": 0.12
+      },
+      "eta": 1.000090883430286,
+      "train_rows": 1088,
+      "sha256": "f25fc21fc3b19ecc59f077ecded69e5edca9105086effc1a854988548ab8d5b3"
+    },
+    "XJTU-R2.5": {
+      "development": {
+        "R2.5_battery-1": 2,
+        "R2.5_battery-2": 1,
+        "R2.5_battery-3": 0,
+        "R2.5_battery-5": 2,
+        "R2.5_battery-6": 1,
+        "R2.5_battery-7": 0
+      },
+      "test": [
+        "R2.5_battery-4",
+        "R2.5_battery-8"
+      ],
+      "weights": {
+        "ar": 0.61,
+        "repeat": 0.23,
+        "cyclic": 0.16
+      },
+      "eta": 0.9985553211619121,
+      "train_rows": 551,
+      "sha256": "7f42e450c8d02eaa8b7e2d953430d79033c3880b2a1fc54795788149a983b77d"
+    }
+  }
+}

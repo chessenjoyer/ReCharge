@@ -44,8 +44,10 @@ def check_online_table(root=PROJECT_ROOT):
 
 def check_release():
     from benchmarks.update_blend_readme import update
+    from recharge.frontier import replay
     from soh.release.check_release import main as check_archives
 
     check_archives()
     check_online_table()
+    replay()
     update(check=True)

@@ -9,56 +9,21 @@ import pandas as pd
 from experiments.xjtu_capacity.evaluate import load_variants
 from experiments.xjtu_capacity.heldout import RESULTS, locked_recipe
 from experiments.xjtu_pooled.add_to_release import combined_forecasts
-from experiments.xjtu_pooled.protocol import GROUPS, KEY
+from experiments.xjtu_pooled.protocol import KEY, check_roster
 from experiments.xjtu_pooled_physics.blend import (
     OUT, PREVIOUS, SEEDS, best_weights, load_predictions, predict, validation_digest,
 )
 from soh.metrics import pooled_scores, summarize
+from soh.xjtu.evaluation import METRICS, paired_changes, regime_scores, smooth
 
 MEMBERS = ("ridge", "catboost", "histgb", "mlp", "tabpfn")
 # First candidate is the identity. The second EMA supplies a lag correction.
 FILTERS = [(1, 0)] + [(span, lag) for span in (3, 5, 9, 15, 25, 40, 64) for lag in (0, 0.5, 1)]
-METRICS = ["rmse_pp", "mape_pct"]
-
-
-def smooth(series, span, lag):
-    """Use only the current estimate and earlier observations from this cell."""
-    if not series.index.is_monotonic_increasing or series.index.has_duplicates:
-        raise ValueError("Cycles must be strictly ordered within each cell")
-    if span == 1:
-        return series
-
-    def ema(x):
-        return x.groupby(level=["group", "cell"], sort=False).transform(
-            lambda part: part.ewm(span=span, adjust=False).mean()
-        )
-
-    level = ema(series)
-    return level + lag * (level - ema(level))
-
-
-def _check_roster(frame, split):
-    roster = json.loads((PREVIOUS / "plan.json").read_bytes())["batteries"]
-    for group in GROUPS:
-        expected = roster[group]
-        if set(expected["development"]) & set(expected["test"]):
-            raise ValueError("Development and test overlap")
-        section = frame.xs(group, level="group")
-        if set(section.index.get_level_values("cell")) != set(expected[split]):
-            raise ValueError(f"{group}: invalid cell IDs")
-        if split == "development":
-            folds = section.index.get_level_values("cell").map(expected[split])
-            np.testing.assert_array_equal(section.fold, folds)
-    size = 17559 if split == "development" else 5587
-    if len(frame) != size or set(frame.index.get_level_values("group")) != set(GROUPS):
-        raise ValueError("Incomplete XJTU sample")
-    if not np.isfinite(frame.to_numpy()).all() or (frame.target <= 0).any():
-        raise ValueError("Invalid input")
 
 
 def _controls(validation):
     frame = combined_forecasts(PREVIOUS, validation, include_blind=True)
-    _check_roster(frame, "development" if validation else "test")
+    check_roster(frame, "development" if validation else "test")
     return frame
 
 
@@ -151,39 +116,12 @@ def score(output):
                 _, cells = summarize(ids, part.target, estimates.loc[part.index])
                 rows.append(cells.assign(model=name, group=group, seed=seed))
     cells = pd.concat(rows, ignore_index=True)
-    seeds = cells.groupby(["group", "model", "seed"])[METRICS].mean()
-    by_group = seeds.groupby(["group", "model"]).median().unstack()
+    by_group = regime_scores(cells, include_peng=False)
     baseline = pd.read_csv(RESULTS / "heldout_comparison.csv", index_col="group")
-    by_group.columns = [f"{model}_{metric}" for metric, model in by_group.columns]
-    by_group = by_group.loc[list(GROUPS)]
     for metric in METRICS:
-        np.testing.assert_allclose(by_group["published_" + metric], baseline["selected_" + metric],
+        np.testing.assert_allclose(by_group.loc[baseline.index, "published_" + metric], baseline["selected_" + metric],
                                    rtol=0, atol=1e-10)
     cells.to_csv(output / "test_cells.csv", index=False)
     paired_changes(cells).to_csv(output / "paired_changes.csv", index=False)
-    by_group.loc["macro"] = by_group.mean()
     by_group.to_csv(output / "comparison.csv")
     print(by_group.loc["macro"].round(6).to_string())
-
-
-def paired_changes(cells, draws=10000, seed=42):
-    """Resample whole cells within each regime and retain the five paired runs."""
-    rng = np.random.default_rng(seed)
-    pair = cells[cells.model.isin(["blind", "blind_filtered"])]
-    pair = pair.set_index(["group", "cell", "seed", "model"], verify_integrity=True)
-    changes = []
-    for group in GROUPS:
-        data = pair.xs(group, level="group")
-        names = data.index.unique("cell")
-        order = pd.MultiIndex.from_product([names, SEEDS, ["blind", "blind_filtered"]])
-        values = data.loc[order, METRICS].to_numpy().reshape(len(names), len(SEEDS), 2, 2)
-        if len(data) != len(order) or not np.isfinite(values).all():
-            raise ValueError(f"{group}: invalid cell pairs")
-        ids = rng.integers(len(names), size=(draws, len(names)))
-        # Row zero is the observed estimate using every battery exactly once.
-        ids = np.vstack([np.arange(len(names)), ids])
-        medians = np.median(values[ids].mean(axis=1), axis=1)
-        changes.append(medians[:, 1] - medians[:, 0])
-    delta = np.mean(changes, axis=0)
-    lower, upper = np.quantile(delta[1:], [0.025, 0.975], axis=0)
-    return pd.DataFrame(dict(metric=METRICS, delta=delta[0], lower=lower, upper=upper))

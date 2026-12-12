@@ -31,7 +31,7 @@ tabm = ["tabm==0.0.3", "rtdl-num-embeddings==0.0.12"]
 [tool.setuptools]
 packages = [
     "recharge", "recharge_baseline", "soh", "soh.liu", "soh.peng",
-    "soh.xjtu", "soh.yohannes", "soh.release",
+    "soh.xjtu", "soh.yohannes", "soh.release", "soh.online",
 ]
 
 [tool.setuptools.package-dir]
