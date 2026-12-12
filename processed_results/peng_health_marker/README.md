@@ -1,21 +1,22 @@
-# Peng online · один монотонный индикатор здоровья
+# A single monotone charge indicator
 
-На четырёх заранее выбранных группах один зарядный индикатор дал существенно большую ошибку, чем действующий ансамбль. Добавление его прогнозов с долями 2,5%, 10%, 25%, 50% и 100% не прошло отбор. На остальных семи группах выполнялся контрольный повтор действующего ансамбля. [Сводка валидации](validation_summary.csv) · [Все доли](validation.csv) · [Зафиксированные планы](plans.json)
+We tested a charge indicator on four groups and replayed the incumbent in seven. The curves used labeled training observations within each fold. Validation examined indicator weights of 2.5%, 10%, 25%, 50% and 100%. None passed selection. The result concerns this set of indicators and weights.
 
-| Группа | Какие индикаторы выбраны на обучающих батареях в трёх разбиениях | Валидация, текущий ансамбль RMSE / MAPE | Валидация, одиночный индикатор RMSE / MAPE |
-|---|---|---:|---:|
-| XJTU-2C | Отклонение длительности CV от начального уровня, длительность CV, длительность CV | 0,3879 / 0,3060 | 1,8833 / 1,2576 |
-| XJTU-3C | Энтропия тока, асимметрия напряжения, энтропия тока | 1,2326 / 0,9407 | 2,5942 / 2,1716 |
-| XJTU-RW | Наклон напряжения, эксцесс напряжения, отклонение среднего напряжения | 0,7151 / 0,5488 | 6,1924 / 4,7076 |
-| TJU-1 | Отклонение накопленного заряда CV, отклонение длительности CV, отклонение длительности CV | 0,7053 / 0,6647 | 2,9124 / 2,7551 |
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-Каждую кривую оценивали на разрешённых размеченных строках обучающей части соответствующего внешнего фолда. Рассматривали 16 исходных дескрипторов зарядки и 16 отклонений причинно сглаженных дескрипторов от их первых доступных значений. Медиана корреляций внутри обучающих ячеек задавала направление зависимости SoH от индикатора. В изотонической регрессии каждая батарея имела одинаковый суммарный вес. Для прогноза использовали линейную интерполяцию кривой; за пределами центральных 98% диапазона экстраполяция ограничена двумя п.п. SoH.
+## Saved evidence
 
-Индикатор выбирали по переносу между батареями внутри обучающей части: средняя по батареям сумма RMSE и MAPE плюс одна стандартная ошибка. После выбора заново оценивали кривую на всём разрешённом обучающем контексте. Внешние валидационные батареи использовали для выбора доли в ансамбле. Постобработка по истории прогнозов совпадала с действующим вариантом группы. [Индикаторы по фолдам](validation_fits.csv) · [Код модели](../../soh/peng/health_marker.py)
+[comparison.csv](comparison.csv) · [validation_summary.csv](validation_summary.csv) · [validation_fits.csv](validation_fits.csv) · [validation.csv](validation.csv) · [plans.json](plans.json)
 
-Особенно показателен XJTU-2C. Все разбиения привели к одному семейству признаков длительности CV, но точность одиночной калибровки на новой батарее оказалась ниже точности многомерной модели. У XJTU-RW дополнительно менялся сам выбранный индикатор. После фиксации решений повторили оценку на прежних 82 тестовых батареях и пяти сохранённых контекстах обучения. [Тест и валидация по группам](comparison.csv) · [Ошибки по батареям и запускам](test_cells.csv)
+## Reproduction
+
+[peng_health_marker.py](../../benchmarks/peng_health_marker.py) · [Setup and commands](../../benchmarks/README.md)
+
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.peng_health_marker --artifacts artifacts --stage select
 python -m benchmarks.peng_health_marker --artifacts artifacts --stage score
 ```
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_health_marker/README.md)

@@ -1,44 +1,22 @@
-# Методология сравнения с PIKAN
+# Review of the PIKAN evaluation protocol
 
-[Методология актуальных сравнений](../../REPOSITORY_REVIEW.md) · [Метрики всех 11 групп](same_features.csv) · [Каталог результатов](../README.md)
+The 82 test cells across 11 groups match the original roster, including cell 14 in XJTU B2. The PIKAN loader uses full-file normalization. The early ReCharge summary also used full records in B1, B3, B4, B5 and B6.
 
-## Разбиение и доступные данные
+Test performance was already known during later searches. The historical count of nine wins combines different observation cutoffs. The matched-feature and extended-feature tables separate architecture comparisons from differences in available information.
 
-У ReCharge тестовые батареи отделены от обучения. Строки XJTU B1, B3, B4, B5 и B6 в итоговой сводке рассчитаны на полной истории батареи, включая сигналы последующих циклов. В авторском коде нормировка тестовых признаков тоже рассчитывается по всему файлу батареи. [Нормировка авторов](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/dataloader/dataloader.py#L44-L65)
+## Saved evidence
 
-| Уровень | Код авторов PIKAN | ReCharge |
-|---|---|---|
-| Внешний тест | Целиком отложенные батареи. В XJTU отбор по символам `4` и `8` в имени, в TJU и HUST по списку, в MIT по кратности номера пяти. | Совпали все **82 тестовые батареи** в 11 группах. В XJTU B2 в тест также входит батарея 14. |
-| Внутренняя валидация | Случайное разбиение соседних пар 80/20 внутри батарей разработки. При воспроизведении 75 554 из 85 207 уникальных циклов валидации также оказались в обучающих парах. | Три фолда по батареям. Проверены все 33 внутренние разбиения, пересечений батарей между обучением и валидацией в фолде не найдено. |
-| Обучающие батареи | Батареи разработки соответствующей группы в обычном эксперименте. | Идентичный пул внутри группы. В XJTU B4 дополнительный компонент TransferRidge обучается на 42 батареях разработки из шести батчей XJTU. |
-| Выбор конфигурации | В архивном скрипте параметры α и β ранжируются по MAPE на внешнем тесте. | Веса и параметры отдельных прогонов фиксируются по валидации. Итоговая сводка ранжирует завершённые прогоны по ошибкам на повторно использовавшемся публичном тесте. |
+[all_candidates.csv](all_candidates.csv) · [same_features.csv](same_features.csv) · [extended_inputs.csv](extended_inputs.csv)
 
-Проверка запросов к 82 тестовым CSV подтвердила, что при построении признаков читаются только зарядные агрегаты. Разрядная ёмкость загружается при расчёте метрик после сохранения прогнозов. Для полной кривой B1 дополнительно сверены все 789 тестовых строк с исходными MAT-файлами. [Загрузчик PIKAN](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/dataloader/dataloader.py#L128-L174) · [Перебор параметров у авторов](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L121-L145) · [Порядок расчёта метрик ReCharge](../../soh/liu/pikan_all_blend_subsets.py#L275-L304)
+## Reproduction
 
-### Что ограничивает выводы
+[compare_articles.py](../../benchmarks/compare_articles.py) · [Setup and commands](../../benchmarks/README.md)
 
-1. **Отбор по публичному тесту.** Итоговые 9 из 11 сравнивают уже проверенные конфигурации. Для независимого подтверждения нужна новая группа батарей и выбор модели до открытия её меток. [Формирование сводки](../../soh/liu/pikan_final_benchmark_report.py#L37-L55)
-2. **Доступная история батареи.** В ретроспективных конфигурациях нормировка использует полный профиль батареи, часть поправок — конечную длину траектории. Для оценки в момент эксплуатации проведён отдельный прогон XJTU с данными только до текущего цикла. В нём обе ошибки ниже порогов у B2 и B5. [Нормировка](../../soh/liu/pikan_author_honest_blends.py#L59-L70) · [Метрики по каждому батчу](../xjtu/xjtu_transfer_report.md#только-текущие-и-предыдущие-циклы)
-3. **Авторская маска тестовых строк.** В оригинальном 3σ-фильтре участвует `capacity`. Проверка без этого поля добавила 14 строк: 2 в XJTU B3, 11 в XJTU B6 и 1 в MIT. ReCharge применяет авторский набор строк для сопоставимой метрики, а расчёт на всех доступных циклах публикует отдельно. [Исходный фильтр](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/dataloader/dataloader.py#L27-L65)
+## Sources
 
-## Какие модели вошли в сводку
+- [USTC-AI4EEE/PIKAN · dataloader.py#L44-L65](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/dataloader/dataloader.py#L44-L65)
+- [USTC-AI4EEE/PIKAN · dataloader.py#L128-L174](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/dataloader/dataloader.py#L128-L174)
+- [USTC-AI4EEE/PIKAN · main_our_models_optimize_XJTU.py#L121-L145](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L121-L145)
+- [USTC-AI4EEE/PIKAN · dataloader.py#L27-L65](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/dataloader/dataloader.py#L27-L65)
 
-| Группа | Конфигурация и веса | Доступная история |
-|---|---|---|
-| XJTU B1 · 2C | PIKAN Opt со сглаженной относительной MAPE и устойчивым сглаживанием. | Полная |
-| XJTU B2 · 3C | 4% CatBoost текущего цикла, 4% CatBoost с историей, 54% PhysicsKAN, 14% NeuralFilter, 10% PIKAN Medium, 14% PIKAN Opt SoftAge. | До текущего цикла |
-| XJTU B3 · R2.5 | 69% MLP с историей, 29% полиномиального Ridge, 2% PIKAN с PDE-конфигурацией. Затем медианная поправка смещения. | Полная |
-| XJTU B4 · R3 | 49% исходного ансамбля B4, 35% PIKAN Opt, 16% TransferRidge. Затем Ridge-поправка. | Полная |
-| XJTU B5 · RW | 56% Wide5 B5, 1% PIKAN Medium, 43% Offline TrendKernel. Затем поправка по профилю заряда. | Полная |
-| XJTU B6 · satellite | 23% PhysicsKAN, 52% PIKAN Medium, 25% Offline HistGB. | Полная |
-| TJU B1 · NCA | 23% CatBoost текущего цикла, 16% CatBoost с историей, 10% HistGB, 50% PhysicsKAN, 1% PIKAN Medium. | До текущего цикла |
-| TJU B2 · NCM | 26% HistGB, 23% PhysicsKAN, 12% ExtraTrees, 38% MLP, 1% PIKAN Medium. Затем медианная поправка. | До текущего цикла |
-| TJU B3 · NCM/NCA | PIKAN Opt SoftAge с медианной поправкой по остаткам валидации. | До текущего цикла |
-| MIT | 20% HistGB, 1% Ridge по зарядным признакам, 58% PhysicsKAN, 20% MLP, 1% PIKAN Opt SoftAge. | До текущего цикла |
-| HUST | 1% CatBoost с историей, 3% HistGB, 37% ExtraTrees, 50% MLP, 9% PIKAN Opt. Затем нейросетевая поправка. | До текущего цикла |
-
-### Вложенные ансамбли
-
-- Исходный ансамбль B4 состоит из 74% Wide5 B4, 25% полиномиального Ridge и 1% PIKAN Medium. Внутри Wide5 B4: 1% CatBoost, 4% HistGB, 1% PhysicsKAN, 4% NeuralFilter и 90% MLP.
-- Внутри Wide5 B5: 11% CatBoost, 34% HistGB, 7% PhysicsKAN, 29% NeuralFilter и 19% ExtraTrees.
-- Отдельная конфигурация B1, выбранная по валидации, использует 41% настроенного PIKAN Opt и 59% PIKAN со сглаженной относительной MAPE. Её тестовые ошибки 0,3386 п.п. RMSE и 0,3060% MAPE также ниже порогов B1. [Зафиксированные конфигурации B1](b1_robust_loss/selection.json)
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/neural_benchmark/methodology_review.md)

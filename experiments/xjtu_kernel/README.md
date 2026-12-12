@@ -1,39 +1,19 @@
-# XJTU · ядерная регрессия без метки режима
+# XJTU | Kernel ridge regression without regime labels
 
-Задача — оценить SoH в конце текущей зарядки. Если для новой ячейки неизвестен режим нагрузки, можно сравнивать её с обучающими ячейками по наблюдаемому поведению напряжения, тока и длительности зарядки. Для этого используем ядерную гребневую регрессию. Прогноз складывается из средней кривой старения и поправки, зависящей от сходства наблюдений.
+The estimator combines an age trend with a similarity correction. It compares current voltage, current and charge-duration behavior with training records. The operating regime is hidden. A new cell supplies its own observed prefix, with no discharge labels.
 
-## Что получает модель
-
-[Расчёт признаков](model.py) использует 16 агрегатов Wang. Добавляем средний ток на участке CC, сумму зарядов CC и CV и долю CV. Для каждого из 19 показателей рассчитываем три величины:
-
-- экспоненциальное среднее, включая текущее наблюдение;
-- его отклонение от среднего первых доступных наблюдений, максимум восьми;
-- экспоненциальное среднее абсолютных изменений соседних показаний, начиная с нуля.
-
-К 57 признакам добавлены два члена возраста. Если `t` — разность индексов текущей и первой записей, делённая на 500, получаем `t` и `√t`. Будущая длина серии не используется.
-
-Из каждой обучающей ячейки берём 32 равномерно распределённые по её истории точки. Историю признаков внутри обучающей ячейки сохраняем между выбранными точками. На 28 ячейках одного разбиения получаем 896 опорных наблюдений, на 42 ячейках итоговой обучающей выборки — 1 344. Подвыборка по полной длине применяется **только к обучающим ячейкам**. На валидации и тесте используем каждую запись с конечными входными признаками.
-
-Медианы и разности 85-го и 15-го процентилей для масштабирования вычисляются на опорных наблюдениях. Возраст остаётся в исходном масштабе. Оценка не зависит от соседних запросов в пакете. Для теста читаются только 16 входных столбцов, без ёмкости. Код режима и имя ячейки используются только как ключи.
-
-## Ядро и выбор параметров
-
-Для двух зарядок с возрастами `t, s` и векторами признаков `x, z`, включающими возраст, ядро равно:
+A logarithmic relative-variation transform, smoothing parameter 31, kernel width 1 and regularization 0.01 minimize the sum of mean validation RMSE and MAPE over the six regimes. The resulting validation score is 1.2408 / 0.9432. Errors pool held-out rows within a regime. This score measures selection performance. For a test with additional inputs see [the charge-balance study](../xjtu_balance/README.md).
 
 ```text
 K(x, z) = 1 + √t √s + t s + exp(−‖x − z‖² / h)
-ŷ(x) = 0,96 + K(x, X) [K(X, X) + λ I]⁻¹ (y − 0,96)
+ŷ(x) = 0.96 + K(x, X) [K(X, X) + λ I]⁻¹ (y − 0.96)
 ```
 
-Эта форма задаёт эмпирический тренд. Она не гарантирует монотонность изменения ёмкости. В [коде](model.py) система решается без обращения матрицы.
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-На 42 ячейках разработки проверяли варианты обработки скорости изменений, длительности сглаживания и параметров ядра. В предварительных опытах сравнивали стандартное и устойчивое масштабирование, исключали признаки вариации и меняли вес линейного ядра. [Итоговая сетка](results/trials.csv) включает 54 комбинации. Все решения принимались на трёх разбиениях по целым ячейкам. Оценки валидации после подбора характеризуют выбор модели, независимой оценкой служит тест.
+## Run from the repository root
 
-Минимум суммы RMSE и MAPE по шести режимам дал логарифм относительной вариации, сглаживание с параметром 31, ширина ядра 1 и регуляризация 0,01. На валидации средние **RMSE 1,2408 п.п. и MAPE 0,9432%**. Ошибки внутри режима рассчитаны по всем его отложенным строкам.
-
-## Запуск
-
-Команды выполняются из корня репозитория в установленном окружении. Для пересчёта требуются исходные каталоги Wang и Peng в папке `../artifacts/article_sources`.
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
 ```bash
 python -m experiments.xjtu_kernel.experiment --stage select --artifacts ../artifacts
@@ -41,6 +21,12 @@ python -m pytest -q experiments/xjtu_kernel
 python -m experiments.xjtu_kernel.experiment --stage score --artifacts ../artifacts
 ```
 
-[Выбранные параметры](results/selection.json) сверяются с результатами валидации до открытия тестовых файлов. Прогнозы детерминированы. Пять одинаковых столбцов в `test.csv.gz` нужны для совмещения с пятью запусками стохастических моделей. Они представляют один расчёт.
+## Files and provenance
 
-[Код эксперимента](experiment.py) · [Прогнозы на валидации](results/validation.csv.gz) · [Проверки причинности и фиксации параметров](test_kernel.py)
+- [`model.py`](model.py)
+- [`results/trials.csv`](results/trials.csv)
+- [`results/selection.json`](results/selection.json)
+- [`experiment.py`](experiment.py)
+- [`results/validation.csv.gz`](results/validation.csv.gz)
+- [`test_kernel.py`](test_kernel.py)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_kernel/README.md)

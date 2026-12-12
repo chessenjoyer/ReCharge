@@ -1,21 +1,24 @@
-# Ridge по межцикловому изменению SoH
+# Ridge estimates of cycle-to-cycle changes
 
-Эксперимент проведён в четырёх группах, где RMSE действующего ансамбля ReCharge выше минимальной RMSE строки таблицы 10 Peng. В каждой группе проверили 18 вариантов. По заранее заданному критерию отбора валидация сохранила действующий ансамбль во всех четырёх группах. Остальные семь групп включены в сводку с контрольным прогнозом.
+The candidate uses estimated changes in SoH. Adoption required lower pooled validation errors and a negative paired risk after adding one standard error across cells.
 
-| Группа | Текущий ансамбль, RMSE / MAPE | Кандидат с наименьшим парным риском, RMSE / MAPE | Парный риск |
-|---|---:|---:|---:|
-| XJTU-2C | 0,38795 / 0,30601 | 0,38260 / 0,30410 | +0,00090 |
-| XJTU-3C | 1,23261 / 0,94070 | 1,23165 / 0,94705 | +0,09934 |
-| XJTU-RW | 0,71514 / 0,54880 | 0,72970 / 0,54150 | +0,07916 |
-| TJU-1 | 0,70532 / 0,66469 | 0,70608 / 0,66504 | +0,01020 |
+On XJTU-2C the pooled errors fell from 0.38795 / 0.30601 to 0.38260 / 0.30410. The adjusted risk remained positive at 0.00090 across six validation cells. The original prediction was retained.
 
-Таблица показывает ошибки на всех валидационных циклах группы. RMSE выражена в процентных пунктах SoH, MAPE — в процентах. Для замены ансамбля требовалось улучшить обе ошибки и получить отрицательный парный риск (среднее относительное изменение батарейных ошибок плюс одна стандартная ошибка по батареям, максимум по двум метрикам). На XJTU-2C обе ошибки по циклам снизились, но шесть валидационных ячеек дали недостаточно согласованный выигрыш. В качестве абляции сохранены также результаты подансамбля без модели приращений. [Все валидационные варианты](validation.csv)
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-**Обучение.** Внутри тренировочной батареи выбираются пары зарядов, у которых обе метки входят в разрешённую обучающую подвыборку Peng. Проверяется хеш индексов этой подвыборки. Между зарядами допускается до 128 циклов, а разрыв наблюдений исключает пару. Медиана и межквартильный размах зарядных признаков оцениваются по тренировочной подвыборке. Ridge учится по разностям преобразованных признаков и числу прошедших циклов предсказывать разность двух SoH. Вес одной батареи в функции потерь равен единице. У более далёких по времени пар внутри батареи меньший вес. [Модель](../../soh/peng/increment_observer.py)
+## Saved evidence
 
-**Оценка новой батареи.** Начальный уровень задаёт прогноз подансамбля. Для каждого попадающего в окно прошлого цикла переносим прогноз подансамбля к текущему циклу с помощью оценённого изменения SoH. Усредняем перенесённые значения и ограничиваем максимальную поправку двумя процентными пунктами. Отдельная начальная ёмкость, истинный предыдущий SoH и будущие заряды не требуются. Если для Ridge нужен пятый слот, из базового ансамбля исключается компонент с минимальным весом. Гиперпараметры выбирались на батареях разработки, после чего все 11 планов были зафиксированы. На тесте независимо сверены 55 базовых запусков. [Планы](plans.json) · [Сводка и минимумы Peng](comparison.csv)
+[comparison.csv](comparison.csv) · [validation.csv](validation.csv) · [paired_intervals.csv](paired_intervals.csv) · [test_cells.csv](test_cells.csv) · [plans.json](plans.json)
+
+## Reproduction
+
+[peng_increment_observer.py](../../benchmarks/peng_increment_observer.py) · [Setup and commands](../../benchmarks/README.md)
+
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.peng_increment_observer --artifacts artifacts --stage select
 python -m benchmarks.peng_increment_observer --artifacts artifacts --stage score
 ```
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_increment_observer/README.md)

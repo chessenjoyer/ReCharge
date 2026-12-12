@@ -1,7 +1,16 @@
-# Протокол до расчёта метрик
+# XJTU | Partial-charge evaluation plan
 
-Официальные 42 обучающие и 13 тестовых ячеек из списка Peng для шести режимов XJTU. Выбор гиперпараметров и порогов по ошибке теста не предусмотрен. Модели обучаются на всех сопоставимых циклах исходных обучающих ячеек. Оценка Wang SoH = 100 × capacity / 2 А·ч. Ёмкость используется только как отклик и для независимой проверки интерпретации метки. Идентификатор записи восстанавливается по отпечаткам фазы заряда и исходному порядку. Сдвиг строк вручную не назначается.
+Use Peng's six-regime split of 42 development cells and 13 test cells. Predict Wang SoH as 100 times the released capacity divided by 2 Ah. Reserve capacity for labels and a separate reference audit. Match raw charge records by their observable charge signatures.
 
-Для каждого цикла берём первую физическую стадию положительного тока. Начальная пауза разрешена, разряд до старта исключает сессию. Паузы внутри стадии учитываются во времени. Завершаем при новом шаге со сбросом времени, разряде или некорректной телеметрии. Набор для раннего прогноза образует сигнал V, I и прошедшее время на 12 равномерных точках до 0.10, 0.25, 0.50 А·ч. Интегрирование — нулевой порядок по предыдущему наблюдению, значения V/I в промежутках также удерживаются слева. Это позволяет построить значение на пороге без использования показаний с правого конца интервала. Сравнение по тем же циклам. Выделим долю доступных окон всех исходных MAT, всех строк Wang/Peng, а также распределение времени. Полная зарядная стадия даёт ориентир по тем же типам сигналов, но уже с известным Q на конце стадии. Будут показаны число общих наблюдений и дополнительное время.
+Compare prefixes ending at 0.10, 0.25 and 0.50 Ah against the completed first stage. Restrict each prefix to samples available at its cutoff. Hold the underlying test records fixed for the duration comparison and report coverage separately. Select no threshold or hyperparameter using test error.
 
-Единая модель для шести режимов, без номера цикла, номера ячейки, температуры или будущей истории. Обучаем Ridge(alpha=10, StandardScaler) и CatBoost(250 итераций, depth 5, learning_rate 0.06, RMSE, seed 42, два CPU-потока). Все ячейки получают одинаковый суммарный обучающий вес. Отдельный базовый прогноз — средний SoH тренировочных ячеек данного режима. Фиксированные гиперпараметры, три стратифицированных по режиму сгиба на dev с целыми ячейками. Метрики — средние по ячейкам RMSE и MAE в п.п., pooled RMSE, с отдельными ошибками по режиму и батарее. Сравнение результатов проводится после фиксации протокола.
+The [completed experiment](README.md) retains 5,585 common test observations. The matched subset isolates the effect of longer observation. It excludes charges too short for every cutoff and therefore cannot estimate availability in a sharing fleet.
+
+## Reproduction
+
+Follow the [experiment commands](README.md) from the repository root.
+
+## Files and provenance
+
+- [`results/target_audit.csv`](results/target_audit.csv)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_partial_charge/PLAN.md)

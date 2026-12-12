@@ -1,70 +1,60 @@
-# Оценка SoH на XJTU, TJU, MIT и HUST в работах 2024–2026 годов
+# Battery SoH studies and evaluation protocols, 2024–2026
 
-Обзор обновлён 2 декабря 2026 года. ReCharge оценивает остаточную ёмкость в текущем цикле по наблюдаемой части истории зарядов новой ячейки. Среди рассмотренных публикаций строгое численное сопоставление выполнено с таблицей 10 Peng. Мы сверили идентификаторы батарей, сохранённые строки и истинные значения SoH. Ниже также приведены результаты на тех же коллекциях при других условиях. [Парное сравнение ReCharge](../processed_results/architecture_search/peng_online_comparison.csv) · [Каталог работ по XJTU от создателей набора](https://github.com/wang-fujin/XJTU-Battery-Dataset-Papers-Summary)
+This bibliography covers the studies reviewed for ReCharge through 2 December 2026. A meaningful numerical comparison requires the same target, held-out cells, observation cutoff, test rows and error formula. Peng's Table 10 was the primary published reference for the 16-feature online experiments. The raw-current XJTU study uses more information.
 
-## Работы по дате публикации
+The dates follow the original review. They refer to first publication where available, with preprints and issue dates marked separately. The links identify the source of each method. The summaries describe its relevance to this project.
 
-Работы упорядочены от новых к старым. Для журнальных статей указан месяц онлайн-публикации по издателю или библиографическая дата из OpenAlex. Для QPINN указана дата конференции IEEE TPEC, для ACLA и TabArena — первой версии на arXiv. RMSE выражена в процентных пунктах SoH, MAPE — в процентах, если в строке не указаны другие единицы.
-
-| Дата | Работа | Данные и постановка | Результат и применимость к ReCharge |
-|---|---|---|---|
-| октябрь 2026 | Bo Peng и др. | Те же четыре коллекции, 11 групп. Для Pipeline B сравниваются восемь сочетаний признаков и моделей. В таблице 10 опубликована RMSE. | Источник строгого протокола. Нормировка по обучающим батареям, отбор строк по сигналам, индекс наблюдения с фиксированным масштабом. Компактное отклонение от первого цикла в среднем по направлениям не даёт устойчивого улучшения. Для каждой группы мы указываем минимум опубликованных RMSE как ориентир. [Energies, §3.7 и табл. 10](https://doi.org/10.3390/en19204805) |
-| октябрь 2026 | Pengxiang Wang и др., SC-PINN | XJTU B1–B5, TJU B1–B3 и MIT. XJTU B4 **1,0125 / 0,7642**, MIT **0,8730 / 0,5874**. | GRU получает 18 характеристик за 10 циклов. Разбиение по батареям примерно 60/20/20, масштабирование по тренировочным ячейкам. Знаменатель SoH — медиана ёмкости первых трёх пригодных циклов этой ячейки, значения выше 1 ограничены. Ошибка по строкам, среднее 10 запусков. [Batteries, §4.3 и табл. 4](https://doi.org/10.3390/batteries12100414) |
-| октябрь 2026 | Yohannes и др., IAW-PI-EKAN | Несколько химических составов. На нашем повторе архива NCM итог **0,6784 / 0,5668** для авторского ансамблированного по прогонам прогноза. | Семь дескрипторов напряжения в выбранном окне. Для NCM свой тест из 6 ячеек и 2536 циклов. Требуется восстановить соответствие исходных циклов и меток перед объединением с Liu или Peng. [Energy and AI](https://doi.org/10.1016/j.egyai.2026.100928) · [Локальная методика сравнения](COMPARISONS.md#yohannes-wang-и-pgkan) |
-| сентябрь 2026 | Kuntambila и Chen | GPR для симулированных ячеек с измерениями импеданса и оценкой стресса. | MAPE 0,169% на 256 отложенных ячейках и 2,66% при экстраполяции на 94 ячейки. Адаптация раздельных ядер проверена в ансамбле на XJTU-satellite. [Статья](https://doi.org/10.1109/LSMC.2026.3739153) · [Опыт на Peng](../processed_results/peng_online_refinement/README.md) |
-| сентябрь 2026 | Zhao и др., PGKAN | Четыре коллекции. На нашем повторе с seed 42 MIT **0,723 / 0,632**, HUST **0,716 / 0,589**. | Модель оценки и модель динамики на KAN. Здесь приведён имеющийся ретроспективный повтор с единым пересчётом ошибок по батареям. [Journal of Energy Storage](https://doi.org/10.1016/j.est.2026.124768) · [Протокол и ограничения](COMPARISONS.md#yohannes-wang-и-pgkan) |
-| август 2026 | Yanyu Huang и др., PI-CTG | Transformer–GRU с ограничениями на динамику деградации. Межъячеечный перенос на CALCE. | RMSE **0,75 п.п.**, MAPE **0,6647%**. Работа мотивирует парную проверку вклада физического штрафа. [Scientific Reports](https://doi.org/10.1038/s41598-026-65728-6) |
-| июнь 2026 | Xiao и др., DT-PINN | Двадцать признаков случайного фрагмента заряда и дискретное ограничение изменения SoH с поправкой на восстановление | Авторы приводят MAE для XJTU, TJU и MIT и выделяют отдельный перенос с дообучением на одной размеченной ячейке. Для нашего сценария неполного заряда придётся заново извлечь фрагменты из исходных кривых. [Journal of Energy Storage](https://doi.org/10.1016/j.est.2026.123208) |
-| март 2026 | Tianwen Zhu и др., многозадачная PINN | Шесть режимов XJTU. На R3 **0,63 / 0,50**, на 3C **1,65 / 1,54**, на RW **0,98 / 0,80**. | Вспомогательная ветвь оценивает, насколько необычно внутреннее представление наблюдения. Это показатель возможной ненадёжности прогноза. Точное соответствие ID, скейлера и агрегации Peng для табл. 1 не установлено. [AAAI, таблица 1](https://doi.org/10.1609/aaai.v40i2.37143) |
-| март 2026 | Zhang и др., IHPINN | Четыре коллекции. HUST **0,85 / 0,67**, MIT **0,72 / 0,55**, XJTU в целом **3,06 / 2,28**. | Облегчённая архитектура и согласованность динамики. Масштабирование по обучающим ячейкам, обычно 64/16/20, при наличии готового split используются заданные ID. Состав признаков, маска циклов и порядок агрегации отличаются или не сверены. [Scientific Reports, табл. 1–3](https://doi.org/10.1038/s41598-026-41913-5) |
-| февраль 2026 | Lei Liu и др., PIKAN | Четыре коллекции, 11 групп. На XJTU B1 у модели PIKAN RMSE **0,40**, MAPE **0,31**. | Вместо MLP авторы используют сети Колмогорова — Арнольда в оценке и динамике. Исходный загрузчик масштабирует признаки отдельно по полной записи и применяет очистку до отделения целевой колонки. Сохранённый контроль воспроизводится в разделе offline. [Статья](https://doi.org/10.1016/j.est.2026.120860) · [Код и таблица 7.1](https://github.com/USTC-AI4EEE/PIKAN#71-results-of-regular-experiments-on-four-datasets) |
-| февраль 2026 · конференция | Hossain и др., QPINN | Все 11 групп. На XJTU B1 **0,36 / 0,26**, HUST **0,35 / 0,26**, MIT **0,67 / 0,50**. | Нелинейное отображение признаков с приближением Нистрёма и ограничения на динамику. Результаты усреднены по десяти повторам. Для строгой репликации нужны точные тестовые строки, область обучения преобразований и расчёт по ячейкам. [IEEE TPEC](https://doi.org/10.1109/TPEC67884.2026.11513144) · [Препринт, апрель 2026, табл. I](https://doi.org/10.48550/arXiv.2604.10362) |
-| ноябрь 2025 | Huang и др., EFATransformer (выпуск за февраль 2026) | Измеренная история SoH, вложенная валидация с исключением ячейки | По табл. V средняя RMSE прогноза будущего SoH **0,401 п.п.**, MAPE **0,296%**. Для переноса на ReCharge нужен отдельный эксперимент с доступными предыдущими измерениями ёмкости. [IEEE Transactions on Consumer Electronics](https://doi.org/10.1109/TCE.2025.3631954) · [Таблица V](https://raw.githubusercontent.com/wang-fujin/XJTU-Battery-Dataset-Papers-Summary/main/Figures/Huang2025a-2.png) |
-| октябрь 2025 | Su и др. | Размеченный начальный участок при переходе в новый режим | Для переноса XJTU с 3C на 2C авторы получили оценку достаточного объёма истории **2,5% жизни**. У новой ячейки конечная длина жизни заранее неизвестна. В эксплуатационном опыте объём калибровки можно задать числом уже измеренных циклов. [Cell Reports Physical Science](https://doi.org/10.1016/j.xcrp.2025.102901) · [Авторский код](https://github.com/terencetaothucb/data-sufficiency-examination-of-transferable-lithium-ion-battery-state-of-health-estimation) |
-| сентябрь 2025 | Luan и др., GAT–BiGRU–Res | XJTU B1, независимые ячейки A5–A8. Средняя RMSE **0,802**, MAE **0,608**. | Обучение на A1–A4. Граф строится из четырёх фрагментов кривой в окне шириной 0,1 В. Это опыт для неполных зарядов. Популярные 0,536 для B1 относятся к другому опыту той же статьи. [Sensors, §4.4 и табл. 8](https://doi.org/10.3390/s25195953) |
-| сентябрь 2025 | Hu и др., PI-TFT-iDOA | Временная история той же батареи, длительность разряда, потери энергии и площадь кривой дифференциальной ёмкости | RMSE **0,94%**, MAE **0,50%** в среднем по 12 батареям CALCE, XJTU и Toyota. Доступ к разряду меняет момент выдачи оценки. [Energy](https://doi.org/10.1016/j.energy.2025.138239) |
-| июнь 2025 · препринт | Erickson и др., TabArena | Сравнение моделей и ансамблей на табличных задачах. | Методический ориентир для выбора разных классов моделей. На батареях качество проверяется отдельно. [Препринт](https://doi.org/10.48550/arXiv.2506.16791) · [NeurIPS 2025](https://doi.org/10.52202/085713-0519) |
-| май 2025 · препринт | Li, He и Liu, ACLA | Времена достижения заданных напряжений. Авторы изучают раннюю историю жизни и отдельно сравнивают доли обучающих данных | Для варианта с 70% в табл. 5–6 средняя RMSE SoH **1,04% на TJU**, **2,24% на HUST**. В строке TJU значение 1,01% относится к ошибке определения конца жизни. [Journal of Power Sources, журнальная версия](https://doi.org/10.1016/j.jpowsour.2025.239046) · [Препринт, табл. 5–6](https://doi.org/10.48550/arXiv.2505.05803) |
-| март 2025 | Yaming Liu и др., BatteryPINN | XJTU B1/B2/B3, RMSE **0,5671 / 0,2900 / 0,7193**, MAPE **0,3443 / 0,2014 / 0,5817**. TJU NCA — 0,4188 / 0,2569. | Энтропийные характеристики напряжения и тока, ограничение через рост межфазного слоя SEI. В результатах XJTU представлены восемь ячеек на группу. В тесте Peng по этим группам 2, 3 и 2. Особенно интересна B2 для отдельного повтора на общих батареях. [Advanced Engineering Informatics](https://doi.org/10.1016/j.aei.2025.103211) · [Таблица 11](https://raw.githubusercontent.com/wang-fujin/XJTU-Battery-Dataset-Papers-Summary/main/Figures/Liu2025c-2.png) |
-| май 2024 | Fujin Wang и др., PINN4SOH | Четыре коллекции, 387 ячеек. Авторы сообщают среднюю MAPE 0,87%. | Сеть оценки SoH и обучаемая сеть динамики связываются через производную по времени. Источник наших 16 зарядных признаков и данных. Авторский препроцессинг опирается на полную запись ячейки. [Nature Communications](https://doi.org/10.1038/s41467-024-48779-z) · [Код и данные](https://github.com/wang-fujin/PINN4SOH) |
-| апрель 2024 | Pohlmann и др. | 14 ячеек трёх типов, понижение размерности зарядных измерений и GPR. | В таблице 3 средние тестовые RMSE 2,777 и MAE 1,330. Перенос ядра в протокол Peng проверен отдельно и в ансамбле. [Статья](https://doi.org/10.1016/j.est.2024.111649) · [Опыт на Peng](../processed_results/peng_online_refinement/README.md) |
-| апрель 2024 | Liming Deng и др. | Прогноз ресурса на ячейках NASA. Авторы учитывают время покоя, выделяют периоды восстановления и оценивают деградацию и восстановление двойным фильтром частиц. | Мотивирует раздельный учёт длительного снижения ёмкости и временного отклонения. В нашей проверке на Peng оба состояния обновляются по истории оценок SoH. Входы и целевая величина отличаются от опыта Deng. [Energies](https://doi.org/10.3390/en17071679) · [Проверка двухкомпонентной модели](../processed_results/peng_physics_final/README.md) |
-
-## Какие идеи из новых работ проверили в online
-
-| Работа | Что проверяли авторы | Что можно проверить на данных ReCharge |
+| Date | Paper | Evaluation detail |
 |---|---|---|
-| Декабрь 2026, выпуск журнала. S. Brahma и R. Relan, *Robust battery state of health estimation: A weighted Gaussian process regression ensemble fusing equivalent full cycles and incremental capacity analysis* | Две оценки объединяют информацию об эквивалентных полных циклах и кривой инкрементной ёмкости. Проверка проведена на данных симуляции модели ячейки, откалиброванной по измерениям. | Число эквивалентных полных циклов нельзя восстановить из одного номера записи. Мы проверили отдельный вклад тренда по наблюдаемым циклам и поправки по зарядным признакам. [Статья](https://doi.org/10.1016/j.est.2026.124185) · [Опыт на группах Zhao](../processed_results/pgkan_age_residual/README.md) |
-| Август 2026, выпуск журнала. B. Hahn, *A two-stage probabilistic framework with validity screening and physics-informed trend modeling for lithium-ion battery health estimation from short discharge transients* | Проверка пригодности короткого участка разряда предшествует оценке SoH с трендом и гауссовским процессом для остатка. | У Zhao и Yohannes есть агрегаты зарядки. Из этого подхода переносится гипотеза о тренде и поправке. Оценка пригодности разрядного импульса и интервалы прогноза GP требуют отдельного эксперимента. [Статья](https://doi.org/10.1016/j.est.2026.122763) · [Проверка ядровой модели на Yohannes](../processed_results/yohannes_kernel/comparison.csv) |
-| Июль 2026, выпуск журнала. Wei Jiang и соавт., *A weight-evolution-based ensemble prediction method for state of health estimation and remaining useful life prediction of lithium-ion battery* | На CALCE и Stanford–MIT–Toyota авторы объединяют прогнозы Autoformer и XGBoost, обновляют веса по ошибкам моделей и используют сеть временных свёрток. | В Peng вклад компоненты можно менять по текущей оценке SoH без доступа к меткам новой ячейки. Этот вариант снизил ошибки на XJTU-RW и TJU-1 и увеличил их на XJTU-R2.5 и TJU-3. [Статья](https://doi.org/10.1016/j.est.2026.122293) · [Результаты ReCharge](../processed_results/peng_online_selection/README.md) |
-| Май 2026. A. Abdelrahman и J. Liu, *A multi-stage modelling framework for accurate early-life SoH and EOL prediction* | Авторы выделяют признаки из кривых инкрементной ёмкости и обучают линейную модель тренда с нелинейной поправкой к остатку. Задача охватывает прогноз дальнейшей траектории и срока службы. | В ReCharge оценивается SoH текущего цикла. На разбиениях Zhao тренд задаёт сплайн, а остаток для обучения бустинга рассчитывается по прогнозу для отложенной батареи. На Yohannes отдельно проверили модель с убывающим трендом и без него. [Статья](https://doi.org/10.1039/D6EB00042H) · [Сравнение абляций](../processed_results/yohannes_kernel/validation.csv) |
+| Oct 2026 | [Bo Peng et al.](https://doi.org/10.3390/en19204805) | Eight feature and model combinations in the 11-group online comparison |
+| Oct 2026 | [Pengxiang Wang et al., SC-PINN](https://doi.org/10.3390/batteries12100414) | Ten-cycle GRU with a direction penalty and early-capacity normalization |
+| Oct 2026 | [Yohannes et al., IAW-PI-EKAN](https://doi.org/10.1016/j.egyai.2026.100928) | Partial-charge estimation across chemistries |
+| Sep 2026 | [Kuntambila and Chen](https://doi.org/10.1109/LSMC.2026.3739153) | Gaussian processes for simulated impedance and stress data |
+| Sep 2026 | [Zhao et al., PGKAN](https://doi.org/10.1016/j.est.2026.124768) | Polynomial KAN constraints and pooled cell batches |
+| Aug 2026 | [Yanyu Huang et al., PI-CTG](https://doi.org/10.1038/s41598-026-65728-6) | Transformer–GRU and degradation dynamics on CALCE |
+| Jun 2026 | [Xiao et al., DT-PINN](https://doi.org/10.1016/j.est.2026.123208) | Twenty partial-charge features and discrete dynamics |
+| Mar 2026 | [Tianwen Zhu et al., multitask PINN](https://doi.org/10.1609/aaai.v40i2.37143) | Joint learning across six XJTU modes |
+| Mar 2026 | [Zhang et al., IHPINN](https://doi.org/10.1038/s41598-026-41913-5) | Physics-informed estimation on four collections |
+| Feb 2026 | [Lei Liu et al., PIKAN](https://doi.org/10.1016/j.est.2026.120860) | The 11-group Table 7.1 reference |
+| Feb 2026 (conference) | [Hossain et al., QPINN](https://doi.org/10.1109/TPEC67884.2026.11513144) | QPINN across eleven groups |
+| Nov 2025 | [Huang et al., EFATransformer](https://doi.org/10.1109/TCE.2025.3631954) | Uses measured SoH history and nested cell validation |
+| Oct 2025 | [Su et al.](https://doi.org/10.1016/j.xcrp.2025.102901) | Uses labeled observations in the new regime |
+| Sep 2025 | [Luan et al., GAT–BiGRU–Res](https://doi.org/10.3390/s25195953) | Held-out cells A5–A8 on XJTU B1 |
+| Sep 2025 | [Hu et al., PI-TFT-iDOA](https://doi.org/10.1016/j.energy.2025.138239) | Temporal prediction with discharge and energy features |
+| Jun 2025 (preprint) | [Erickson et al., TabArena](https://doi.org/10.48550/arXiv.2506.16791) | General-purpose tabular benchmarking |
+| May 2025 (preprint) | [Li, He and Liu, ACLA](https://doi.org/10.1016/j.jpowsour.2025.239046) | Voltage threshold times and early-life observations |
+| Mar 2025 | [Yaming Liu et al., BatteryPINN](https://doi.org/10.1016/j.aei.2025.103211) | XJTU and TJU comparisons |
+| May 2024 | [Fujin Wang et al., PINN4SOH](https://doi.org/10.1038/s41467-024-48779-z) | Source of the charge-feature tables and PINN baseline |
+| Apr 2024 | [Pohlmann et al.](https://doi.org/10.1016/j.est.2024.111649) | Reduced charge descriptors and Gaussian process regression |
+| Apr 2024 | [Liming Deng et al.](https://doi.org/10.3390/en17071679) | NASA lifetime prediction with rest and recovery effects |
 
-## Сколько меняется вывод на одном батче
+## Additional controls from the literature
 
-В двух первых числовых столбцах совпадают тест и метрика. Для остальных столбцов приведены опубликованные RMSE в п.п. SoH на соответствующих группах исходных коллекций, с собственными протоколами авторов. Прочерк означает, что в указанной таблице статьи отдельный результат отсутствует. QPINN публикует ошибки в долях, здесь они умножены на 100. [Peng, табл. 10](https://doi.org/10.3390/en19204805) · [QPINN, табл. I](https://doi.org/10.48550/arXiv.2604.10362) · [Zhu, табл. 1](https://doi.org/10.1609/aaai.v40i2.37143) · [SC-PINN, табл. 4](https://doi.org/10.3390/batteries12100414)
+| Date | Paper | Evaluation detail |
+|---|---|---|
+| Dec 2026 issue | [Brahma and Relan](https://doi.org/10.1016/j.est.2026.124185) | Robust estimation |
+| Aug 2026 issue | [Hahn](https://doi.org/10.1016/j.est.2026.122763) | Validity screening for probabilistic estimates |
+| Jul 2026 issue | [Jiang et al.](https://doi.org/10.1016/j.est.2026.122293) | Ensemble weights that change with observations |
+| May 2026 | [Abdelrahman and Liu](https://doi.org/10.1039/D6EB00042H) | Early-life trajectories and end-of-life prediction |
 
-| Группа | Peng, минимум | ReCharge с трендами | QPINN | PINN Zhu | SC-PINN |
-|---|---:|---:|---:|---:|---:|
-| XJTU B1 | 0,830 | 1,049 | 0,36 | 0,74 | 1,029 |
-| XJTU B2 | 0,780 | 0,781 | 0,62 | 1,65 | 0,633 |
-| XJTU B3 | 0,841 | 1,120 | 0,77 | 1,15 | 0,934 |
-| XJTU B4 | 1,177 | 0,922 | 0,53 | 0,63 | 1,013 |
-| XJTU B5 | 0,607 | 0,739 | 0,60 | 0,98 | 1,033 |
-| XJTU B6 | 0,926 | 0,715 | 0,83 | 0,74 | — |
-| TJU B1 | 0,655 | 0,823 | 1,57 | — | 0,511 |
-| TJU B2 | 0,363 | 0,350 | 1,09 | — | 0,700 |
-| TJU B3 | 1,119 | 1,126 | 0,44 | — | 1,308 |
-| HUST | 2,059 | 1,503 | 0,35 | — | — |
-| MIT | 0,178 | 0,280 | 0,67 | — | 0,873 |
+## Saved evidence
 
-На **XJTU B4 (R3)** минимум Peng равен 1,1771 п.п. У ReCharge с доступной историей зарядов — **0,9216** на тех же двух батареях. Для этого сравнения снижение RMSE на **21,7%** рассчитано при общей цели и общем тесте. На том же именованном батче QPINN сообщает 0,53 п.п., многозадачная PINN Zhu — 0,63 п.п., SC-PINN — 1,0125 п.п. Публикации дают несколько сильных ориентиров для диплома. Разные тестовые ячейки, определения цели и правила усреднения мешают перенести на эти числа расчёт выигрыша. [Наши метрики](../processed_results/architecture_search/peng_causal_summary.csv) · [QPINN](https://doi.org/10.48550/arXiv.2604.10362) · [Zhu](https://doi.org/10.1609/aaai.v40i2.37143) · [SC-PINN](https://doi.org/10.3390/batteries12100414)
+[liu_peng_common_rows.csv](../processed_results/architecture_search/liu_peng_common_rows.csv) · [peng_online_comparison.csv](../processed_results/architecture_search/peng_online_comparison.csv)
 
-## Какие работы использовать в дипломе
+## Reproduction
 
-**Какие методы стоит объединять.** В таблице 10 Peng градиентный бустинг даёт минимальную RMSE в пяти группах из одиннадцати, замороженный TabPFN в шести. На XJTU-3C один и тот же TabPFN даёт 0,780 п.п. на исходных признаках и 1,980 п.п. после добавления отклонений от первого цикла. Поэтому в подбор включены отдельные варианты входа, бустинг, регуляризованные модели и сети с физическим штрафом. Модель выбирается по батареям разработки каждой группы. Для TabPFN меняется обучающий контекст, веса предобученной сети фиксированы. В исследовании TabArena ансамбли разных классов выигрывали на общих табличных задачах. Применимость этого результата к батареям проверяется отдельным экспериментом на новых ячейках. [Peng, табл. 10](https://doi.org/10.3390/en19204805) · [Erickson и др., NeurIPS 2025](https://doi.org/10.52202/085713-0519)
+[compare_articles.py](compare_articles.py) · [Setup and commands](README.md)
 
-**Проверка физической регуляризации.** В работе PI-CTG оценку по истории зарядов даёт Transformer–GRU. Авторы обучают вспомогательную модель динамики и отдельно исследуют мягкий штраф за рост SoH. При переносе между ячейками CALCE опубликованы RMSE 0,75 п.п. и MAPE 0,6647%. Это другой тест даже для химии LCO. Для нашего сравнения заимствован принцип парной проверки физического штрафа. В таблицах ReCharge отдельно названы архитектуры, которые мы действительно обучали. [Scientific Reports, эксперимент межъячеечного переноса и таблица 3](https://doi.org/10.1038/s41598-026-65728-6)
+## Sources
 
-1. **Постановка эксперимента.** Использовать Wang для определения исходных зарядных признаков и Peng для протокола эксплуатации. Указывать момент выдачи оценки, знаменатель SoH, способ обучения скейлера, маску допустимых строк и единицу усреднения.
-2. **Проверка физической гипотезы.** Сопоставлять RBF со штрафом за рост и ту же RBF при нулевом штрафе. Это опыт с одной меняющейся величиной. Результаты QPINN и SC-PINN дают основания дополнительно проверить ядровое представление, длину истории и допустимое восстановление ёмкости. [Парная абляция ReCharge](../processed_results/architecture_search/peng_causal_physics.csv)
-3. **Неполный заряд и надёжность.** Для проверки короткого фрагмента брать дизайн Luan или Xiao. Для сигнализации о сомнительной оценке — идею Zhu и измерять ошибку на оставшихся прогнозах при разных долях отказа от ответа. Перенос на новую партию батарей требует отдельного теста с заранее зафиксированными решениями.
+- [wang-fujin/XJTU-Battery-Dataset-Papers-Summary](https://github.com/wang-fujin/XJTU-Battery-Dataset-Papers-Summary)
+- [USTC-AI4EEE/PIKAN](https://github.com/USTC-AI4EEE/PIKAN#71-results-of-regular-experiments-on-four-datasets)
+- [10.48550/arXiv.2604.10362](https://doi.org/10.48550/arXiv.2604.10362)
+- [Huang2025a-2.png](https://raw.githubusercontent.com/wang-fujin/XJTU-Battery-Dataset-Papers-Summary/main/Figures/Huang2025a-2.png)
+- [terencetaothucb/data-sufficiency-examination-of-transferable-lithium-ion-battery-state-of-health-estimation](https://github.com/terencetaothucb/data-sufficiency-examination-of-transferable-lithium-ion-battery-state-of-health-estimation)
+- [10.52202/085713-0519](https://doi.org/10.52202/085713-0519)
+- [10.48550/arXiv.2505.05803](https://doi.org/10.48550/arXiv.2505.05803)
+- [Liu2025c-2.png](https://raw.githubusercontent.com/wang-fujin/XJTU-Battery-Dataset-Papers-Summary/main/Figures/Liu2025c-2.png)
+- [wang-fujin/PINN4SOH](https://github.com/wang-fujin/PINN4SOH)
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/benchmarks/SOH_LITERATURE_2024_2026.md)

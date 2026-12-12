@@ -1,80 +1,38 @@
-# Онлайн-оценка SoH после зарядки
+# XJTU | Match the available information before comparing methods
 
-**На XJTU ReCharge получил наименьшую среднюю ошибку среди четырёх методов, обученных по одинаковым парам циклов.** Тестовые ячейки уже изучались в проекте. Вывод относится к этой выборке, моменту оценки и набору сигналов. На новых ячейках ZJU готовые веса XJTU переносились плохо.
+## Paired samples and full charge measurements
 
-[Отчёт Word](../../reports/ReCharge_online_comparison.docx) · [Все модели](results/scoreboard.csv) · [Шесть режимов](results/by_group.csv) · [Ячейки и запуски](results/by_cell.csv) · [Парные интервалы](results/paired.csv)
+Use 92 features and the same adjacent pairs as the physics-informed baselines. ReCharge scores 0.1786 / 0.1214 against 0.2574 / 0.1911 for PIKAN_opt, a 30.6% reduction in mean RMSE. Restricting the training rows matters because isolated observations cannot form an adjacent pair.
 
-## Сравнение на одинаковых входах
-
-Оценку получаем после завершения зарядки, до следующего разряда. Для всех моделей доступны 92 признака из тока, напряжения, температуры, времени и истории этой ячейки. Цель равна ёмкости в файлах Wang, делённой на 2 А·ч. В таблицах указаны RMSE в процентных пунктах SoH и MAPE в процентах. Меньшее значение лучше.
-
-| Модель | Валидация, RMSE / MAPE | Тест, RMSE / MAPE | Выбранная эпоха |
-|---|---:|---:|---:|
-| ReCharge на парах | **0,2866 / 0,1842** | **0,1786 / 0,1214** | 240 для сети |
-| [Liu и др. · PIKAN_opt](https://doi.org/10.1016/j.est.2026.120860) | 0,4183 / 0,3141 | 0,2574 / 0,1911 | 190 |
-| [Yohannes и др. · IAW-PI-EKAN](https://doi.org/10.1016/j.egyai.2026.100928) | 0,7799 / 0,4827 | 0,4888 / 0,3377 | 180 |
-| [Wang и др. · PINN4SOH](https://doi.org/10.1038/s41467-024-48779-z) | 1,0976 / 0,8643 | 1,0356 / 0,7979 | 170 |
-
-Это результаты наших запусков. Взяли авторские классы и функции потерь, изменили размерность входов, подготовку данных и выбор эпохи. Для трёх сетей проверяли эпохи от 10 до 200 с шагом 10. У ReCharge собственное расписание и два бустинга. Сравнение оценивает методы целиком. Оно не отделяет вклад физической невязки от других различий. [Подробности изменений и ссылки на исходный код](../charge_pinn/README.md).
-
-| Режим | Тестовых ячеек | PIKAN_opt | ReCharge на парах | Изменение RMSE |
+| Regime | Test cells | PIKAN_opt | ReCharge on pairs | RMSE change |
 |---|---:|---:|---:|---:|
-| 2C | 2 | 0,1632 / 0,1327 | **0,0869 / 0,0697** | −46,7% |
-| 3C | 3 | 0,2221 / 0,1987 | **0,0798 / 0,0559** | −64,1% |
-| R2.5 | 2 | 0,2491 / 0,1673 | **0,1917 / 0,1108** | −23,0% |
-| R3 | 2 | 0,1720 / 0,1290 | **0,1226 / 0,1011** | −28,7% |
-| RW | 2 | 0,4074 / 0,2905 | **0,2473 / 0,1860** | −39,3% |
-| satellite | 2 | **0,3304** / 0,2287 | 0,3435 / **0,2049** | +4,0% |
-| Среднее шести режимов | 13 | 0,2574 / 0,1911 | **0,1786 / 0,1214** | **−30,6%** |
+| 2C | 2 | 0.1632 / 0.1327 | **0.0869 / 0.0697** | −46.7% |
+| 3C | 3 | 0.2221 / 0.1987 | **0.0798 / 0.0559** | −64.1% |
+| R2.5 | 2 | 0.2491 / 0.1673 | **0.1917 / 0.1108** | −23.0% |
+| R3 | 2 | 0.1720 / 0.1290 | **0.1226 / 0.1011** | −28.7% |
+| RW | 2 | 0.4074 / 0.2905 | **0.2473 / 0.1860** | −39.3% |
+| satellite | 2 | **0.3304** / 0.2287 | 0.3435 / **0.2049** | +4.0% |
+| Six-regime mean | 13 | 0.2574 / 0.1911 | **0.1786 / 0.1214** | **−30.6%** |
 
-![RMSE по режимам XJTU](results/paired_xjtu.png)
+## Released descriptors and their history
 
-PIKAN_opt получила наименьшую валидационную RMSE из трёх сетей. Относительно неё ансамбль снизил среднюю MAPE на 36,5%. Медиана RMSE по запускам ниже у ансамбля на 12 из 13 ячеек. Для разности RMSE «ReCharge минус PIKAN_opt» получили −0,0787 п.п. Условный 95%-й интервал от −0,1031 до −0,0560 п.п. рассчитан по 10 000 парных выборок целых ячеек внутри режимов. Прогнозы фиксированы, поправки на множественные сравнения нет. Интервал не оценивает влияние предыдущих исследований на тех же ячейках.
+The separate Peng comparison starts from 16 released descriptors. The filtered ensemble scores 0.7430 / 0.6249. The mean of the six published minimum RMSE values is 0.8602. Those minima can correspond to different algorithms. The relevant comparison is within each input budget. Earlier runs had already examined these test cells.
 
-**Насколько результат зависит от отдельных режимов.** Во всех пяти запусках средняя RMSE и MAPE ReCharge ниже, чем у PIKAN_opt. При поочерёдном исключении одного режима из расчёта среднего снижение RMSE составило от 25,0 до 40,0%. Веса и прогнозы оставались прежними. [Расчёт по режимам и запускам](results/sensitivity.csv) · [Код](sensitivity.py).
-
-## Как выбирали веса
-
-1. [Разбиение](../xjtu_balance/results/plan.json) закреплено по ячейкам. На каждой из трёх итераций 28 ячеек использовали для обучения, 14 для валидации. Все 13 тестовых ячеек исключили из подбора. Масштабирование обучали на тренировочной части разбиения.
-2. [Соседние записи](pairs.py) должны принадлежать одной ячейке и идти подряд как в MAT, так и в CSV. В 15 272 пары попали 17 341 из 17 559 строк разработки. Ансамбль обучали на обоих концах пар с сохранением повторов. Сети использовали эти же пары для расчёта потерь. Способы взвешивания наблюдений и масштабирования различаются.
-3. [Алгоритм](../../soh/online/selection.py) сначала выбирает эпоху BalanceNetwork по средней RMSE валидационных ячеек. Затем перебирает тройки кандидатов и неотрицательные веса с шагом 0,01 и суммой 1. Нулевой вес допустим. [План на парах](predictions/pair_plan.json) включает 59% CatBoost с поправкой к оценке по истории, 23% CatBoost с поправкой к циклической оценке и 18% BalanceNetwork. На валидации использовали seed 42.
-4. После фиксации плана модели заново обучали на 42 ячейках с seed 0–4. Для каждой из 5 587 строк теста [сверяли идентификаторы](compare.py). В каждом запуске сначала усредняли ошибки ячеек внутри режима. Для каждого режима брали медиану пяти запусков, затем среднее шести режимов. Пять запусков используют один набор тестовых ячеек.
-
-## Что влияет на результат
-
-**Сильная одиночная модель.** В [отдельной серии на всех 17 559 строках](../xjtu_frontier/README.md) прямой CatBoost получил 0,2250 / 0,1760, CatBoost с поправкой по истории — 0,1802 / 0,1256. Ансамбль с весами 58%, 25% и 17% в указанном выше порядке получил 0,1711 / 0,1202. Относительно лучшей по валидации одиночной модели снижение RMSE составило 5,1%. В [дополнительной вложенной проверке](nested_results/summary.csv) на 42 ячейках разработки при seed 42 получили 0,2970 против 0,3074 п.п. Выбор весов проводили внутри каждого внешнего разбиения. На 3C и R2.5 выиграла одиночная модель.
-
-**Проверка хронологии.** Идентификатор ячейки, режим, итоговое число циклов и ёмкость разряда в признаки не входят. Масштаб возраста фиксирован. По ёмкости строки не исключаем. [Аудит](audit_raw.py) повторно извлёк признаки после удаления последующего разряда. Из [23 146 строк в 55 файлах](results/charge_audit.csv) совпали все 23 143 доступные зарядки. Одна строка разработки и две строки теста содержали пропуск. Для них взяли последние доступные значения и добавили флаг пропуска.
-
-**Эталон.** На R3, RW и satellite [авторская обработка](https://github.com/wang-fujin/Battery-dataset-preprocessing-code-library/blob/main/XJTUBatteryClass.py#L91-L114) использует интерполяцию между контрольными измерениями. Это ограничивает трактовку ошибки по 3 015 строкам теста. Будущие контрольные разряды не передаются в модель. В [отдельном опыте](measured_results/summary.csv) из обучения и теста исключили эти три режима. На 2C, 3C и R2.5 остались 24 ячейки разработки и 7 тестовых. После нового выбора весов на валидации получили **0,0871 / 0,0590** на 2 572 строках. Столбцы `measured_*` в общей таблице означают другой расчёт — срез модели, обученной на всех шести режимах.
-
-## Повторение таблицы 10 Peng
-
-Использовали [код Peng и соавторов](https://github.com/13927/srl-battery-soh/tree/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b), 16 исходных признаков и варианты их истории, отдельное обучение по режимам, до 2 048 обучающих строк. Для каждого режима заранее зафиксировали вариант с минимальной опубликованной тестовой RMSE в [таблице 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010). Это ретроспективный ориентир. Веса ReCharge определены на валидации. MAPE для методов Peng рассчитана по нашим повторным запускам.
-
-| XJTU | Вариант Peng | RMSE из статьи | Повторный запуск, RMSE / MAPE | ReCharge с фильтрами, RMSE / MAPE |
+| Regime | Peng model | Published RMSE | Local refit | ReCharge with filters |
 |---|---|---:|---:|---:|
-| 2C | GBDT history | 0,830 | 0,8345 / 0,6437 | **0,7554 / 0,5788** |
-| 3C | TabPFN raw | 0,780 | **0,7816 / 0,6592** | 1,0055 / 0,9263 |
-| R2.5 | GBDT raw | 0,841 | 0,8470 / 0,6899 | **0,6879 / 0,5765** |
-| R3 | GBDT SRL | 1,177 | 1,1586 / 1,0276 | **0,4585 / 0,4106** |
-| RW | TabPFN raw | 0,607 | **0,6016 / 0,5271** | 0,6295 / 0,5472 |
-| satellite | TabPFN history | 0,926 | 0,9255 / 0,7886 | **0,9212 / 0,7101** |
-| Среднее | 6 режимов | 0,8602 | 0,8581 / 0,7227 | **0,7430 / 0,6249** |
+| 2C | GBDT history | 0.830 | 0.8345 / 0.6437 | **0.7554 / 0.5788** |
+| 3C | TabPFN raw | 0.780 | **0.7816 / 0.6592** | 1.0055 / 0.9263 |
+| R2.5 | GBDT raw | 0.841 | 0.8470 / 0.6899 | **0.6879 / 0.5765** |
+| R3 | GBDT SRL | 1.177 | 1.1586 / 1.0276 | **0.4585 / 0.4106** |
+| RW | TabPFN raw | 0.607 | **0.6016 / 0.5271** | 0.6295 / 0.5472 |
+| satellite | TabPFN history | 0.926 | 0.9255 / 0.7886 | **0.9212 / 0.7101** |
+| Mean | 6 regimes | 0.8602 | 0.8581 / 0.7227 | **0.7430 / 0.6249** |
 
-Выполнили 150 обучений GBDT и Ridge и 15 запусков TabPFN. Для TabPFN подавали по одному тестовому наблюдению за запрос, чтобы исключить взаимодействие между запросами. Архив Peng и повторный расчёт Ridge совпали с точностью округления. Для GBDT максимальное расхождение на одной ячейке в одном запуске составило 0,1999 п.п. Причина не установлена. [Сверка с архивом](peng_results/paper_winners.csv) · [Исходный опыт ReCharge на 16 признаках](../online_comparisons/README.md).
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-**Роль R3.** Снижение средней RMSE на 13,4% относительно повторных запусков Peng зависит от R3. Если исключить R3 из среднего, у ReCharge получится 0,7999 / 0,6678 против 0,7980 / 0,6617 у повторного запуска Peng. В этом сравнении общий выигрыш неустойчив.
+## Run from the repository root
 
-## Другие наборы
-
-[На новом наборе BatteryPHM-ZJU](../external_holdout/README.md) использовали 18 ячеек для разработки и 6 для теста. После обучения на ZJU получили 0,4742 / 0,3431 против 0,4772 / 0,3448 у одиночного CatBoost с поправкой. Дополнительная проверка готовых весов XJTU без нового обучения дала 4,5698 / 3,1400. В тесте всего 58 пар, до 10 зарядок на ячейку. Долгосрочное старение по ним оценить нельзя.
-
-[На пяти ранее исследованных наборах](../charge_transfer/README.md) модели обучали заново. По обеим метрикам ансамбль выиграл у сети и бустинга на KIT v2 и Patrizi. На NASA выиграл CatBoost, на двух задачах Oxford — сеть. На CALCE ансамбль улучшил RMSE, при этом MAPE выросла. Для CALCE использовали подготовленные записи. По этим задачам не рассчитываем общее среднее из-за различий в эталонах и горизонтах.
-
-## Как проверить
-
-Из корня проекта в [окружении ReCharge](../../README.md#быстрый-запуск) можно пересчитать показатели по сохранённым прогнозам. Тесты сверяют выбор эпох и весов, списки ячеек, таблицы и прогнозы TabPFN.
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
 ```bash
 python -m experiments.online_challenge.compare
@@ -83,11 +41,6 @@ python -m experiments.online_challenge.measured --replay experiments/online_chal
 python -m experiments.online_challenge.nested --replay experiments/online_challenge/nested_results --out runs/nested_check
 python -m pytest -q experiments/online_challenge experiments/charge_pinn experiments/charge_transfer experiments/external_holdout
 ```
-
-<details>
-<summary>Повторное обучение на XJTU</summary>
-
-Нужны [архив XJTU](https://doi.org/10.5281/zenodo.10963339), [копии авторских реализаций](../charge_pinn/README.md) и репозиторий Peng в `../artifacts/article_sources/peng_srl_soh`. Для TabPFN нужен локальный файл весов в `../artifacts/article_sources/tabpfn_v3`, имя и SHA-256 указаны в [константах](../../soh/constants.py). При повторных запусках выбирайте пустые каталоги вывода. Обучение базовой версии по всем строкам описано [отдельно](../xjtu_frontier/README.md). При сравнении базовой версии используются сохранённые в репозитории прогнозы.
 
 ```bash
 python -m experiments.xjtu_frontier.run_charge extract --archive "Battery Dataset.zip"
@@ -106,4 +59,30 @@ python -m experiments.online_challenge.tabpfn --sources ../artifacts/article_sou
 python -m experiments.online_challenge.paper_check --sources ../artifacts/article_sources --five --pred runs/isolated_cuda --out runs/peng_refit
 ```
 
-</details>
+## Files and provenance
+
+- [`results/scoreboard.csv`](results/scoreboard.csv)
+- [`results/by_group.csv`](results/by_group.csv)
+- [`results/by_cell.csv`](results/by_cell.csv)
+- [`results/paired.csv`](results/paired.csv)
+- [`../charge_pinn/README.md`](../charge_pinn/README.md)
+- [`results/paired_xjtu.png`](results/paired_xjtu.png)
+- [`results/sensitivity.csv`](results/sensitivity.csv)
+- [`sensitivity.py`](sensitivity.py)
+- [`../xjtu_balance/results/plan.json`](../xjtu_balance/results/plan.json)
+- [`pairs.py`](pairs.py)
+- [`../../soh/online/selection.py`](../../soh/online/selection.py)
+- [`predictions/pair_plan.json`](predictions/pair_plan.json)
+- [`compare.py`](compare.py)
+- [`../xjtu_frontier/README.md`](../xjtu_frontier/README.md)
+- [`nested_results/summary.csv`](nested_results/summary.csv)
+- [`audit_raw.py`](audit_raw.py)
+- [`results/charge_audit.csv`](results/charge_audit.csv)
+- [`measured_results/summary.csv`](measured_results/summary.csv)
+- [`peng_results/paper_winners.csv`](peng_results/paper_winners.csv)
+- [`../online_comparisons/README.md`](../online_comparisons/README.md)
+- [`../external_holdout/README.md`](../external_holdout/README.md)
+- [`../charge_transfer/README.md`](../charge_transfer/README.md)
+- [`../../README.md`](../../README.md)
+- [`../../soh/constants.py`](../../soh/constants.py)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/online_challenge/README.md)

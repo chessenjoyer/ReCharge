@@ -1,80 +1,63 @@
-# CALCE CS2 · оценка SoH после зарядки
+# CALCE CS2 | Leave-one-cell-out comparison
 
-[Отчёт Word](../../reports/ReCharge_SoH_CALCE_CS2.docx) · [Протокол](protocol.json) · [Подготовка исходных журналов](INPUTS.md) · [Статьи и авторский код](SOURCES.md) · [Результаты CSV](results/summary.csv)
+Can the XJTU approach estimate SoH on a different cell family after local refitting? Four 1.1 Ah LiCoO₂ cells provide 3,937 charge histories and 3,911 usable discharge labels. Each method sees 72 charge and history features with no temperature channel. See [input construction](INPUTS.md) and [source adaptations](SOURCES.md).
 
-Проверили на CS2_35–38 все 15 вариантов из [сравнения на XJTU](../benchmark26/README.md) и восемь дополнительных вариантов. Эти четыре ячейки ранее участвовали в [сокращённом сравнении](../charge_transfer/README.md). В том опыте было 73 признака, другая конфигурация CatBoost и один запуск. В новом опыте используем 72 признака без признака `local` и пять повторов внешнего обучения. Результат относится к переносу между ячейками одного лабораторного режима после обучения на CALCE.
+## Split and selection
 
-**Основной ансамбль** получил минимальную тестовую RMSE, 0,5736 п.п. **CatBoost с поправкой к повторяющемуся профилю** дал минимальную MAPE, 0,5205%. Два CatBoost без сети почти повторяют RMSE основного ансамбля при меньшей MAPE. Небольшая разница по RMSE и четыре тестовые ячейки ограничивают вывод о пользе сети.
+Hold out one cell. For each of the other three cells in turn, use two to fit and one to validate. Choose checkpoints and blend weights by mean validation cell RMSE with seed 42. Refit on the three development cells and predict the outer cell. Repeat the four folds for seeds 0–4. Report the median of the five means over four test cells. The same cell never contributes to fitting and testing within an outer fold.
 
-## Состав по внешним разбиениям
+Check nine networks at ten-epoch intervals up to 200 epochs, and BalanceNetwork at epochs 60, 120 and 240. Search mixtures of up to three components with nonnegative weights in 0.01 increments summing to one. The inner scores are used for selection and can be optimistic.
 
-Первые два веса относятся к CatBoost. Первый корректирует оценку, учитывающую историю зарядок и недавние максимумы. Второй использует оценку по повторяющемуся профилю. Отдельная одиночная модель выбирается по внутренней RMSE. Все проценты в трёх столбцах состава относятся к основному ансамблю.
+## Results across the four held-out cells
 
-| Тестовая ячейка | Одиночная по валидации | История | Профиль | Сеть | Тест ансамбля, RMSE / MAPE |
+Each pair is **RMSE in SoH percentage points / MAPE in percent**. Validation averages the four inner results. “Validation single” selects one model within each fold. “XJTU recipe” transfers the selected components and weights with local training. The pair-based alternatives restrict the available training examples. The earlier [transfer study](../charge_transfer/README.md) used 73 features, a different CatBoost configuration and one run.
+
+| Method | Validation | Test |
+| --- | --- | --- |
+| Integrated charge | 5.0735 / 2.5435 | 5.0735 / 2.5435 |
+| Scaled charge | 4.8959 / 1.4227 | 4.8956 / 1.4202 |
+| Ridge | 2.1072 / 1.4558 | 1.1453 / 1.3057 |
+| Direct CatBoost | 1.6712 / 2.2140 | 1.1138 / 1.4043 |
+| History CatBoost | 0.8026 / 0.6559 | 0.7230 / 0.6133 |
+| Profile CatBoost | 0.7757 / 0.5887 | 0.6611 / 0.5205 |
+| Selected BalanceNetwork | 1.8700 / 1.1825 | 1.3016 / 0.9635 |
+| CCT-Net | 1.4769 / 1.9681 | 1.0278 / 1.2013 |
+| CNN–Transformer | 1.8049 / 2.4166 | 1.3380 / 1.6247 |
+| SE-CNN-LSTM | 1.4072 / 1.5881 | 1.0797 / 1.1363 |
+| GRU | 1.5100 / 1.9713 | 1.2558 / 1.4243 |
+| SC-PINN | 1.5378 / 1.9264 | 1.2210 / 1.4311 |
+| PINN4SOH | 3.0871 / 4.4872 | 3.2207 / 4.8565 |
+| PIKAN_opt | 1.0930 / 1.5265 | 0.8249 / 1.0905 |
+| PGKAN | 1.2611 / 1.7847 | 0.8633 / 1.0997 |
+| IAW-PI-EKAN | 1.9060 / 2.2015 | 1.2445 / 1.4466 |
+| BalanceNetwork at 240 | 1.9483 / 1.2053 | 1.2576 / 0.9609 |
+| Validation single | 0.7535 / 0.5977 | 0.6764 / 0.5378 |
+| XJTU recipe | 0.7705 / 0.8009 | 0.6220 / 0.6532 |
+| Original ReCharge | 0.6690 / 0.5813 | 0.5745 / 0.5272 |
+| ReCharge on pairs | 0.7300 / 0.6256 | 0.6392 / 0.5310 |
+| Expanded ReCharge | 0.6527 / 0.6100 | 0.5736 / 0.5422 |
+| Expanded + paired networks | 0.6481 / 0.6410 | 0.5932 / 0.5698 |
+
+### Expanded ensemble selected inside each fold
+
+| Test cell | Validation single | History | Profile | Network | Test blend |
 |---|---|---:|---:|---|---:|
-| CS2_35 | Профиль | 40% | 46% | CCT-Net 14% | 0,5868 / 0,4004 |
-| CS2_36 | Профиль | 41% | 54% | SE-CNN-LSTM 5% | 0,6320 / 0,8606 |
-| CS2_37 | История | 60% | 36% | SE-CNN-LSTM 4% | 0,6312 / 0,5015 |
-| CS2_38 | Профиль | 37% | 48% | CCT-Net 15% | 0,4405 / 0,3953 |
+| CS2_35 | Profile | 40% | 46% | CCT-Net 14% | 0.5868 / 0.4004 |
+| CS2_36 | Profile | 41% | 54% | SE-CNN-LSTM 5% | 0.6320 / 0.8606 |
+| CS2_37 | History | 60% | 36% | SE-CNN-LSTM 4% | 0.6312 / 0.5015 |
+| CS2_38 | Profile | 37% | 48% | CCT-Net 15% | 0.4405 / 0.3953 |
 
-В контрольном опыте сохранили [веса XJTU](../benchmark26/results/selection.json) и переобучили компоненты на CALCE. У CatBoost по истории вес 52%, по повторяющемуся профилю 17%, у SE-CNN-LSTM на эпохе 130 вес 31%. Подбор состава и весов на внутренних разбиениях CALCE снизил RMSE на 7,8% и MAPE на 17,0% по сравнению с этим контролем.
+Adding a neural component changed RMSE from 0.5745 to 0.5736 but raised MAPE from 0.5272% to 0.5422%. The single profile tree gave the lowest test MAPE, 0.5205%. With four cells and prior exploration of this dataset, the small difference in ensemble RMSE cannot establish a dependable advantage.
 
-![Ошибки на каждой отложенной ячейке](results/comparison.png)
+### Error concentration
 
-В дополнительном опыте разрешили выбирать ещё четыре физически информированные сети. Веса PIKAN_opt составили 11% для CS2_36 и 29% для CS2_38. На обеих ячейках при этом выросли обе тестовые ошибки. Для остальных двух состав не изменился. Все [веса и эпохи](results/choices.json) сохранены, в том числе для контрольного ансамбля на парных примерах.
+Only 26 scored observations followed a missing reference label, about 0.66% of the sample. Their MAE was 2.91 percentage points versus 0.28 for the remaining rows. They account for 40.4% of pooled squared error by the five-seed median for the expanded ensemble. This retrospective association does not establish a causal effect.
 
-## Все методы
+## Run from the repository root
 
-RMSE указана в п.п. SoH, MAPE в процентах. Для валидации усредняли четыре внутренних результата. На тесте сначала усредняли ошибки четырёх ячеек внутри каждого запуска, затем брали медиану пяти средних отдельно по каждой метрике. В предыдущей таблице взяты медианы отдельных ячеек. Оценки по статьям получены в нашей реализации на CALCE.
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
-| Метод | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
-|---|---:|---:|
-| Интеграл заряда q | 5,0735 / 2,5435 | 5,0735 / 2,5435 |
-| Заряд с калибровкой по обучению ηq | 4,8959 / 1,4227 | 4,8956 / 1,4202 |
-| Ridge | 2,1072 / 1,4558 | 1,1453 / 1,3057 |
-| CatBoost, прямой прогноз | 1,6712 / 2,2140 | 1,1138 / 1,4043 |
-| CatBoost, поправка к истории | 0,8026 / 0,6559 | 0,7230 / 0,6133 |
-| CatBoost, поправка к профилю | 0,7757 / 0,5887 | 0,6611 / **0,5205** |
-| BalanceNetwork, выбор эпохи | 1,8700 / 1,1825 | 1,3016 / 0,9635 |
-| BalanceNetwork, 240 эпох | 1,9483 / 1,2053 | 1,2576 / 0,9609 |
-| Liang · CCT-Net | 1,4769 / 1,9681 | 1,0278 / 1,2013 |
-| CNN–Transformer без CBAM | 1,8049 / 2,4166 | 1,3380 / 1,6247 |
-| Zhang · SE-CNN-LSTM | 1,4072 / 1,5881 | 1,0797 / 1,1363 |
-| GRU | 1,5100 / 1,9713 | 1,2558 / 1,4243 |
-| Wang · SC-PINN | 1,5378 / 1,9264 | 1,2210 / 1,4311 |
-| Wang · PINN4SOH | 3,0871 / 4,4872 | 3,2207 / 4,8565 |
-| Liu · PIKAN_opt | 1,0930 / 1,5265 | 0,8249 / 1,0905 |
-| Zhao · PGKAN | 1,2611 / 1,7847 | 0,8633 / 1,0997 |
-| Yohannes · IAW-PI-EKAN | 1,9060 / 2,2015 | 1,2445 / 1,4466 |
-| Одна модель по валидации | 0,7535 / 0,5977 | 0,6764 / 0,5378 |
-| Фиксированный состав с XJTU | 0,7705 / 0,8009 | 0,6220 / 0,6532 |
-| Два CatBoost | 0,6690 / **0,5813** | 0,5745 / 0,5272 |
-| Контроль на парных примерах | 0,7300 / 0,6256 | 0,6392 / 0,5310 |
-| Основной ансамбль | 0,6527 / 0,6100 | **0,5736** / 0,5422 |
-| Поиск с добавлением парных сетей | **0,6481** / 0,6410 | 0,5932 / 0,5698 |
-
-[Валидация](results/validation.csv) · [Все 460 пар ошибок](results/scores.csv) · [Медианы по ячейкам](results/by_cell.csv) · [Средние по запускам](results/by_seed.csv)
-
-## Как исключили будущие измерения
-
-1. В [выгрузке](INPUTS.md) каждой зарядке соответствует строка. Удаление этапов разряда оставляет входы неизменными. Внутри ячейки используем только текущую и предыдущие зарядки. Возраст равен индексу зарядки от нуля, делённому на константу 500. Входы не содержат полной длительности жизни и разрядной ёмкости. Измерение для оценки ошибки получают позже, интегрируя ток разряда и деля результат на номинал 1,1 А·ч.
-2. Из четырёх ячеек откладываем одну целиком. Внутри трёх оставшихся обучаем на двух и проверяем на третьей по очереди. Для двух исключённых ячеек одного разбиения используется одна модель, обученная на той же паре остальных. История каждой ячейки строится отдельно. При подборе используются только строки внутренней валидации. Масштабирование обучаем на тренировочных ячейках.
-3. Для девяти сетей сравниваем эпохи от 10 до 200 с шагом 10. У BalanceNetwork выбираем одну из эпох 60, 120 и 240. Для выбора эпох используем seed 42. Часть сетей достигла минимума на границе диапазона. Это ограничивает сравнение.
-4. [Подбор весов](../../soh/online/selection.py) минимизирует среднюю RMSE трёх внутренних ячеек. Перебираем тройки кандидатов и все неотрицательные веса с шагом 0,01 и суммой 1. Нулевые веса разрешены. Основной набор включает две поправки CatBoost, BalanceNetwork и пять последовательных моделей. Внутренняя ошибка служит критерием выбора и оптимистична как оценка обобщения.
-5. Переобучаем компоненты на трёх ячейках с seed 0–4. Внешняя ячейка исключена из обучения и подбора. Скрипт [проверки](compare.py) заново восстанавливает все решения по внутренним прогнозам перед подсчётом внешних ошибок. Тестовые метки доступны в исходных данных, поэтому сравнение не является слепым.
-6. Внешние прогнозы сохранены для всех 3 937 зарядок в каждом запуске. Эталон доступен для 3 911. По значению ёмкости строки не исключаем. Для последовательных моделей на обучении окно включает до десяти размеченных зарядок, при оценке до десяти доступных. У SC-PINN в совокупности четырёх ячеек 26 пар соседних наблюдений пересекают пропуск. У четырёх парных сетей учтена только 3 881 пара фактически соседних строк. Контрольный ансамбль на парах учится на обоих концах этих пар с сохранением повторов.
-
-## Ошибки после пропуска
-
-На первом измерении после пропуска эталона MAE основного ансамбля составила 2,91 п.п. На остальных измерениях она равна 0,28 п.п. На 26 таких строк приходится 40,4% суммы квадратов ошибок. Это диагностика после расчёта прогнозов. В каждом запуске объединили все строки, затем взяли медиану пяти результатов. Веса и состав моделей по этой диагностике не меняли.
-
-![Ошибки на первом измерении после пропуска](results/gaps.png)
-
-Для CS2_37 в строке 98 начальное напряжение было 4,199 В. За время доступной зарядки поступило лишь 6,1% номинала, а последующий разряд дал 94,2%. Даже очень точный счётчик принятого заряда в таком случае недостаточен для оценки полной ёмкости. [Ошибки по ячейкам](results/gaps.csv) · [Итоги по запускам](results/gap_totals.csv) · [Крупнейшие ошибки](results/tails.csv)
-
-## Воспроизведение
-
-Из корня репозитория в чистом окружении Python 3.12 выполните
+### Check the saved results
 
 ```bash
 python -m pip install -c constraints-replay.txt -e ".[test,ncm,plots]" python-calamine==0.5.4
@@ -82,7 +65,7 @@ python -m experiments.cs2_benchmark.compare
 python -m pytest -q experiments/cs2_benchmark
 ```
 
-Первая проверка сверяет хеши кода и файлов в [fits](fits), повторяет группировку сохранённых метрик и расчёт доли ошибок после пропуска. Для повторного выбора эпох, весов и пересчёта ошибок по прогнозам нужны исходные метки. Получить их и повторить расчёт можно так
+### Rebuild inputs from the workbooks and check scores
 
 ```bash
 python -m experiments.cs2_benchmark.prepare --check-meters
@@ -90,10 +73,29 @@ python -m experiments.cs2_benchmark.compare --data runs/cs2_data
 python -m experiments.cs2_benchmark.figures
 ```
 
-Для полного обучения скачайте [исходники авторов](SOURCES.md). Следующая команда запустит 11 групп расчётов в отдельных процессах, каждый раз в новом каталоге. У каждой группы шесть внутренних обучений на парах ячеек и двадцать внешних обучений на тройках. Время и точность повторного обучения могут зависеть от оборудования и версии CUDA.
+### Refit all methods after preparing the sources
 
 ```bash
 python -m experiments.cs2_benchmark.refit --out runs/cs2_refit
 ```
 
-Обучение требует свободного имени каталога. Для отдельных запусков `train.py` допускает продолжение с сохранённых файлов. При изменении кода используйте новый каталог. [Проверка прогноза RUL на этих же ячейках](https://github.com/chessenjoyer/ReCharge-RUL/blob/main/CALCE_CS2.md) использует историю измеренных разрядов. Качество цепочки из предсказаний SoH и RUL по этому эксперименту оценить нельзя.
+## Files and provenance
+
+- [`protocol.json`](protocol.json)
+- [`results/summary.csv`](results/summary.csv)
+- [`../benchmark26/README.md`](../benchmark26/README.md)
+- [`../charge_transfer/README.md`](../charge_transfer/README.md)
+- [`../benchmark26/results/selection.json`](../benchmark26/results/selection.json)
+- [`results/comparison.png`](results/comparison.png)
+- [`results/choices.json`](results/choices.json)
+- [`results/validation.csv`](results/validation.csv)
+- [`results/scores.csv`](results/scores.csv)
+- [`results/by_cell.csv`](results/by_cell.csv)
+- [`results/by_seed.csv`](results/by_seed.csv)
+- [`../../soh/online/selection.py`](../../soh/online/selection.py)
+- [`compare.py`](compare.py)
+- [`results/gaps.png`](results/gaps.png)
+- [`results/gaps.csv`](results/gaps.csv)
+- [`results/gap_totals.csv`](results/gap_totals.csv)
+- [`results/tails.csv`](results/tails.csv)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/cs2_benchmark/README.md)

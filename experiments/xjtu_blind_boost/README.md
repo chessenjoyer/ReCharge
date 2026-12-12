@@ -1,34 +1,31 @@
-# XJTU · общий CatBoost без метки режима
+# XJTU | CatBoost with the regime hidden
 
-Задача — оценить SoH в конце текущей зарядки. Один CatBoost обучается сразу на шести режимах XJTU. На вход подаются показатели зарядки и история той же ячейки. Название режима, идентификатор ячейки, разрядная ёмкость и итоговая длина истории в признаки не входят.
+Can several history scales outperform an expanding prefix? We compare three feature sets at depths 4 and 6 with 150, 300, 500 or 750 trees. The selector adds validation RMSE and MAPE, so minimizing RMSE alone would give a different choice.
 
-## Признаки и выбор модели
-
-В каждом из трёх разбиений [протокола](../xjtu_pooled/protocol.py) 28 ячеек использованы для обучения, 14 для валидации. Каждая обучающая ячейка имеет равный суммарный вес. Валидационные прогнозы покрывают 17 559 наблюдений 42 ячеек. Внутри режима ошибки считаются по всем его валидационным наблюдениям. Шесть режимов имеют одинаковый вес. Модель выбрана по минимуму суммы средних RMSE в п.п. и MAPE в процентах.
-
-Проверены глубины 4 и 6, число деревьев 150, 300, 500 и 750, seed 42. В таблице приведён лучший по критерию вариант каждого набора признаков.
-
-| Признаки | Глубина | Деревья | Валидация, RMSE / MAPE | Сумма |
+| Feature set | Depth | Trees | Validation RMSE / MAPE | Sum |
 |---|---:|---:|---:|---:|
-| prefix | 6 | 750 | 1,4295 / 1,0609 | **2,4904** |
-| compact | 6 | 750 | 1,4122 / 1,1120 | 2,5242 |
-| multiscale | 4 | 750 | 1,4279 / 1,1128 | 2,5407 |
+| prefix | 6 | 750 | 1.4295 / 1.0609 | **2.4904** |
+| compact | 6 | 750 | 1.4122 / 1.1120 | 2.5242 |
+| multiscale | 4 | 750 | 1.4279 / 1.1128 | 2.5407 |
 
-- **prefix**, 82 признака. Используется [функция prefix_features](../xjtu_transfer_boost/experiment.py). Из 16 измеренных характеристик и семи производных вычисляются отклонения от медианы первых доступных наблюдений, скользящие медианы, изменения уровня и накопленные воздействия. Привязка к профилям других ячеек отключена.
-- **compact**, 54 признака. Для 17 характеристик получаем три представления — быстрое экспоненциальное среднее, разность быстрого и медленного средних и относительный сдвиг к началу истории. Параметры сглаживания соответствуют окнам 5 и 35 наблюдений. За опорную точку берём медленное среднее на записи с номером min(12, t), где t начинается с 1. Добавляем возраст, накопленный заряд и сумму квадратов среднего тока CC с весом по длительности.
-- **multiscale**, 155 признаков. Набор prefix дополнен отношениями сигналов CC и CV, формой кривой и четырьмя представлениями 17 характеристик, включая медленное среднее.
+The 82-feature prefix wins on the joint score. The compact model has lower validation RMSE. These are selection scores on development cells. The [stream comparison](../xjtu_stream/README.md) covers evaluation after selection.
 
-Выбран prefix с глубиной 6. Для него число деревьев оказалось на верхней границе сетки. Расширение истории не снизило сумму ошибок, хотя у compact ниже RMSE. Отдельно проверены 252 усечённые истории ячеек разработки. Для каждого среза все признаки prefix совпали со значениями на том же участке полной истории.
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-## Запуск
+## Run from the repository root
 
-Из корня репозитория в окружении с исходными данными Peng и Wang выполните
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
 ```bash
 python -m experiments.xjtu_blind_boost.experiment --stage select --artifacts ../artifacts
 python -m pytest -q experiments/xjtu_blind_boost
 ```
 
-[Результаты сетки](results/trials.csv) · [Зафиксированный выбор](results/plan.json) · [Оценки на валидации](results/validation.csv.gz)
+## Files and provenance
 
-После фиксации плана для отдельной проверки на отложенных ячейках выполните `python -m experiments.xjtu_blind_boost.experiment --stage refit --artifacts ../artifacts`. Программа проверяет совпадение плана с валидацией, переобучает по одному CatBoost на каждом из пяти seed и сохраняет в `results/test.csv.gz` ключи и пять прогнозов. Измеренная ёмкость отложенных ячеек при этом не загружается.
+- [`../xjtu_pooled/protocol.py`](../xjtu_pooled/protocol.py)
+- [`../xjtu_transfer_boost/experiment.py`](../xjtu_transfer_boost/experiment.py)
+- [`results/trials.csv`](results/trials.csv)
+- [`results/plan.json`](results/plan.json)
+- [`results/validation.csv.gz`](results/validation.csv.gz)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_blind_boost/README.md)

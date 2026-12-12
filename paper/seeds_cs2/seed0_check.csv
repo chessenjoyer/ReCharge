@@ -1,0 +1,13 @@
+cell,seed,component,max_abs_diff_pp
+CS2_35,0,balance_rmse,0.0
+CS2_35,0,cyclic_rmse,0.0
+CS2_35,0,liang,0.0
+CS2_36,0,balance_rmse,0.0
+CS2_36,0,cyclic_rmse,0.0
+CS2_36,0,zhang,0.0
+CS2_37,0,balance_rmse,0.0
+CS2_37,0,cyclic_rmse,0.0
+CS2_37,0,zhang,0.0
+CS2_38,0,balance_rmse,0.0
+CS2_38,0,cyclic_rmse,0.0
+CS2_38,0,liang,0.0

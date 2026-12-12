@@ -68,17 +68,17 @@ def heldout_rows(repo: Path) -> list[HeldoutRow]:
         if not all(math.isclose(v, median(col), abs_tol=1e-12) for v, col in zip(values, zip(*scores))):
             raise ValueError(f"Test metrics differ from the median of five runs for {group}")
         rows.append(HeldoutRow(group, cells, cycles, *values))
-    average = HeldoutRow("Среднее", sum(r.cells for r in rows), sum(r.cycles for r in rows),
+    average = HeldoutRow("Mean", sum(r.cells for r in rows), sum(r.cycles for r in rows),
                          *map(mean, zip(*(r[3:] for r in rows))))
     return [*rows, average]
 
 
 def format_number(value, digits=4):
-    return f"{value:.{digits}f}".replace(".", ",")
+    return f"{value:.{digits}f}"
 
 
 def _count(value):
-    return f"{value:,}".replace(",", " ")
+    return f"{value:,}"
 
 
 def _display(pair):
@@ -103,9 +103,9 @@ def _wins(before, after):
 def _findings(rows):
     wins = sum(_wins(r[3:5], r[5:]) for r in rows)
     losses = [r.group.removeprefix("XJTU-") for r in rows if _wins(r[5:], r[3:5])]
-    note = f"Обе ошибки снизились в {wins} из {len(rows)} режимов."
+    note = f"Both errors fell in {wins} of {len(rows)} regimes."
     if losses:
-        note += " В режимах " + " и ".join(losses) + " обе ошибки ниже у прежнего ансамбля."
+        note += " The previous ensemble had lower errors on both metrics in " + " and ".join(losses) + "."
     return note
 
 
@@ -152,16 +152,15 @@ def _training_summary(repo, rows, selection):
     wins = sum(_wins(old, new) for _, _, old, new in results)
     gains = tuple(_gain(old, new) for old, new in zip(*averages[2:]))
     lines = [
-        f"На {sum(r.cells for r in rows)} тестовых ячейках ({_count(sum(r.cycles for r in rows))} циклов) "
-        f"общий ансамбль после подбора конфигураций снизил среднюю RMSE на **{gains[0]}**, "
-        f"а MAPE на **{gains[1]}** относительно раздельных ансамблей. "
-        f"Обе ошибки снизились в {wins} из {len(rows)} режимов.",
+        f"Across {sum(r.cells for r in rows)} test cells and {_count(sum(r.cycles for r in rows))} cycles, "
+        f"the tuned pooled ensemble reduced mean RMSE by **{gains[0]}** and mean MAPE by **{gains[1]}** "
+        f"relative to separate ensembles. Both errors fell in {wins} of {len(rows)} regimes.",
         "",
-        "| Режим (ячеек в тесте) | Валидация, раздельный | Валидация, общий | Тест, раздельный | Тест, общий | Снижение на тесте, RMSE / MAPE |",
+        "| Regime (test cells) | Validation, separate | Validation, pooled | Test, separate | Test, pooled | Test reduction, RMSE / MAPE |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     labels = [f"{r.group.removeprefix('XJTU-')} ({r.cells})" for r in rows]
-    for label, (val_sep, val_shared, old, new) in zip([*labels, "**Среднее**"], [*results, averages]):
+    for label, (val_sep, val_shared, old, new) in zip([*labels, "**Mean**"], [*results, averages]):
         columns = []
         for pair in [(val_sep, val_shared), (old, new)]:
             best = tuple(map(min, zip(*pair)))
@@ -185,17 +184,17 @@ def _selection_summary(repo, selection):
     components = ", ".join(f"{name} {weights[key]:.0%}" for key, name in names.items())
     tagged = sum(w for key, w in weights.items() if key != "wang_pinn4soh")
     return (
-        f"**Состав общего ансамбля.** {components}. На {selection['cells']} ячейках разработки проверили "
-        f"{selection['n_models']} моделей и ещё {selection['n_alternatives']} вариант их настройки. "
-        f"После выбора весов сравнили {selection['combinations']} сочетания настроек пяти компонентов. "
-        "Веса и настройки выбрали только по валидации. "
-        "[Состав и параметры](experiments/xjtu_capacity/results/selection.json) · "
-        "[Оценки по режимам](experiments/xjtu_capacity/results/selected_by_group.csv) · "
-        "[Тест до и после настройки](experiments/xjtu_capacity/README.md#сравнение-на-13-тестовых-батареях)\n\n"
-        f"**Когда режим неизвестен.** TabPFN, MLP, CatBoost и RBF ({tagged:.0%} веса) получают шесть "
-        "бинарных индикаторов режима (one-hot). Для выбора раздельного ансамбля тоже нужен режим. "
-        "Обе схемы требуют этой информации при прогнозе. "
-        "[Отдельный эксперимент без метки режима](experiments/xjtu_online/README.md)."
+        f"**Pooled ensemble.** {components}. The search on {selection['cells']} development cells covered "
+        f"{selection['n_models']} models and {selection['n_alternatives']} alternative configurations. "
+        f"After fixing the weights, we evaluated {selection['combinations']} combinations of settings "
+        "for the five components. Both selection steps used validation results only. "
+        "[Selected settings](experiments/xjtu_capacity/results/selection.json) · "
+        "[Scores by regime](experiments/xjtu_capacity/results/selected_by_group.csv) · "
+        "[Test results before and after tuning](experiments/xjtu_capacity/README.md)\n\n"
+        f"**Regime labels.** TabPFN, MLP, CatBoost and RBF account for {tagged:.0%} of the weight "
+        "and use six one-hot regime indicators. The separate ensembles also need a regime label "
+        "to choose the right model at prediction time. "
+        "[Experiment without regime labels](experiments/xjtu_online/README.md)."
     )
 
 
@@ -218,27 +217,29 @@ def _study_results(repo):
     matched = one(transfer, group="macro")
     seen, unseen = (_display(_pair(matched, prefix)) for prefix in ("seen_", "unseen_"))
     lines = [
-        f"**Физические ограничения Wang PINN4SOH.** При перекрёстной проверке на 42 батареях в трёх разбиениях "
-        f"отдельная сеть дала RMSE / MAPE {wang_oof('data')} при обучении только по меткам SoH, "
-        f"{wang_oof('dynamics')} после добавления невязки динамики и **{wang_oof('both')}** с обоими штрафами. "
-        "При усреднении у каждой батареи одинаковый вес. После 30 и после 60 эпох у отдельной сети с обоими штрафами ошибка была ниже. "
-        "У ансамбля с долей Wang 14% выигрыш на 30-й эпохе сменился небольшим ростом ошибки на 60-й. "
-        "[Контроль по эпохам и повторы на 13 ранее изученных тестовых батареях](experiments/xjtu_wang_loss_ablation/README.md)",
+        "**Wang's PINN4SOH loss.** In three-fold cross-validation on 42 cells, the standalone network "
+        f"scored {wang_oof('data')} with SoH labels alone, {wang_oof('dynamics')} with the dynamics "
+        f"residual and **{wang_oof('both')}** with both penalties. Each cell carried equal weight. "
+        "Both penalties reduced the network's RMSE at 30 and 60 epochs. In an ensemble with a 14% "
+        "weight on PINN4SOH, RMSE fell at 30 epochs and rose slightly at 60. "
+        "[Epoch controls and repeat runs on the 13 previously evaluated test cells](experiments/xjtu_wang_loss_ablation/README.md)",
         "",
-        f"**Перенос на новый режим зарядки и разрядки.** На тех же 42 батареях ошибки CatBoost составили "
-        f"**{seen}**, когда в обучении были другие батареи того же режима, и {unseen} при полном исключении режима. "
-        "В каждой паре моделей совпадали циклы для проверки, число обучающих батарей и seed (0). При усреднении все шесть режимов имели равный вес. "
-        "Наибольший рост RMSE наблюдался в RW и 2C, в R3 она снизилась. Официальные 13 тестовых батарей в этом опыте не участвовали. "
-        "[Разбиения, график и проверка переноса](experiments/xjtu_unseen_regime/README.md)",
+        "**Transfer to unseen regimes.** On the same 42 cells, CatBoost scored "
+        f"**{seen}** with other training cells from the target regime and {unseen} when that regime "
+        "was excluded from training. Each pair used the same evaluation cycles, training cell count and seed (0). "
+        "Each regime contributes equally to the mean. RMSE rose most in RW and 2C and fell in R3. "
+        "The 13 test cells were excluded from this experiment. "
+        "[Splits and transfer results](experiments/xjtu_unseen_regime/README.md)",
         "",
-        "**Оценка SoH по началу зарядки.** Для каждого окна CatBoost получает признаки, рассчитанные по току, напряжению и времени с начала зарядки. "
-        "На валидации использованы 17 558 циклов 42 батарей, на тесте — одни и те же 5 585 циклов 13 батарей. "
-        "Сначала ошибку считали внутри батареи, затем усредняли по батареям. Время в таблице — медиана по тестовым циклам.",
+        "**SoH from early charging.** CatBoost uses features derived from current, voltage and elapsed "
+        "time within each charge window. All windows cover the same 17,558 validation cycles from 42 cells "
+        "and 5,585 test cycles from 13 cells. We computed errors per cell and then averaged across cells. "
+        "Times are medians over test cycles.",
         "",
-        "| Наблюдаемый заряд | Время на тесте, мин | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |",
+        "| Charge observed | Median test time (min) | Validation RMSE / MAPE | Test RMSE / MAPE |",
         "|---|---:|---:|---:|",
     ]
-    for window, label in [("q10", "0,10 А·ч"), ("q25", "0,25 А·ч"), ("q50", "0,50 А·ч"), ("full", "Вся стадия заряда")]:
+    for window, label in [("q10", "0.10 Ah"), ("q25", "0.25 Ah"), ("q50", "0.50 Ah"), ("full", "Full charge stage")]:
         common = dict(regime="ALL", window=window)
         time_row = one(coverage, **common, scope="common", split="test")
         minutes = format_number(float(time_row["time_median_s"]) / 60, digits=2)
@@ -259,14 +260,19 @@ def update_xjtu_readmes(repo, check):
     update_block(root, "xjtu-studies", _study_results(repo), check)
     update_block(root, "xjtu-training", summary, check)
     update_block(root, "xjtu-capacity", overview, check)
-    lines = [f"На {_count(avg.cycles)} тестовых циклах снижение средней RMSE составило **{_gain(avg.previous_rmse, avg.selected_rmse, 2)}**, "
-             f"MAPE — **{_gain(avg.previous_mape, avg.selected_mape, 2)}** относительно прежнего общего ансамбля. {_findings(rows)} "
-             "Веса и версии компонентов зафиксированы по валидации в [коммите до этого теста](https://github.com/chessenjoyer/ReCharge/blob/369c9c2/experiments/xjtu_capacity/results/selection.json).",
-             "", "| Режим XJTU | Тестовых батарей | Циклов | Прежний ансамбль, тест RMSE / MAPE | Новый ансамбль, тест RMSE / MAPE |",
-             "|---|---:|---:|---:|---:|"]
+    lines = [
+        f"Across {_count(avg.cycles)} test cycles, the tuned pooled ensemble reduced mean RMSE by "
+        f"**{_gain(avg.previous_rmse, avg.selected_rmse, 2)}** and mean MAPE by "
+        f"**{_gain(avg.previous_mape, avg.selected_mape, 2)}** relative to the previous pooled ensemble. "
+        f"{_findings(rows)} The [validation settings and weights](https://github.com/chessenjoyer/ReCharge/"
+        "blob/369c9c2/experiments/xjtu_capacity/results/selection.json) were frozen before this test.",
+        "",
+        "| XJTU regime | Test cells | Cycles | Previous ensemble, test RMSE / MAPE | Tuned ensemble, test RMSE / MAPE |",
+        "|---|---:|---:|---:|---:|",
+    ]
     for r in [*rows, avg]:
         old, new = r[3:5], r[5:]
         best = tuple(map(min, zip(old, new)))
-        label = r.group.removeprefix("XJTU-") if r is not avg else "**Среднее шести режимов**"
+        label = r.group.removeprefix("XJTU-") if r is not avg else "**Mean across six regimes**"
         lines.append(f"| {label} | {r.cells} | {_count(r.cycles)} | {_highlight(old, best)} | {_highlight(new, best)} |")
     update_block(repo / "experiments/xjtu_capacity/README.md", "xjtu-heldout", "\n".join(lines), check)

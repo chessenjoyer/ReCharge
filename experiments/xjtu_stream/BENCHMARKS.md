@@ -1,24 +1,24 @@
-# XJTU · с какими результатами можно сравнить SoH
+# XJTU | Which published scores belong beside the stream benchmark?
 
-Проверка публикаций на 12 декабря 2026 года. Из рассмотренных работ 2026 года только [Peng, Wang и Zhang, таблица 10](https://doi.org/10.3390/en19204805) позволяет сопоставить все шесть режимов на выбранных тестовых ячейках в режиме online. Второй независимой публикации с подтверждённым совпадением ячеек, строк, эталона и расчёта ошибки найти не удалось.
+Of the reviewed papers, [Peng, Wang and Zhang, Table 10](https://doi.org/10.3390/en19204805) supports a comparison on all six regimes with these test cells. The mean reported minimum RMSE is 0.8602 percentage points. The [separate capped models](README.md) score 0.8084. Training features and selection rules still differ.
 
-Для [раздельного обучения](results/matched.csv) проверяется совпадение обучающих выборок. При объединении режимов меняется объём доступных данных. [У модели без метки режима](README.md) есть дополнительное ограничение на входы. Разницу с таблицей 10 в этих опытах нельзя целиком приписать архитектуре. Среднее минимумов из восьми столбцов Peng вычислено в ReCharge. В статье для каждого метода опубликованы отдельные результаты.
+## Why other published estimates need separate rows
 
-## Почему близкие цифры нельзя ранжировать вместе
+- [Tanveer and Kim, SAGE](https://doi.org/10.3390/math14234424) adapt across datasets with three labeled target cells through 10% capacity loss.
+- [Chen et al., Reference Selection](https://doi.org/10.3390/wevj17110582) train on batch 3 and test on eight batch-4 cells. They use discharge fragments and report MAE over cell and current combinations.
+- [Zhang et al., SE-CNN-LSTM](https://doi.org/10.3390/wevj17100509) use 2C alone and test cells 1, 3 and 7. The present split tests 4 and 8.
 
-Ошибки приведены в процентных пунктах SoH. Для работ, где SoH записан в долях единицы, значения умножены на 100.
+For a matched-input neural comparison see [the charge-curve benchmark](../benchmark26/README.md). Its raw measurements go beyond the 16 released descriptors used here.
 
-| Работа и эксперимент | Результат авторов | Чем отличается постановка |
-|---|---|---|
-| [Tanveer и Kim, SAGE, 2 декабря, табл. A3](https://doi.org/10.3390/math14234424) | На XJTU RMSE составила 4,0 у SAGE при настройке выходного слоя и 3,5 у MMD transfer. | Перенос между наборами. Для адаптации доступны три эталонные ячейки целевого набора до потери 10% ёмкости. |
-| [Yong Chen и др., Reference Selection, 5 ноября, табл. 3](https://doi.org/10.3390/wevj17110582) | Средняя MAE снизилась с 1,5887 до 1,4058 при привязке к измерению 1C. | Обучение на партии 3, тест на восьми ячейках партии 4. Используются фрагменты разряда. Ошибка усредняется по 40 парам «ячейка и ток разряда». |
-| [Fengli Zhang и др., SE-CNN-LSTM, 30 сентября, табл. 5](https://doi.org/10.3390/wevj17100509) | RMSE на ячейках 1, 3 и 7 равна 0,4692, 0,4346 и 0,3508. | Взята только партия 2C, для обучения использована ячейка 5. В нашем [разбиении 2C](../xjtu_pooled/results/plan.json) проверка идёт на ячейках 4 и 8. |
-| [Zhanyu Li и др., DFC-DGGate, 24 августа, формула 2 и табл. 4, 6](https://doi.org/10.3390/batteries12090321) | При разделении по ячейкам RMSE у Local ExtraTrees равна 0,7701, у сглаженной смеси 1,4841. | Тоже 42 ячейки для обучения и 13 для теста, но 6 590 тестовых записей против 5 587. Ёмкость делят на первое пригодное значение своей траектории. У нас знаменатель фиксирован и равен 2 А·ч. |
+## Reproduction
 
-## Когда полезнее проверить баланс заряда
+Follow the [experiment commands](README.md) from the repository root.
 
-В [§ 3.8 Peng и соавторов](https://www.mdpi.com/1996-1073/19/20/4805) интеграл тока за зарядку с поправкой на эффективность дал RMSE от 0,09 до 0,81 п.п. на 2C, 3C и R2.5. Эффективность оценивали по первым ста циклам обучающих ячеек. Для R3, RW и satellite авторы не подтвердили соответствие опубликованной ёмкости фактическому разряду. Распространять указанный диапазон на все шесть режимов нельзя.
+## Files and provenance
 
-Для такого сравнения нужны [исходные кривые](../xjtu_partial_charge/README.md). До оценки следует зафиксировать, какие участки тока доступны, как обрабатывать пропуски и на каких строках будут проверяться оба метода. Высокая точность на полном заряде сама по себе не подтверждает качество на частичных зарядках самокатов.
-
-[Таблица Peng по режимам и обзор методов](../xjtu_frontier/LITERATURE.md) · [Проверка эталона по сырым сигналам](../xjtu_partial_charge/results/target_audit.csv)
+- [`results/matched.csv`](results/matched.csv)
+- [`../xjtu_pooled/results/plan.json`](../xjtu_pooled/results/plan.json)
+- [`../xjtu_partial_charge/README.md`](../xjtu_partial_charge/README.md)
+- [`../xjtu_frontier/LITERATURE.md`](../xjtu_frontier/LITERATURE.md)
+- [`../xjtu_partial_charge/results/target_audit.csv`](../xjtu_partial_charge/results/target_audit.csv)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_stream/BENCHMARKS.md)

@@ -109,12 +109,12 @@ def check_peng_physics(root=ROOT):
     for r in summary:
         compare(medians(final, r["group"], r["method"]), (r[c] for c in columns), f"{r['group']}/{r['method']} median")
     report = (damage / "README.md").read_text(encoding="utf-8").replace("**", "")
-    labels = {"base": "Исходный ансамбль", "gain_matched_ema": "Обычная EMA",
-              "selected": "Два состояния, уровень может только снижаться",
-              "free_level": "Два состояния, уровень может расти и снижаться"}
+    labels = {"base": "Original ensemble", "gain_matched_ema": "Exponential moving average",
+              "selected": "Two states, nonincreasing level",
+              "free_level": "Two states, unconstrained level"}
     for method, label in labels.items():
         means = [mean(v) for v in zip(*(medians(controls, g, method) for g in reference), strict=True)]
-        displayed = " / ".join(f"{v:.6f}".replace(".", ",") for v in means)
+        displayed = " / ".join(f"{v:.6f}" for v in means)
         lines = [line for line in report.splitlines() if line.startswith(f"| {label} |")]
         verify(len(lines) == 1 and lines[0].endswith(f"| {displayed} |"), f"Wrong reported Peng average for {method}")
 

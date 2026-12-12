@@ -10,9 +10,10 @@ from soh.constants import PROJECT_ROOT, PROCESSED_RESULTS
 from recharge.protocols import (
     REPORT_SECTIONS, overall_scores, released_protocols, report_protocols, selected_zhao,
 )
+from soh.release.summary import english_label
 from soh.release.xjtu_readme import update_block, update_xjtu_readmes
 from soh.yohannes.chemistry_data import FOLDERS as YOHANNES_DATASETS
-from results_analysis_code.article_tables import number, peng_cohort
+from results_analysis_code.article_tables import peng_cohort
 from results_analysis_code import published_table as publication
 from results_analysis_code.paper_selection import SELECTION
 
@@ -76,21 +77,21 @@ def score_table(first_column, rows, *, recipes=None):
     show_paper_val = any(paper[0] != "—" for _, (paper, _, _) in rows)
     headings = [first_column]
     if show_paper_val:
-        headings.append("Статья (валидация)")
-    headings.extend(["Статья (тест)", "Ансамбль (валидация)", "Ансамбль (тест)",
-                     "Одиночная модель (валидация)", "Одиночная модель (тест)"])
+        headings.append("Paper (validation)")
+    headings.extend(["Paper (test)", "Ensemble (validation)", "Ensemble (test)",
+                     "Single model (validation)", "Single model (test)"])
     alignment = "|---|" + "---:|" * (len(headings) - 1)
     if recipes is not None:
         if len(recipes) != len(rows):
             raise ValueError("Expected one ensemble description per row")
-        headings.append("Состав ансамбля и веса")
+        headings.append("Ensemble members and weights")
         alignment += "---|"
     lines = ["| " + " | ".join(headings) + " |", alignment]
     for i, (label, (paper, ensemble, single)) in enumerate(rows):
         values = [label, *(paper if show_paper_val else paper[1:]), *ensemble, *single]
         if recipes is not None:
             values.append(recipes[i])
-        lines.append("| " + " | ".join(value.replace("|", r"\|") for value in values) + " |")
+        lines.append("| " + " | ".join(english_label(value).replace("|", r"\|") for value in values) + " |")
     return lines
 
 
@@ -115,16 +116,16 @@ def dataset_table(data, blends, *, yohannes=False, ensemble="our", collapsible=F
             blend = (blend[0], f"{blend[1]}<br>{recipe}")
         single_test = f"{single[1]}<br>`{row.single_model}`"
         if pd.notna(row.single_filter) and row.single_filter != "none":
-            single_test += f"<br>Фильтр `{row.single_filter}`"
+            single_test += f"<br>Filter `{row.single_filter}`"
         single = (single[0], single_test)
         rows.append((f"**{label}**", (paper, blend, single)))
     means = publication.summary(data, overall_scores(data))
-    rows.append(("**Итого**", article_cells(means, ensemble, "single")))
+    rows.append(("**Overall**", article_cells(means, ensemble, "single")))
     source = publication.sources(data)
     if collapsible:
-        table = score_table("Группа", rows, recipes=[*recipes, "—"])
-        return folded(f"Метрики и составы ансамблей по группам ({len(data)})", [source, "", *table])
-    return [source, "", *score_table("Группа", rows)]
+        table = score_table("Group", rows, recipes=[*recipes, "—"])
+        return folded(f"Scores and ensemble weights by group ({len(data)})", [source, "", *table])
+    return [source, "", *score_table("Group", rows)]
 
 
 
@@ -142,84 +143,127 @@ def papers_overview():
     peng_cycles = f"{peng.cycles.sum():,}".replace(",", " ")
     matched_cycles = f"{shared.liu.sum():,}".replace(",", " ")
 
-    lines = []
+    lines = ["Scores are **RMSE (SoH percentage points) / MAPE (%)**. Lower is better. A dash means no verified score. "
+             "Bold values mark the lowest comparable error for each metric at the published precision.", ""]
     for mode, comparisons in REPORT_SECTIONS.items():
         lines.extend([f"### {mode}", ""])
         if mode == "Online":
-            lines.append("Модель использует измерения, доступные к моменту прогноза. Параметры нормировки определяем по обучающим батареям.")
+            lines.append("Each prediction uses only measurements available by that cycle. Scaling parameters come from training cells.")
         else:
-            lines.append("Для ретроспективной оценки доступна полная запись тестовой батареи, включая будущие циклы.")
+            lines.append("This retrospective protocol uses the complete test-cell record, including future cycles.")
         rows = []
         recipe_links = []
         validation_counts = {}
         wins_by_study = []
         for name, label in comparisons:
+            label = english_label(label)
             groups, _ = current[name]
             total = publication.summary(groups, overall_scores(groups))
             wins = publication.wins(groups, "our")
             validation_counts.setdefault(int(groups.validation_rows.sum()), []).append(label)
             rows.append((f"**{label}**", article_cells(total, "our", "single")))
-            recipe_links.append(f"[По группам ({len(groups)})](#{GROUP_ANCHORS[name]})")
+            recipe_links.append(f"[Groups ({len(groups)})](#{GROUP_ANCHORS[name]})")
             if wins != "—":
-                wins_by_study.append(f"{label.split(' · ')[0]} — {wins.replace(' · обе', ' по обеим метрикам').replace(' · RMSE', ' по RMSE')}")
-        table = score_table("Протокол", rows, recipes=recipe_links)
-        lines.extend(["", *folded(f"Сводная таблица {mode.lower()}", table), ""])
+                wins_by_study.append(f"{label.split(' · ')[0]} — {wins}")
+        table = score_table("Protocol", rows, recipes=recipe_links)
+        lines.extend(["", *folded(f"{mode} summary", table), ""])
         counts = [f"{', '.join(names)} — " + f"{count:,}".replace(",", " ")
                   for count, names in validation_counts.items()]
-        lines.append("**Число циклов на валидации.** " + ". ".join(counts) + ".")
+        lines.append("**Validation cycles.** " + ". ".join(counts) + ".")
         if wins_by_study:
-            lines.extend(["", "**Группы, где тестовая ошибка ансамбля ниже опубликованной.** " + ", ".join(wins_by_study) + "."])
+            lines.extend(["", "**Groups where the ensemble lowers the published test error.** " + ", ".join(wins_by_study) + "."])
         lines.append("")
         if mode == "Online":
-            lines.extend([f"В тесте Peng {peng_cycles} циклов. В таблице 10 автор приводит только RMSE. Для общей строки ReCharge усредняет минимальные значения RMSE из этой таблицы по 11 группам. [Таблица 10 Peng](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010)", ""])
+            lines.extend(["", f"Peng evaluates {peng_cycles} cycles. [Table 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) "
+                          "reports RMSE only. ReCharge computes the mean of the eleven group minima.", ""])
         else:
-            lines.extend(["У Wang десять сопоставимых групп. Оценка ретроспективная: на выбор части конфигураций ReCharge повлиял тест. Авторская MAPE использует прогноз в знаменателе, ошибки усредняются по сегментам. На MIT таблица 2 и приложение S6 расходятся. У Yohannes взято среднее ошибок десяти запусков из таблицы S4. [Условия отбора](#условия-сравнения) · [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Приложение Yohannes](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)", ""])
+            lines.extend(["", "Test results influenced some offline configuration choices. For Wang, the authors' scorer "
+                          "averages segment errors and uses predictions in the MAPE denominator. Ten groups are comparable. "
+                          "MIT differs between [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) and Table S6. "
+                          "Yohannes reports the mean error of ten runs in "
+                          "[Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx).", ""])
 
-    lines.extend(["## Как авторы выбирали модели", "",
-                  "В каждой строке указаны правило отбора и группы, к которым оно относится. Валидационные ошибки в таблицах ниже рассчитаны в ReCharge. "
-                  "Для Peng в столбце «Статья (тест)» указана конфигурация с наименьшей опубликованной RMSE в каждой группе.", ""])
-    selection_rows = ["| Статья и датасеты | Как выбирали модель или эпоху | Что означает результат на тесте |",
+    lines.extend(["## How the papers selected models", "",
+                  "ReCharge calculated the local validation errors. The Peng paper column shows the configuration "
+                  "with the lowest published test RMSE in each group.", ""])
+    selection_rows = ["| Study and datasets | Model or epoch selection | Interpretation of test scores |",
                       "|---|---|---|"]
     for author, note in SELECTION.items():
         sources = " · ".join(f"[{title}]({url})" for title, url in note.sources.items())
         selection_rows.append(f"| **{author} · {note.model}**<br>{note.datasets} | {note.selection} | {note.comparison} {sources} |")
-    lines.extend([*folded("Правила отбора по пяти статьям и всем датасетам", selection_rows), ""])
-    lines.extend(["## Метрики и ансамбли по датасетам", "", f'<a id="{GROUP_ANCHORS["Peng · online"]}"></a>', "",
+    lines.extend([*folded("Selection criteria across five studies", selection_rows), ""])
+    lines.extend(["## Results and ensembles by dataset", "", f'<a id="{GROUP_ANCHORS["Peng · online"]}"></a>', "",
                   "### Bo Peng · Deployable Self-Referenced Features · online", "",
-                  "Peng выделил минимальную тестовую RMSE среди восьми конфигураций в каждой группе. В ReCharge сравнивали от 39 до 42 одиночных моделей на группу. Выбирали модель с наименьшей RMSE по всем валидационным циклам группы, при равной RMSE — с наименьшей MAPE. На тесте сначала усредняли ошибки батарей внутри группы с равным весом, затем брали медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv) · [Как авторы выбирали модели](#как-авторы-выбирали-модели)", ""])
+                  "Peng highlights the lowest test RMSE among eight configurations per group. ReCharge selected from "
+                  "39–42 single models per group by the lowest RMSE across pooled validation cycles, breaking ties by MAPE. "
+                  "Test errors are equal-weight cell averages followed by the median across five runs. "
+                  "[Candidates](processed_results/selections/article_singles.csv) · [Selection rules](#how-the-papers-selected-models)", ""])
     groups, recipes = current["Peng · online"]
     lines.extend(dataset_table(groups, recipes, collapsible=True))
-    lines.extend(["", "Базовые веса ансамбля из пяти или менее моделей подбирали на трёх валидационных разбиениях по батареям. В протоколе Peng дополнительно проверили условные веса и фильтр, который использует историю до текущего цикла. В столбце состава сначала указаны веса базовых моделей, затем поправка, если её применяли. [Базовые веса](processed_results/peng_cnn_blend/plans.json) · [Выбор по валидации](processed_results/peng_online_selection/README.md#как-выбирали-модели) · [Итоговые параметры](processed_results/peng_online_selection/plans.json)", "",
-                  "### Когда можно оценить SoH в режиме online", "",
-                  "У Peng, Liu, Wang и Zhao для оценки текущего цикла нужны признаки его зарядки. В опытах Yohannes до заряда используем семь признаков последней завершённой зарядки и историю до неё. После заряда доступны признаки текущей зарядки. Этот режим также охватывает первую запись батареи. [Признаки и разбиения Yohannes](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)", "",
-                  "### Другие исследования", "",
-                  f"В online-сравнении по протоколам Liu и Wang использованы одни и те же тестовые циклы ({matched_cycles}). Для каждого протокола указаны ошибки на валидации и тесте и состав ансамбля. [Условия сравнения](BENCHMARKS.md#что-совпадает-с-протоколами-статей) · [Источники опубликованных чисел](processed_results/selections/published_article_metrics.csv)"])
+    lines.extend(["", "Three validation splits by cell determine the weights of up to five models. The Peng experiments "
+                  "also test conditional weights and a causal filter. Each recipe lists base weights followed by any correction. "
+                  "[Base weights](processed_results/peng_cnn_blend/plans.json) · "
+                  "[Selection](processed_results/peng_online_selection/README.md) · "
+                  "[Final parameters](processed_results/peng_online_selection/plans.json)", "",
+                  "### When can the model estimate SoH?", "",
+                  "The Peng, Liu, Wang and Zhao protocols use the current charge. Before charging, the Yohannes variant "
+                  "uses seven features from the last completed charge and the history up to that point. After charging, "
+                  "it uses the current record and can also score the first cycle. "
+                  "[Features and splits](processed_results/yohannes_chemistries/README.md)", "",
+                  "### Other studies", "",
+                  f"The Liu and Wang online comparisons use the same {matched_cycles} test cycles. "
+                  "[Protocol alignment](BENCHMARKS.md#protocol-alignment) · "
+                  "[Published scores](processed_results/selections/published_article_metrics.csv)"])
     for mode, comparisons in REPORT_SECTIONS.items():
         for name, label in comparisons:
+            label = english_label(label)
             if name == "Peng · online":
                 continue
             lines.extend(["", f'<a id="{GROUP_ANCHORS[name]}"></a>', "", f"#### {mode} · {label}", ""])
             groups, recipes = current[name]
             if name == "Zhao PGKAN · online" and (PROCESSED_RESULTS / "pgkan_age_residual").is_dir():
-                lines.extend(["В XJTU и TJU вес прогноза Ridge с поправкой HistGB составил 20%, в MIT и HUST — 0%. "
-                              "Ridge оценивает возрастной тренд, а HistGB предсказывает поправку по признакам зарядки. Вес их общего прогноза подбирали на валидации. "
-                              "[Сравнение с предыдущим ансамблем и отдельным кандидатом](processed_results/pgkan_age_residual/README.md)", ""])
+                lines.extend(["Ridge fits an age trend and HistGB predicts its residual from charge features. "
+                              "Validation gave this combined prediction 20% weight on XJTU and TJU, and zero on MIT and HUST. "
+                              "[Ablation](processed_results/pgkan_age_residual/README.md)", ""])
             lines.extend(dataset_table(groups, recipes, yohannes=name.startswith("Yohannes"), collapsible=True))
     overview = "\n".join(lines).strip()
-    lines = []
-    lines += ["", "### Что совпадает с протоколами статей", "",
-              "| Сравнение | Что совпадает | Что учитывать при чтении метрик |",
-              "|---|---|---|",
-              f"| Peng, таблица 10 (online) | {len(peng)} групп, {peng.test_cells.sum()} тестовые батареи и {peng_cycles} циклов. В Pipeline B границы нормировки берутся с обучающих батарей, индекс сохранённой записи делится на 200. | Ошибку сначала считают по каждой батарее, затем усредняют по группе и берут медиану пяти запусков. Статья публикует RMSE. Локальный повтор позволяет проверить также MAPE на тех же батареях. [Таблица 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) · [Локальный повтор](processed_results/full_suite/peng_article_refit.csv) |",
-              f"| Liu PIKAN и Wang PINN4SOH, online | У каждого автора совпали списки батарей разработки и теста во всех {len(shared)} группах. Ошибки обеих сторон пересчитаны на {matched_cycles} общих циклах с проверкой меток SoH. | Авторские сети переобучены с seed 42 и исходной обработкой полной записи. ReCharge использует доступную к моменту оценки историю. Разница в ошибке отражает и выбор модели, и доступ к данным. [Сверка батарей, циклов и меток](processed_results/full_suite/online_authors.csv) |",
-              "| Опубликованный чекпойнт Liu, online | Прогнозы отдельно сопоставлены с сохранённым чекпойнтом Liu по ключу «батарея, цикл» и значению SoH. | Чекпойнт используется для дополнительной локальной сверки. Колонка «Статья» берёт числа только из опубликованного источника, указанного при этом протоколе. [Сверка с чекпойнтом](processed_results/full_suite/matched_liu_checkpoint.csv) · [Источники таблиц](processed_results/selections/published_article_metrics.csv) |",
-              "| Zhao PGKAN | ReCharge и локальный повтор PGKAN проверены на четырёх разбиениях открытого кода. Батчи XJTU и TJU объединены внутри каждого набора. | Для TJU код даёт 104 батареи разработки и 26 тестовых, приложение статьи — 105 и 25. В третьем батче код откладывает две батареи, приложение указывает одну. [Приложение, таблица I](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-mmc1.pdf) · [Батареи и циклы повтора](processed_results/author_refit/pgkan_online.csv) |",
-              "| Yohannes IAW-PI-EKAN | В итоговом offline-сравнении тестовые метки совпали с архивом на восьми наборах. | В публикации усредняются ошибки десяти сетей. Ошибку усреднённого прогноза и результат онлайн-обработки до или после заряда проверили отдельно. [Сверка с архивом](processed_results/yohannes_chemistries/matched_offline.csv) · [Online-повтор](processed_results/online_neural_blends/comparisons.csv) |",
-              "", f"**Пример XJTU-2C (XJTU B1).** На тех же двух тестовых ячейках Peng оценивает {example.online_rows} циклов. После сопоставления с Liu остаётся {example.shared_rows} общих циклов. У выбранных для каждого протокола моделей ReCharge RMSE составляет {number(current['Peng · online'][0].set_index('group').at['XJTU-2C', 'our_rmse'])} п.п. на первом наборе строк и {number(current['Liu PIKAN · online'][0].set_index('group').at['XJTU_B1', 'our_rmse'])} п.п. на втором. Внутри каждой пары обе стороны оценены на одних строках. [Результаты Peng](README.md#peng-online) · [Результаты Liu](processed_results/online_neural_blends/comparisons.csv)",
-              "", "У Wang ошибки в статье приведены в таблице 2. Для отдельной проверки также подсчитано среднее ошибок десяти архивных запусков. [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Проверка по чекпойнтам](processed_results/author_refit/wang_archive.csv)"]
-    lines += ["", "В таблицах указаны RMSE в п.п. SoH, MAPE в процентах и веса ансамбля для каждой группы. Прочерк означает, что для этой выборки нет подтверждённого значения. При подсчёте групп с меньшей ошибкой учитываются только сопоставимые результаты.",
-              "", "В offline-протоколе Wang запись делят на сегменты по скачкам SoH. В знаменателе MAPE используют прогноз. Для MIT таблица 2 расходится с приложением S6 и архивом авторов, поэтому результат приведён для справки. В протоколе Yohannes до начала зарядки доступны циклы по t−1 включительно, после зарядки — и текущий цикл t. [Конфигурации и метрики валидации](processed_results/online_neural_blends/capacity_curves.csv) · [Сверка с таблицей Wang](processed_results/selections/wang_paper_scoring.csv)"]
-    lines += ["", "[Как авторы выбирали модели и эпохи для каждого датасета](README.md#как-авторы-выбирали-модели)"]
+    peng_rmse = current["Peng · online"][0].set_index("group").at["XJTU-2C", "our_rmse"]
+    liu_rmse = current["Liu PIKAN · online"][0].set_index("group").at["XJTU_B1", "our_rmse"]
+    lines = [
+        "### Protocol alignment", "",
+        "| Comparison | Shared data or protocol | Interpretation |", "|---|---|---|",
+        f"| Peng, online | {len(peng)} groups, {peng.test_cells.sum()} test cells, {peng_cycles} cycles. Pipeline B uses "
+        "training-cell scaling and divides the retained record index by 200. | Average across cells, then take the median "
+        "of five runs. [Table 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) gives RMSE only. "
+        "[Our refit](processed_results/full_suite/peng_article_refit.csv) also gives MAPE. |",
+        f"| Liu PIKAN and Wang PINN4SOH | All {len(shared)} development and test cell lists agree. Both comparisons "
+        f"use {matched_cycles} matched cycles with matching SoH targets. | The original networks were refitted at seed 42 "
+        "with full-record preprocessing. ReCharge uses available history. The comparison therefore changes both model "
+        "and information access. [Audit](processed_results/full_suite/online_authors.csv) |",
+        "| Liu checkpoint | Predictions matched by cell, cycle and SoH. | This [archived checkpoint]"
+        "(processed_results/full_suite/matched_liu_checkpoint.csv) is an additional local check. The paper column "
+        "uses only [published values](processed_results/selections/published_article_metrics.csv). |",
+        "| Zhao PGKAN | The [refit](processed_results/author_refit/pgkan_online.csv) uses four public code splits with "
+        "batches pooled within XJTU and TJU. | TJU has 104 development and 26 test cells in code versus 105 and 25 "
+        "in [Supplementary Table I](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-mmc1.pdf). "
+        "Batch 3 has two test cells in code and one in the supplement. |",
+        "| Yohannes IAW-PI-EKAN | Offline test targets match the [archive]"
+        "(processed_results/yohannes_chemistries/matched_offline.csv) on eight datasets. | Table S4 averages ten "
+        "individual errors. We score the averaged prediction separately and distinguish [before and after charging]"
+        "(processed_results/online_neural_blends/comparisons.csv). |",
+        "", f"**XJTU-2C (XJTU B1).** On the same two test cells, Peng scores {example.online_rows} cycles. Matching Liu "
+        f"leaves {example.shared_rows} cycles. The corresponding ReCharge models score {peng_rmse:.4f} pp on the first "
+        f"set and {liu_rmse:.4f} pp on the second. Both sides within each local comparison use identical rows. "
+        "[Peng](README.md#peng-online) · [Liu](processed_results/online_neural_blends/comparisons.csv)",
+        "", "Wang's [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) reports test errors. "
+        "We also checked the [mean errors of ten archived runs](processed_results/author_refit/wang_archive.csv). "
+        "Wang's offline scorer splits records at SoH jumps and divides absolute errors by predictions for MAPE. "
+        "The MIT score is for context because the article and supplement disagree. "
+        "[Scoring audit](processed_results/selections/wang_paper_scoring.csv)",
+        "", "The before-charge Yohannes variant uses records through cycle t−1. The after-charge variant includes "
+        "cycle t. [Validation details](processed_results/online_neural_blends/capacity_curves.csv) · "
+        "[Model selection](README.md#how-the-papers-selected-models)",
+    ]
     return overview, "\n".join(lines).strip()
 
 
@@ -228,7 +272,7 @@ def battery_applications():
     lines = [catalog["lead"]]
     for i, section in enumerate(catalog["sections"]):
         lines += ["", "<details open>" if i == 0 else "<details>", f"<summary>{section['title']}</summary>", "",
-                  "| Датасет | Ячейка | Где используется | Применимость к кикшерингу | Источники |",
+                  "| Dataset | Cell | Example application | Relevance to shared scooters | Sources |",
                   "|---|---|---|---|---|"]
         for dataset, cell, use, relevance, ids in section["rows"]:
             sources = [catalog["sources"][key] for key in ids]

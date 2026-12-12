@@ -31,11 +31,14 @@ def check_online_table(root=PROJECT_ROOT):
     seeds = cells[metrics].groupby(level=key[:3]).mean()
     groups = seeds.groupby(level=key[:2]).median()
     summary = groups.groupby(level="model").mean()
-    text = (root / "README.md").read_text(encoding="utf-8").split("## Если режим нагрузки неизвестен", 1)[1]
-    section = text.split("\n## ", 1)[0].replace("**", "")
+    lines = (root / "README.md").read_text(encoding="utf-8").splitlines()
+    heading = "## When the operating regime is unknown"
+    if lines.count(heading) != 1:
+        raise ValueError(f"README: expected one heading for {heading}")
+    section = "\n".join(lines[lines.index(heading):]).split("\n## ", 1)[0].replace("**", "")
 
     def pair(values):
-        return f"{values.rmse_pp:.4f} / {values.mape_pct:.4f}".replace(".", ",")
+        return f"{values.rmse_pp:.4f} / {values.mape_pct:.4f}"
 
     for row, name in [(grid.loc[grid.span == 1].iloc[0], "blind"), (best, "blind_filtered")]:
         if f"| {pair(row)} | {pair(summary.loc[name])} |" not in section:

@@ -1,50 +1,21 @@
-# ReCharge и PIKAN. Сравнение на 11 тестовых группах
+# Comparison with Liu's Table 7.1
 
-Во всех таблицах первая метрика — RMSE в п.п. SoH, вторая — MAPE в %.
-Состав нового ансамбля выбран по валидации с проверкой устойчивости весов.
+The historical validation-selected blend beat both reported minima in 5 of 11 groups on the matched test rows. The two published minima may come from different models. XJTU B1 scored 0.712 / 0.564 against 0.390 / 0.310.
 
-## Сравнение с таблицей 7.1
+For the matched Liu comparison the MAPE denominator is the prediction. The separate all-cycle analysis uses measured SoH and averages cell errors. Mixing these conventions changes the result.
 
-Ошибки ReCharge рассчитаны на сопоставленных тестовых циклах по методике авторов. Источник ориентиров — [таблица авторов](https://github.com/USTC-AI4EEE/PIKAN#71-results-of-regular-experiments-on-four-datasets).
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-| Группа | ReCharge | PIKAN Opt из статьи | Минимумы таблицы | Победа по обеим |
-|---|---:|---:|---:|:---:|
-| XJTU B1 | 0,712 / 0,564 | 0,400 / 0,310 | 0,390 / 0,310 | — |
-| XJTU B2 | 0,685 / 0,591 | 0,960 / 0,890 | 0,930 / 0,850 | Да |
-| XJTU B3 | 0,815 / 0,697 | 0,820 / 0,670 | 0,800 / 0,660 | — |
-| XJTU B4 | 0,850 / 0,804 | 0,700 / 0,570 | 0,590 / 0,500 | — |
-| XJTU B5 | 0,444 / 0,349 | 1,020 / 0,850 | 0,930 / 0,770 | Да |
-| XJTU B6 | 0,688 / 0,538 | 0,680 / 0,450 | 0,660 / 0,430 | — |
-| TJU B1 | 0,616 / 0,634 | 0,970 / 0,880 | 0,970 / 0,880 | Да |
-| TJU B2 | 0,367 / 0,413 | 1,200 / 1,180 | 1,200 / 1,180 | Да |
-| TJU B3 | 1,040 / 1,237 | 0,510 / 0,540 | 0,510 / 0,540 | — |
-| MIT | 0,158 / 0,126 | 0,690 / 0,600 | 0,670 / 0,590 | Да |
-| HUST | 1,539 / 1,190 | 0,660 / 0,570 | 0,660 / 0,570 | — |
+## Saved evidence
 
-Обе метрики ниже опубликованных минимумов в **5 из 11 групп**. Минимумы берутся отдельно по каждой метрике. В авторском расчёте MAPE используется прогноз в знаменателе.
+[benchmark_table71.csv](benchmark_table71.csv) · [published_table71.csv](published_table71.csv)
 
-![Метрики на сопоставленных тестовых циклах](../Figures/table71_comparison.webp)
+## Reproduction
 
-## Прежний и новый ансамбли на всех тестовых циклах
+[replay.py](../benchmarks/replay.py) · [Setup and commands](../benchmarks/README.md)
 
-Метрики усреднены по батареям. Для MAPE в знаменателе используется измеренный SoH.
+## Sources
 
-| Группа | Прежний ансамбль | Новый ансамбль | Батарей | Циклов |
-|---|---:|---:|---:|---:|
-| XJTU B1 | 0,723 / 0,576 | 0,723 / 0,576 | 2 | 789 |
-| XJTU B2 | 0,803 / 0,675 | 0,780 / 0,650 | 3 | 699 |
-| XJTU B3 | 0,815 / 0,692 | 0,815 / 0,692 | 2 | 1123 |
-| XJTU B4 | 0,864 / 0,804 | 0,864 / 0,804 | 2 | 1208 |
-| XJTU B5 | 0,493 / 0,378 | 0,493 / 0,378 | 2 | 344 |
-| XJTU B6 | 0,901 / 0,654 | 0,770 / 0,587 | 2 | 1463 |
-| TJU B1 | 0,773 / 0,766 | 0,773 / 0,766 | 13 | 4610 |
-| TJU B2 | 0,368 / 0,414 | 0,368 / 0,414 | 11 | 5699 |
-| TJU B3 | 1,034 / 1,245 | 1,034 / 1,245 | 2 | 1790 |
-| MIT | 0,208 / 0,138 | 0,208 / 0,138 | 23 | 14841 |
-| HUST | 1,555 / 1,207 | 1,555 / 1,207 | 20 | 35592 |
+- [USTC-AI4EEE/PIKAN](https://github.com/USTC-AI4EEE/PIKAN#71-results-of-regular-experiments-on-four-datasets)
 
-![Изменение ошибок по всем тестовым циклам](../Figures/test_error_change.webp)
-
-![Оценки SoH и измерения на двух тестовых батареях](../Figures/test_soh_traces.webp)
-
-[Сводная таблица CSV](benchmark_table71.csv) · [Данные для графиков SoH](test_traces.csv.gz)
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/benchmark_table71.md)

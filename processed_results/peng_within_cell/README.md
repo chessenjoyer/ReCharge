@@ -1,12 +1,24 @@
-# Регрессия по изменениям внутри батареи
+# Within-cell and between-cell regression
 
-Проверяли, улучшает ли перенос на новую ячейку разделение двух источников вариации — изменения одной батареи по мере работы и устойчивых различий между батареями. В модель поступают 81 признак `history` Peng, вычисленные по наблюдениям до текущего цикла включительно. На обучающих строках строятся до 20 главных компонент. Их линейные члены позволяют экстраполяцию, а парные произведения ограниченных функций `tanh` описывают нелинейные взаимодействия в диапазоне источника.
+We projected 81 history descriptors onto up to 20 training-set principal components. The loss separates deviations around each training cell mean from differences between cell means. A new cell receives an intercept estimated on the training set.
 
-Обучение минимизирует ошибку отклонений SoH от среднего по каждой обучающей батарее и ошибку средних между этими батареями. Проверили квадратичную модель с равным весом обеих частей, квадратичную модель с весом 0,15 у межбатарейной части и линейную версию с тем же весом. Измеренное среднее SoH требуется только у размеченных обучающих батарей. Для оценки новой батареи применяется общий свободный член, рассчитанный по обучающей выборке.
+None of the tested linear or quadratic variants improved both pooled validation metrics. All eleven groups retained the reference blend, with test errors of 0.8367 / 0.7489.
 
-Использованы те же фолды, контексты до 2048 строк, авторские тестовые батареи, правило отбора и пять ненулевых весов, что в [опыте с бустингом](../peng_robust_boost/README.md). Ни одна из рассмотренных смесей не уменьшила одновременно обе объединённые валидационные ошибки относительно текущего ансамбля. Во всех 11 группах его состав сохранился. На тех же тестовых батареях среднее по группам — 0,8367 п.п. RMSE и 0,7489% MAPE. В таблице авторов Peng сопоставляется опубликованная RMSE. [Сводка](comparison.csv) · [Валидация](validation.csv) · [Веса](plans.json)
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
+
+## Saved evidence
+
+[comparison.csv](comparison.csv) · [validation_summary.csv](validation_summary.csv) · [validation.csv](validation.csv) · [test_cells.csv](test_cells.csv) · [plans.json](plans.json)
+
+## Reproduction
+
+[peng_robust_boost.py](../../benchmarks/peng_robust_boost.py) · [Setup and commands](../../benchmarks/README.md)
+
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.peng_robust_boost --artifacts artifacts --family within --stage select
 python -m benchmarks.peng_robust_boost --artifacts artifacts --family within --stage score
 ```
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_within_cell/README.md)

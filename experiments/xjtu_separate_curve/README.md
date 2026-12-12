@@ -1,12 +1,8 @@
-# XJTU · отдельная кривая деградации для каждого режима
+# XJTU | A degradation curve per regime
 
-Здесь проверяется, как изменится качество [общей сети](../xjtu_transfer_pinn/README.md), если ограничить обучение каждым из шести режимов XJTU. Для каждой сети сохранены прежние признаки, формула износа и предел поправки 0,10. Индикатор режима постоянен внутри одной задачи. Для применения такой схемы режим должен быть известен.
+Fit the [same bounded correction](../xjtu_transfer_pinn/README.md) separately within each regime. Keep the correction limit at 0.10. A constant regime indicator means the deployment system must know which local network to use.
 
-## Как сравнивали
-
-Использованы те же 42 ячейки разработки и 13 тестовых ячеек, что в протоколе Peng. Раздельные сети обучаются только на ячейках своего режима. В каждое из трёх разбиений по ячейкам входят 4 обучающие и 2 валидационные ячейки на режим, для 3C — 8 и 4. На валидации объединены прогнозы всех трёх разбиений. Для каждого режима и варианта выбрали число эпох с наименьшей RMSE, при равенстве — MAPE. Сеть инициализировали с seed 42. Во всех сравнениях использовали только данные до конца текущей зарядки включительно.
-
-| Режим | Ячейки разработки / теста | Все обучающие строки | Контекст Peng | Эпохи на всех строках / с ограничением |
+| Regime | Development / test cells | All training rows | Peng context | Epochs, full / capped |
 |---|---:|---:|---:|---:|
 | 2C | 6 / 2 | 2 219 | 2 048 | 360 / 360 |
 | 3C | 12 / 3 | 2 788 | 2 048 | 360 / 360 |
@@ -15,20 +11,26 @@
 | RW | 6 / 2 | 1 191 | 1 191 | 40 / 40 |
 | satellite | 6 / 2 | 4 683 | 2 048 | 360 / 40 |
 
-Число строк в таблице относится к обучению после выбора эпохи на всех ячейках разработки каждого режима. Вариант `separate_curve` использует все доступные обучающие метки. В `separate_curve_2048` для расчёта потерь используются только индексы, выбранные функцией Peng `subsample_context` без возвращения. Если данных меньше, остаются все строки. На валидации seed выборки равен 0, при итоговом обучении использованы seed от 0 до 4. Для каждой выборки сверяются число индексов и SHA-256 с локальными манифестами прежнего воспроизведения Peng. Историю сигналов и нормировку рассчитывают по всем доступным строкам обучающих ячеек. Каждая тестовая ячейка даёт только собственную доступную историю сигналов.
+Using all labeled rows gives validation RMSE / MAPE of 1.3186 / 1.0656. The capped context scores 1.3285 / 1.0610 and the pooled model with a known regime scores 1.1461 / 0.8362. Epoch choices reach the edges of the search grid. The training budgets differ.
 
-На валидации средние по шести режимам RMSE / MAPE составили **1,3186 п.п. / 1,0656%** на всех размеченных строках и **1,3285 п.п. / 1,0610%** с ограничением контекста. У общей сети с известным режимом было **1,1461 п.п. / 0,8362%**. Вариант с ограничением сопоставим с таблицей 10 Peng по составу ячеек и бюджету размеченных строк. Признаки, архитектура и процедура выбора различаются. Сравнение с общей сетью дополнительно зависит от числа эпох. Все выбранные эпохи оказались на границах проверенной сетки. Эти значения характеризуют выбор модели по валидации.
+Before saving predictions, truncate each held-out history halfway and recompute. Features must match exactly and the overlapping predictions must agree within 0.000001 SoH units. Join the measured capacities only after prediction.
 
-## Проверка и запуск
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-Из корня репозитория выполните
+## Run from the repository root
+
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
 ```powershell
 python -m experiments.xjtu_separate_curve.experiment --artifacts ../artifacts
 ```
 
-Для запуска требуются каталоги `article_sources/wang_pinn4soh_full`, `article_sources/peng_srl_soh` и `soh_peng_full_20261201` с манифестами `selection.json` и `contexts.json` каждого режима. Сначала сохраняется [план](results/selection.json) по [таблице испытаний](results/trials.csv), затем обучаются модели для пяти seed. Перед записью прогнозов код обрезает каждую отложенную историю до первой половины и повторяет расчёт с теми же обучающими данными. Признаки должны совпасть точно, прогнозы — с допуском 0,000001 в долях SoH. Ёмкость отложенных ячеек добавляется после расчёта всех прогнозов.
+## Files and provenance
 
-Сверены 48 выборок размеченных строк, из них 18 валидационных и 30 итоговых. Для двух вариантов сети и пяти seed проверено 27 910 прогнозов на 2 791 строке. Наибольшее отклонение при усечении истории составило $1{,}19\cdot10^{-7}$ в долях SoH.
-
-[Валидация](results/validation.csv.gz) · [Прогнозы на тесте](results/test.csv.gz) · [Размеры обучающих выборок и хеши индексов](results/contexts.csv) · [Проверка префиксов](results/prefix_checks.csv)
+- [`results/selection.json`](results/selection.json)
+- [`results/trials.csv`](results/trials.csv)
+- [`results/validation.csv.gz`](results/validation.csv.gz)
+- [`results/test.csv.gz`](results/test.csv.gz)
+- [`results/contexts.csv`](results/contexts.csv)
+- [`results/prefix_checks.csv`](results/prefix_checks.csv)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_separate_curve/README.md)

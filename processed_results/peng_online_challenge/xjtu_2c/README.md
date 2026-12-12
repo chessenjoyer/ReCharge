@@ -1,55 +1,34 @@
-# Ошибка SoH по циклам XJTU-2C
+# Where the XJTU-2C gap arises
 
-Разбиение Peng включает шесть батарей разработки и две тестовые ячейки. Для каждого seed 0–4 воспроизведены прогнозы ReCharge и Peng GBDT с 81 признаком истории на всех 750 пригодных тестовых записях. Проверка сверяет RMSE и MAPE обеих моделей в каждом прогоне с прежними сохранёнными метриками с допуском 0,0000001. У Peng скейлер обучен на тренировочных ячейках до выбора размеченного контекста. Ансамбль использует зафиксированные ранее компоненты и их исходные преобразования.
+Six cells supplied development data and two supplied 750 test rows. The comparison uses the 81-feature history GBDT and a frozen ReCharge blend over seeds 0–4.
 
-| Тест | Циклы | ReCharge RMSE / MAPE | Peng GBDT RMSE / MAPE | Средняя ошибка ReCharge / Peng, п.п. |
-|---|---:|---:|---:|---:|
-| № 4 | 362 | 0,507 / 0,452 | 0,568 / 0,447 | +0,063 / +0,139 |
-| № 8 | 388 | 1,663 / 1,503 | 1,106 / 0,839 | −1,275 / −0,287 |
-| Группа | 750 | 1,084 / 0,977 | 0,834 / 0,644 | |
+On cell 4, ReCharge scored 0.507 / 0.452 against 0.568 / 0.447 for GBDT. On cell 8, the scores were 1.663 / 1.503 and 1.106 / 0.839. The second cell explains the aggregate shortfall. Its labels cannot guide the correction fitted on development cells.
 
-У отдельных батарей показана медиана метрики по пяти прогонам. Для группы сперва усреднили по батареям в каждом прогоне, затем взяли медиану. У Peng опубликованная RMSE для этой конфигурации равна 0,830 п.п. Средняя ошибка равна прогнозу минус измерение, отрицательный знак означает занижение.
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-![Измеренный и оценённый SoH обеих батарей и ошибка по циклам](cycle_errors.png)
+## Saved evidence
 
-Кривые показывают медиану прогноза в каждой точке, поэтому пересчёт метрик по изображённой линии может дать другие числа. По горизонтали идёт номер записи исходного CSV с единицы, с сохранением пропусков. Трети формировались по числу пригодных записей каждой батареи только для разбора ошибок.
+[phase_by_seed.csv](phase_by_seed.csv) · [validation_grid.csv](validation_grid.csv)
 
-| Средняя ошибка по частям истории, п.п. | Первая треть | Средняя треть | Последняя треть |
-|---|---:|---:|---:|
-| № 4, ReCharge | +0,192 | −0,333 | +0,334 |
-| № 4, GBDT | +0,202 | −0,331 | +0,543 |
-| № 8, ReCharge | −0,172 | −1,192 | −2,482 |
-| № 8, GBDT | +0,564 | −0,061 | −1,328 |
+## Reproduction
 
-На № 8 RMSE после вычитания средней ошибки каждой модели практически совпала (1,067 и 1,068 п.п.). Это диагностический расчёт с известными метками. На последних 129 пригодных циклах все пять компонентов ансамбля занижают SoH в среднем. Отклонение составляет от −1,77 п.п. у CatBoost до −3,48 у локального ядрового Ridge, у наиболее весомого TabPFN с историей — −2,45 п.п. Эти результаты характеризуют ошибку прогноза. Для вывода о физической причине отличия ячейки нужны дополнительные измерения.
+[xjtu_2c_gap.py](../../../benchmarks/xjtu_2c_gap.py) · [Setup and commands](../../../benchmarks/README.md)
 
-## Проверка поправки на валидационных батареях
-
-На трёх фолдах оставляли по две из шести тренировочных ячеек целиком. К каждому прогнозу пробовали добавлять `a × (1 − exp(−(k−1)/τ))` п.п., где k — количество зарядов, доступных на момент оценки. Проверили значения a от −1 до +1 п.п. и скорости насыщения τ 50 и 150 зарядов. Сравнили также отдельный GBDT и замену любого одного из пяти компонентов на GBDT с тремя вариантами веса. У остальных компонентов сохраняются соотношения весов. Всего 29 вариантов, включая исходный ансамбль. Правило допуска — обе ошибки ниже в среднем по ячейкам и минимум в двух из трёх фолдов.
-
-| Вариант | Валидация RMSE, п.п. | Валидация MAPE, % |
-|---|---:|---:|
-| Исходный ансамбль | 0,362 | 0,281 |
-| Лучшая ненулевая возрастная поправка по среднему относительных ошибок (+0,25 п.п., τ = 150) | 0,391 | 0,330 |
-| Лучшая замена одного компонента (CatBoost → GBDT, вес 10,14%) | 0,371 | 0,282 |
-| GBDT с историей | 0,567 | 0,435 |
-
-Валидация сохранила исходный ансамбль. На поздних циклах отложенных тренировочных батарей знаки ошибок различаются. Поправка, подсказанная формой ошибки ячейки № 8 на уже известном тесте, не прошла проверку на других батареях. Прежний ансамбль тоже подбирался на этих фолдах, поэтому его валидационная оценка не является независимым внешним тестом.
-
-[Все прогнозы на тесте](test_cycles.csv.gz) · [Прогнозы на валидации](validation_cycles.csv.gz) · [Перебор поправок](validation_grid.csv) · [Ошибки по цикловым интервалам и компонентам](phase_by_seed.csv) · [Зафиксированный выбор](calibration.json)
-
-Для воспроизведения из корня репозитория:
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.xjtu_2c_gap --author artifacts/article_sources/peng_srl_soh --data artifacts/article_sources/wang_pinn4soh_full/data --base artifacts/full_run/peng --output artifacts/xjtu_2c_gap
 ```
 
-## Как авторы выбирали модели
+## Sources
 
-| Источник | Как принималось решение |
-|---|---|
-| Peng, таблица 10 | В каждой группе выделен минимум тестовой RMSE среди восьми фиксированных сочетаний модели и признаков, после агрегации пяти seed. Это ретроспективный ориентир. В опубликованном скрипте GBDT использует стандартные параметры sklearn. [Таблица 10](https://doi.org/10.3390/en19204805) · [GBDT](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/battery_lab/protocols.py) |
-| Liu, PIKAN | Внутри обучения лучшую эпоху отмечают при улучшении validation MSE. Во внешнем цикле регулярного XJTU-эксперимента для каждой пары α и β авторы явно вызывают Test и сохраняют пару с наименьшей **тестовой MAPE**. В этой версии основного скрипта активирован один батч, так что один файл сам по себе не доказывает происхождение каждой цифры таблицы 7.1. [Цикл выбора](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L104-L151) · [Эпохи](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/Model/PIKAN_opt.py#L224-L240) |
-| Wang, PINN4SOH | В функции обучения условие обновления — снижение validation MSE. Тест рассчитывается при улучшении валидации. Сам факт вычисления теста не означает выбор эпохи по тесту. [Код Wang](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/Model/Model.py#L277-L314) |
-| Zhao, PGKAN | В основном цикле PGKAN тест также вычисляется после улучшения validation MSE. Это проверка критерия выбора эпохи. [Код Zhao](https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/Model/PGKAN.py#L657-L711) |
-| Yohannes, IAW-PI-EKAN | В опубликованных процедурах случайного поиска выбор конфигурации определяется validation MSE. Код тренера обновляет сохранённую модель при улучшении валидации. Десять моделей в архивном сравнении — повторения. [Поиск](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L2050-L2090) · [Тренер](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L265-L290) |
+- [10.3390/en19204805](https://doi.org/10.3390/en19204805)
+- [13927/srl-battery-soh · protocols.py](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/battery_lab/protocols.py)
+- [USTC-AI4EEE/PIKAN · main_our_models_optimize_XJTU.py#L104-L151](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L104-L151)
+- [USTC-AI4EEE/PIKAN · PIKAN_opt.py#L224-L240](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/Model/PIKAN_opt.py#L224-L240)
+- [wang-fujin/PINN4SOH · Model.py#L277-L314](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/Model/Model.py#L277-L314)
+- [USTC-AI4EEE/PGKAN · PGKAN.py#L657-L711](https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/Model/PGKAN.py#L657-L711)
+- [zackjohan/IAW-PI-EKAN-for-SOH · training.py#L2050-L2090](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L2050-L2090)
+- [zackjohan/IAW-PI-EKAN-for-SOH · training.py#L265-L290](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L265-L290)
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_online_challenge/xjtu_2c/README.md)

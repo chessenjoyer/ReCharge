@@ -1,30 +1,30 @@
-# Ноутбуки ReCharge
+# Exploring the SoH results
 
-Начните с [Compare_SoH.ipynb](Compare_SoH.ipynb). В нём можно выбрать статью и группу батарей, увидеть состав ансамбля и проверить, где ниже RMSE и MAPE.
+Start with [Compare_SoH](Compare_SoH.ipynb) to inspect the errors, model components and weights for a given group.
 
-| Что разобрать | Ноутбук | Что выполняют ячейки |
+| Notebook | What it does | Required files |
 |---|---|---|
-| Сравнение со всеми пятью работами | [Compare_SoH](Compare_SoH.ipynb) | Читают опубликованные в репозитории таблицы, рассчитывают разницу ошибок и число групп, где обе ошибки ниже. |
-| Разбиения Liu и таблица 7.1 PIKAN | [PIKAN_table_7_1](PIKAN_table_7_1.ipynb) | Восстанавливают сравнение из сохранённых данных. Для обучения тех же моделей используйте [инструкцию по переобучению](../benchmarks/README.md#полное-переобучение). |
-| Какие данные и метрики использовали Liu, Wang, Zhao и Yohannes | [Author_refits](Author_refits.ipynb) | Показывают сохранённые результаты обучения. По флагу заново обучают выбранную сеть и рассчитывают её метрики. |
-| Как обучить Ridge и проверить поправку бустинга на XJTU-2C | [Peng_Ridge_boosting](Peng_Ridge_boosting.ipynb) | Показывают исходный CSV, обучают регрессоры, выбирают вес на валидации и сверяют четыре результата с опубликованными значениями. |
+| [Compare_SoH](Compare_SoH.ipynb) | Compares five studies and counts the groups in which both errors fell | Saved tables in this repository |
+| [PIKAN_table_7_1](PIKAN_table_7_1.ipynb) | Checks the cell splits and reconstructs Liu's offline comparison | Embedded tables |
+| [Author_refits](Author_refits.ipynb) | Inspects training runs for Liu, Wang, Zhao and Yohannes | Saved tables by default, upstream files for optional refits |
+| [Peng_Ridge_boosting](Peng_Ridge_boosting.ipynb) | Fits three regressors, selects the correction weight on validation cells and checks four results on XJTU-2C | [Peng run directory](#peng) and training data |
 
-## Запуск
+## Run the notebooks
 
-Из корня репозитория выполните:
+From the repository root, install the notebook dependencies and launch JupyterLab.
 
-```shell
+```bash
 python -m pip install -e ".[notebook]"
 python -m jupyterlab Notebooks
 ```
 
-Выберите ядро установленного окружения и выполните ячейки сверху вниз. Для чтения сохранённых сравнений в Compare_SoH и Author_refits достаточно клона репозитория.
+Choose the kernel for this environment and run the cells in order. The [training guide](../benchmarks/README.md) explains how to rerun the experiments.
 
 ## Peng
 
-Для ноутбука с обучением нужны авторские данные и сохранённые контексты предыдущих прогонов. В `artifacts/article_sources/` должны лежать `peng_srl_soh` и `wang_pinn4soh_full/data`. После [полного прогона](../benchmarks/README.md) задайте `RECHARGE_PENG_RUN` — путь к каталогу, где лежат результаты этапов `peng`, `tabm` и `peng_neural`. При работе с исходными сохранёнными прогонами ReCharge загрузчик сам найдёт три именованных каталога в `artifacts`.
+The Ridge experiment requires `peng_srl_soh` and `wang_pinn4soh_full/data` under `artifacts/article_sources/`. Point `RECHARGE_PENG_RUN` at a [completed run](../benchmarks/README.md) containing the `peng`, `tabm` and `peng_neural` stages. For the original ReCharge runs the loader can locate the named directories under `artifacts` automatically.
 
-Если данные лежат вне репозитория, перед запуском Jupyter укажите их расположение. Пример для PowerShell:
+PowerShell example for a run under `artifacts/full_run`
 
 ```powershell
 $env:RECHARGE_ARTIFACTS = (Resolve-Path ./artifacts).Path
@@ -32,12 +32,14 @@ $env:RECHARGE_PENG_RUN = (Resolve-Path ./artifacts/full_run).Path
 python -m jupyterlab Notebooks/Peng_Ridge_boosting.ipynb
 ```
 
-## От исходных данных до сравнения
+## Protocols
 
-| Протокол | Подготовка данных | Обучение | Результаты |
+| Study | Data and split | Training | Results |
 |---|---|---|---|
-| Liu PIKAN | [Батареи и циклы таблицы 7.1](../soh/liu/pikan_table71.py) | [Повторное обучение ансамблей](../soh/release/refit_liu.py) | [11 групп](../processed_results/full_refit/liu.csv) |
-| Wang PINN4SOH | [Загрузчик автора и проверка разбиения](../benchmarks/train_author_soh.py) | [Обучение до лучшей валидационной эпохи](../benchmarks/train_author_soh.py) | [Сравнение на общих циклах](../processed_results/full_suite/online_authors.csv) |
-| Peng | [Чтение CSV, признаки и разбиения](../soh/peng/data.py) | [Подбор моделей](../benchmarks/peng_tuned.py) · [Подбор ансамбля](../benchmarks/peng_online_neural_blends.py) | [Протокол и таблицы](../processed_results/online_neural_blends/README.md) |
-| Zhao PGKAN | [Разбиения Zhao](../benchmarks/pgkan_online.py) | [Авторская сеть](../benchmarks/train_author_soh.py) · [Ансамбли](../benchmarks/pgkan_neural_blends.py) | [Метрики четырёх групп](../processed_results/online_neural_blends/comparisons.csv) |
-| Yohannes IAW-PI-EKAN | [Наборы по составу ячеек](../soh/yohannes/all_chemistries.py) | [Авторская сеть](../soh/yohannes/refit_chemistry_checkpoints.py) · [Ансамбли](../benchmarks/yohannes_online_neural_blends.py) | [Сравнения до и после заряда](../processed_results/yohannes_chemistries/README.md) |
+| Liu · PIKAN | [Cell and cycle mapping](../soh/liu/pikan_table71.py) | [Ensemble refit](../soh/release/refit_liu.py) | [11 groups](../processed_results/full_refit/liu.csv) |
+| Wang · PINN4SOH | [Author loader](../benchmarks/train_author_soh.py) | [Validation checkpoint](../benchmarks/train_author_soh.py) | [Matched cycles](../processed_results/full_suite/online_authors.csv) |
+| Peng · self-referenced features | [CSV files and splits](../soh/peng/data.py) | [Tuning](../benchmarks/peng_tuned.py) · [Blending](../benchmarks/peng_online_neural_blends.py) | [Online tables](../processed_results/online_neural_blends/README.md) |
+| Zhao · PGKAN | [Splits](../benchmarks/pgkan_online.py) | [Network](../benchmarks/train_author_soh.py) · [Ensembles](../benchmarks/pgkan_neural_blends.py) | [Four groups](../processed_results/online_neural_blends/comparisons.csv) |
+| Yohannes · IAW-PI-EKAN | [Chemistries](../soh/yohannes/all_chemistries.py) | [Network](../soh/yohannes/refit_chemistry_checkpoints.py) · [Ensembles](../benchmarks/yohannes_online_neural_blends.py) | [Before and after charge](../processed_results/yohannes_chemistries/README.md) |
+
+[Original Russian guide](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/Notebooks/README.md)

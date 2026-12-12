@@ -1,14 +1,14 @@
-# Фильтр необратимой потери и временного отклонения
+# Separating long-term capacity loss from temporary variation
 
-К прогнозам победителей предыдущего online-эксперимента добавили причинный фильтр с двумя состояниями. На 11 группах Peng средняя RMSE снизилась с 0,8241 до 0,8233 п.п. SoH, MAPE — с 0,7357% до 0,7347%. На XJTU-2C снизились обе ошибки. На HUST снижение RMSE сопровождалось ростом MAPE. В остальных девяти группах валидация сохранила исходный прогноз.
+The filter separates a slowly declining level from a temporary deviation. It resets at the first observation of each cell and after a gap. Validation selected the filter on XJTU-2C and HUST. The other nine groups retained their earlier predictions.
 
-| Группа | Предыдущий RMSE / MAPE | С фильтром RMSE / MAPE |
-|---|---:|---:|
-| XJTU-2C | 1,0055 / 0,8581 | 0,9971 / 0,8466 |
-| HUST | 1,6445 / 1,2622 | 1,6433 / 1,2624 |
-| Среднее по всем 11 группам | 0,8241 / 0,7357 | 0,8233 / 0,7347 |
+The group RMSE reduction on 2C came from cell 8. On HUST the selected filter lowered RMSE and raised MAPE. Allowing the level to rise slightly improved the group average in a later control. The experiment therefore gives no isolated evidence for enforcing monotonicity.
 
-Пусть $p_t$ — исходный прогноз, $L_t$ — долгосрочный уровень и $R_t$ — временное отклонение. На каждом последовательном цикле фильтр вычисляет
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
+
+## Filter update
+
+For a new prediction $p_t$, update the persistent level $L_t$ and temporary deviation $R_t$ as follows.
 
 $$
 e_t=p_t-L_{t-1}-\rho R_{t-1},\quad d_t=k_D\max(-e_t,0),
@@ -18,30 +18,23 @@ $$
 L_t=L_{t-1}-d_t,\quad R_t=\rho R_{t-1}+k_R(e_t+d_t),\quad \widehat{SoH}_t=L_t+R_t.
 $$
 
-В начале батареи и после пропущенного цикла уровень устанавливается равным текущему прогнозу, отклонение — нулю. Ограничение монотонности применяется к долгосрочному уровню. Итоговая оценка допускает рост за счёт временной компоненты. Это гипотеза о временной структуре ошибки прогноза; истинные необратимая потеря и восстановление отдельно не наблюдались.
+At a reset, set $L_t=p_t$ and $R_t=0$. The unconstrained control uses $d_t=-k_D e_t$. The exponential moving average uses a gain of 0.9. The controls keep the same nine unfiltered groups. Within a group we first average cell errors per seed and then take the median across five seeds.
 
-По внешним валидационным батареям сравнили отсутствие фильтра и 12 фиксированных комбинаций коэффициентов. Для двух групп выбраны одинаковые значения $k_D=0{,}05$, $k_R=0{,}9$ и $\rho=0{,}9$. Для каждого кандидата сопоставлялись парные изменения RMSE и MAPE относительно исходного прогноза с поправкой на разброс по батареям. Планы всех групп зафиксированы до теста. Проверено совпадение исходных метрик на 55 комбинациях группы и seed с сохранёнными результатами предыдущего эксперимента. Публичный тест изучался командой ранее.
-
-### Разброс по тестовым батареям
-
-| Батарея XJTU-2C | Оценено циклов | RMSE до → после, п.п. | MAPE до → после, % |
+| Estimator | XJTU-2C | HUST | Mean of 11 groups |
 |---|---:|---:|---:|
-| `2C_battery-4` | 362 | 0,49349 → 0,49446 | 0,42251 → 0,41595 |
-| `2C_battery-8` | 388 | 1,52171 → 1,50438 | 1,29362 → 1,27729 |
+| Original ensemble | 1.00549 / 0.85806 | 1.64451 / 1.26218 | 0.824148 / 0.735720 |
+| Exponential moving average | 1.00322 / 0.85485 | 1.64428 / 1.26215 | 0.823921 / 0.735425 |
+| Two states, nonincreasing level | 0.99712 / 0.84662 | 1.64332 / 1.26235 | 0.823279 / 0.734695 |
+| Two states, unconstrained level | 0.99594 / 0.84417 | 1.64329 / 1.26224 | 0.823169 / 0.734462 |
 
-На обеих батареях XJTU-2C уменьшилась MAPE. Снижение групповой RMSE связано со второй батареей. На первой RMSE выросла примерно на 0,001 п.п. На HUST обе ошибки снизились у 10 из 20 батарей, обе выросли у восьми, ещё у двух снизилась MAPE при росте RMSE. Для каждой батареи исходную и итоговую метрики вычислили по одинаковым циклам и взяли медиану каждой метрики по пяти seed. В основной групповой таблице порядок агрегации другой — сначала среднее по батареям внутри seed, затем медиана пяти значений. [Показатели каждой из 22 батарей](by_cell.csv)
+Only the nonincreasing version entered the validation-selected pipeline. Both controls were evaluated afterward.
 
-### За счёт чего снизилась ошибка
+## Saved evidence
 
-Для двух выбранных групп сохранили исходные коэффициенты и проверили ещё два варианта. В первом разрешили долгосрочному уровню расти, заменив потерю на $d_t=-k_D e_t$. Во втором сгладили исходный прогноз обычной экспоненциальной средней с коэффициентом $k_R=0{,}9$. Все варианты одинаково сбрасывают состояние в начале батареи и при разрыве последовательности. В девяти остальных группах каждый вариант возвращает исходный прогноз.
+[by_group.csv](by_group.csv) · [by_cell.csv](by_cell.csv) · [by_seed.csv](by_seed.csv) · [controls_by_seed.csv](controls_by_seed.csv) · [plans.json](plans.json)
 
-| Тестовый вариант | XJTU-2C, RMSE / MAPE | HUST, RMSE / MAPE | Среднее по 11 группам, RMSE / MAPE |
-|---|---:|---:|---:|
-| Исходный ансамбль | 1,00549 / 0,85806 | 1,64451 / 1,26218 | 0,824148 / 0,735720 |
-| Обычная EMA | 1,00322 / 0,85485 | 1,64428 / **1,26215** | 0,823921 / 0,735425 |
-| Два состояния, уровень может только снижаться | 0,99712 / 0,84662 | 1,64332 / 1,26235 | 0,823279 / 0,734695 |
-| Два состояния, уровень может расти и снижаться | **0,99594 / 0,84417** | **1,64329** / 1,26224 | **0,823169 / 0,734462** |
+## Reproduction
 
-Единицы RMSE — процентные пункты SoH, MAPE — проценты. Для каждой группы взята медиана по пяти запускам, затем рассчитано среднее по 11 группам с равными весами. Оба двухсостоянийных варианта дали меньшую среднюю ошибку, чем обычная EMA. Вариант со свободным знаком оказался немного точнее модели с физическим ограничением, поэтому этот эксперимент не доказывает пользу монотонности скрытого уровня. Контрольные варианты рассчитаны после выбора фильтра и служат для анализа его работы. В основной таблице оставлен вариант, выбранный на валидации.
+[peng_damage_filter.py](../../benchmarks/peng_damage_filter.py) · [Setup and commands](../../benchmarks/README.md)
 
-[Результаты по группам](by_group.csv) · [Результаты по seed](by_seed.csv) · [Четыре варианта для каждой группы и seed](controls_by_seed.csv) · [Настройки по группам](plans.json) · [Прошлый эксперимент](../peng_online_refinement/README.md)
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_damage_filter/README.md)

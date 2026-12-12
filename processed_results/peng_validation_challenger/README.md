@@ -1,25 +1,23 @@
-# Повторный подбор online-ансамблей на пяти группах Peng
+# Validation gains on five difficult groups
 
-Пять групп выбраны после сравнения предыдущего прогона с таблицей 10 Peng. Это эксперимент на уже известном публичном тесте. Веса, состав ансамбля и сглаживание выбраны по прогнозам моделей на отложенных батареях разработки. Планы всех пяти групп сохранены до расчёта новых тестовых метрик.
+Earlier test comparisons identified five groups for additional training. Within this experiment the three cell folds, contexts, scaling and weight search were confined to development data.
 
-На XJTU-RW и TJU-1 обе тестовые ошибки снизились, на XJTU-2C и XJTU-3C выросли. На MIT валидация сохранила исходную модель. По RMSE прежний и новый прогоны опережают опубликованный минимум в одних и тех же шести группах из одиннадцати.
+On XJTU-2C validation RMSE improved from 0.3802 to 0.3572, yet test RMSE increased from 1.029 to 1.093 and MAPE from 0.894 to 0.949. The earlier test-based choice of groups makes this an exploratory study.
 
-| Группа | RMSE на валидации, прежняя → новая | RMSE на тесте, прежняя → новая | MAPE на тесте, прежняя → новая |
-|---|---:|---:|---:|
-| XJTU-2C | 0,3802 → 0,3572 | 1,029 → 1,093 | 0,894 → 0,949 |
-| XJTU-RW | 0,6828 → 0,6823 | 0,732 → 0,731 | 0,681 → 0,659 |
-| XJTU-3C | 1,1502 → 1,1305 | 0,853 → 0,997 | 0,665 → 0,769 |
-| TJU-1 | 0,6716 → 0,6672 | 0,678 → 0,659 | 0,679 → 0,652 |
-| MIT | 0,1943 → 0,1943 | 0,186 → 0,186 | 0,114 → 0,114 |
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-В трёх фолдах сохраняются авторские списки батарей и обучающие контексты. Границы нормировки вычисляются по тренировочной части фолда. Вместе с компонентами прежней смеси проверяются TabPFN, GBDT Peng в трёх представлениях, ансамбль случайных деревьев ExtraTrees и локальная линейная регрессия по соседям в пространстве 4 или 8 компонент PLS. Отдельно рассматривается сглаживание прогноза по прошлым и текущему наблюдениям этой батареи.
+## Saved evidence
 
-Критерий выбора — средняя по валидационным ячейкам RMSE. Пошаговый поиск добавляет компоненты с долей от 1% до 99% с шагом в один процентный пункт, до пяти компонентов с учётом двух голов TabM. Исходные веса также участвуют в сравнении. На тесте берётся медиана пяти запусков по каждой метрике. Шесть групп вне эксперимента перенесены из предыдущего прогона.
+[all_groups.csv](all_groups.csv) · [test_by_seed.csv](test_by_seed.csv) · [validation.csv](validation.csv)
 
-[Все 11 групп, RMSE и MAPE](all_groups.csv) · [Проверенные варианты на валидации](validation.csv) · [Зафиксированные веса и сглаживание](validation_selection.json) · [Тест отдельно по каждому запуску](test_by_seed.csv)
+## Reproduction
 
-Для воспроизведения нужен каталог артефактов предыдущего прогона с исходниками Peng и Wang в `article_sources`, прогнозами по фолдам и запускам в `soh_peng_full_20261201`, `soh_peng_tabm_20261201` и `soh_peng_neural_blends_dec01`.
+[peng_validation_challenger.py](../../benchmarks/peng_validation_challenger.py) · [Setup and commands](../../benchmarks/README.md)
+
+Run from the repository root after preparing the input files.
 
 ```bash
-python -m benchmarks.peng_validation_challenger --artifacts /path/to/artifacts --output processed_results/peng_validation_challenger
+python -m benchmarks.peng_validation_challenger --artifacts /path/to/artifacts --output runs/peng_validation_challenger
 ```
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_validation_challenger/README.md)

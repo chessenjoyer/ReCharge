@@ -28,9 +28,9 @@ def test_missing_validation_does_not_change_test_ranking():
         "single_rmse": 1.3, "single_mape": 1.8,
     }
     author, blend, single = article_cells(row, "blend", "single")
-    assert author == ("—", "**1,0000** / 1,7000")
-    assert blend == ("1,1000 / **1,3000**", "1,2000 / **1,5000**")
-    assert single == ("**1,0000** / 1,4000", "1,3000 / 1,8000")
+    assert author == ("—", "**1.0000** / 1.7000")
+    assert blend == ("1.1000 / **1.3000**", "1.2000 / **1.5000**")
+    assert single == ("**1.0000** / 1.4000", "1.3000 / 1.8000")
 
 
 def test_partial_pair_is_not_silently_rendered_as_missing():

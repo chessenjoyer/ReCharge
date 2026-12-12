@@ -1,44 +1,53 @@
-# CALCE CS2 · исходный код девяти сетей
+# CALCE CS2 | Source code and architectural changes
 
-На CS2 мы сравниваем семь адаптаций опубликованных методов и две контрольные сети. Все получают 72 признака, доступные к концу текущей зарядки. Параметры нормировки оцениваем на обучающих ячейках. У каждой внешней тестовой ячейки своя внутренняя валидация на трёх оставшихся ячейках. Из эпох 10, 20, …, 200 выбираем минимум средней RMSE по трём ячейкам. [Разбиение и выбор эпохи](train.py) отличаются от протоколов статей.
+Seven published approaches and two neural controls are compared on the [same four cells](README.md). The common input is a vector of 72 features per charge. Sequence models use ten charges. These changes separate the comparison on CS2 from the numbers reported by each paper.
 
-## Установка
+## Implementations adapted from author code
 
-Используйте Python 3.12. Выполняйте команды из корня ReCharge-SoH. [Подготовьте таблицы CALCE](INPUTS.md) в `runs/cs2_data`. Дополнение `ncm` устанавливает `psutil`, который импортирует код Yohannes.
+| Paper and key | Archive and folder | Adaptation |
+|---|---|---|
+| `wang` · [Wang, PINN4SOH](https://doi.org/10.1038/s41467-024-48779-z) | [`wang_pinn4soh_full`](https://github.com/wang-fujin/PINN4SOH/archive/cc3cc5053caf38f04e0665f7f88cb109144d035e.zip) | Estimator and dynamics inputs increase from 17 and 35 to 72 and 145. |
+| `liu` · [Liu, PIKAN](https://doi.org/10.1016/j.est.2026.120860) | [`upstream_pikan`](https://github.com/USTC-AI4EEE/PIKAN/archive/c8087c41e2a31831f9f6518fb03858c38e711bee.zip) | PIKAN_opt uses dimensions 72 and 144. Loss coefficients are fixed before training. |
+| `pgkan` · [Zhao, PGKAN](https://doi.org/10.1016/j.est.2026.124768) | [`upstream_pgkan`](https://github.com/USTC-AI4EEE/PGKAN/archive/ab77ef14edc4b0c4cafa65771b834950a4292fb4.zip) | L1 with a quadratic polynomial. Use 72 inputs and 1,024 pairs per batch. |
+| `yohannes` · [Yohannes, IAW-PI-EKAN](https://doi.org/10.1016/j.egyai.2026.100928) | [`upstream_pi_ekan`](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/archive/refs/heads/main.zip) | Use the entire charge, dimensions 72 and 145 and a maximum of 200 epochs. |
+
+Place each extracted source tree under its indicated folder name. The loader checks the source version. Use the specified snapshot when a repository's default branch has changed.
+
+## Implementations based on papers
+
+- [Liang, CCT-Net](https://doi.org/10.1016/j.est.2026.124183) uses a CNN–Transformer with CBAM. The plain control removes CBAM. We replaced the original end-of-charge statistics and could not verify all hyperparameters in Table 4.
+- [Zhang, SE-CNN-LSTM](https://doi.org/10.3390/wevj17100509) uses channel attention and 72 inputs in place of four. The run also saves a fixed epoch-130 prediction.
+- [Wang, SC-PINN](https://doi.org/10.3390/batteries12100414) uses 71 GRU inputs and supplies age separately. The control removes the dynamics and direction penalties.
+
+The published-code variants use neighboring pairs. Compare them with the paired ReCharge control to assess sensitivity to sample construction. The [result table](README.md) reports each model and the validation-selected mixtures.
+
+## Run from the repository root
+
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
+
+### Install dependencies
 
 ```bash
 python -m pip install -c constraints-replay.txt -e ".[test,ncm]" python-calamine==0.5.4
 ```
 
-## Четыре сети на основе авторского кода
-
-Скачайте архивы по ссылкам в таблице. Распакуйте каждый в `../artifacts/article_sources/`, переименуйте верхнюю папку архива по таблице. Например, путь к классу Liu должен быть `../artifacts/article_sources/upstream_pikan/Model/PIKAN_opt.py`. Сохраняйте регистр папок и исходные файлы. Для другого расположения укажите `--sources ПУТЬ` к общему каталогу.
-
-| Ключ и работа | Архив и имя папки | Изменения для CS2 |
-|---|---|---|
-| `wang` · [Wang, PINN4SOH](https://doi.org/10.1038/s41467-024-48779-z) | [`wang_pinn4soh_full`](https://github.com/wang-fujin/PINN4SOH/archive/cc3cc5053caf38f04e0665f7f88cb109144d035e.zip) | Размеры входов основной и динамической сетей выросли с 17 и 35 до 72 и 145. |
-| `liu` · [Liu, PIKAN](https://doi.org/10.1016/j.est.2026.120860) | [`upstream_pikan`](https://github.com/USTC-AI4EEE/PIKAN/archive/c8087c41e2a31831f9f6518fb03858c38e711bee.zip) | У PIKAN_opt входы 72 и 144 вместо 17 и 34. Коэффициенты штрафов фиксированы до обучения. |
-| `pgkan` · [Zhao, PGKAN](https://doi.org/10.1016/j.est.2026.124768) | [`upstream_pgkan`](https://github.com/USTC-AI4EEE/PGKAN/archive/ab77ef14edc4b0c4cafa65771b834950a4292fb4.zip) | Вариант L1 с полиномом второй степени. Вход расширен с 17 до 72, размер пакета с 256 до 1 024 пар. |
-| `yohannes` · [Yohannes, IAW-PI-EKAN](https://doi.org/10.1016/j.egyai.2026.100928) | [`upstream_pi_ekan`](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/archive/refs/heads/main.zip) | Полная зарядка вместо отдельного участка. Входы 72 и 145 вместо 8 и 17. Лимит 200 эпох вместо 500. |
-
-[Адаптер](physical.py) формирует пары только из соседних исходных записей одной ячейки и проверяет SHA-256 исходников. Для Yohannes ссылка ведёт на изменяемую ветку `main`. Если проверка не проходит, найдите в [истории проекта](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/commits/main/) версию с совпадающими суммами. Проверить четыре каталога без обучения можно одной командой.
+### Check the extracted sources
 
 ```bash
 python -c "from experiments.cs2_benchmark.physical import FILES, source_root; print([source_root('../artifacts/article_sources', m) for m in FILES])"
 ```
 
-## Пять сетей из репозитория
-
-Для этих методов архивы не нужны. Временное окно включает текущую и до девяти предшествующих записей той же ячейки. В начале истории окно дополняется первой записью.
-
-| Ключ и работа | Что воспроизвели |
-|---|---|
-| `liang`, `plain` · [Liang, CCT-Net](https://doi.org/10.1016/j.est.2026.124183) | [CNN–Transformer с CBAM и контроль без CBAM](../xjtu_paper26/run.py). Статистики конца зарядки заменены окном 10 × 72. Настройки из таблицы 4 статьи полностью подтвердить не удалось. |
-| `zhang` · [Zhang, SE-CNN-LSTM](https://doi.org/10.3390/wevj17100509) | [CNN–LSTM с многоголовым SE-вниманием](../xjtu_paper26/run.py). Вместо четырёх исходных признаков используем 72. Отдельно сохраняем прогноз на фиксированной 130-й эпохе. |
-| `sc_pinn`, `gru` · [Wang, SC-PINN](https://doi.org/10.3390/batteries12100414) | [GRU с двумя штрафами и контроль без штрафов](../benchmark26/sequence.py). По формулам 9–19 воспроизвели невязку динамики и согласование направления. Из 72 входов 71 подаём в GRU, возраст передаём отдельно. |
-
-Запускайте каждый ключ в отдельном процессе Python, чтобы одноимённые модули разных авторов не подменяли друг друга. Для примера приведён запуск одной сети.
+### Fit one model on prepared inputs
 
 ```bash
 python -m experiments.cs2_benchmark.train liu --data runs/cs2_data --out runs/cs2_results
 ```
+
+## Files and provenance
+
+- [`train.py`](train.py)
+- [`INPUTS.md`](INPUTS.md)
+- [`physical.py`](physical.py)
+- [`../xjtu_paper26/run.py`](../xjtu_paper26/run.py)
+- [`../benchmark26/sequence.py`](../benchmark26/sequence.py)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/cs2_benchmark/SOURCES.md)

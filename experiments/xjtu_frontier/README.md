@@ -1,12 +1,17 @@
-# Общая модель XJTU после зарядки
+# XJTU | The original charge-curve ensemble
 
-Одна модель оценивает SoH после текущей зарядки. Метка режима, номер ячейки, ёмкость разряда и будущие циклы на вход не поступают. [Отчёт с графиком и сравнением с Peng](../../reports/ReCharge_SoH.docx).
+Estimate SoH after the first charge stage using the raw XJTU measurements matched to Wang's reference labels. The test cells stay separate from the 42 development cells. Per-cell history uses only the observations available through the current charge.
 
-## Повторить расчёт
+1. Extract charge features from the raw archive. Verify record alignment before fitting.
+2. Generate 17,559 development predictions for cells excluded from their corresponding training folds.
+3. Search nonnegative weights in 0.01 increments over at most three components. Minimize average cell RMSE. Store the chosen epoch, weights, five random seeds and code hashes before test inference.
+4. Predict held-out histories and score within each cell. Average cells within regime, take the median over seeds and average the six regimes.
 
-Из корня репозитория в установленном окружении выполните `python -m recharge frontier`. Команда сверяет исходные файлы и версию кода, заново находит веса по валидационным прогнозам, объединяет пять наборов предсказаний и пересчитывает ошибки и парные интервалы. Результаты записываются в `runs/frontier/`. Само обучение при этом не повторяется.
+Validation assigned 58% to the history correction, 25% to the profile correction and 17% to BalanceNetwork at epoch 240. This produced 0.1711 / 0.1202. The [expanded comparison](../benchmark26/README.md) checks adding sequence models. For a replay of stored results run `python -m recharge frontier` from the repository root.
 
-Для нового обучения нужен [Battery Dataset.zip](https://doi.org/10.5281/zenodo.10963339). Укажите путь к архиву и используйте отдельную папку для каждого обучения. Команды ниже предполагают, что архив лежит в корне проекта.
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
+
+## Run from the repository root
 
 ```bash
 python -m experiments.xjtu_frontier.run_charge extract --archive "Battery Dataset.zip"
@@ -15,26 +20,25 @@ python -m experiments.xjtu_frontier.run_charge predict --out runs/charge_refit
 python -m experiments.xjtu_frontier.run_charge score --out runs/charge_refit
 ```
 
-Для разбиения используются [списки 42 и 13 ячеек](../xjtu_balance/results/plan.json). Прогнозы других методов из общих таблиц не входят в признаки. Эталон разработки берётся из [validation.csv.gz](../xjtu_balance/results/validation.csv.gz), теста из [test.csv.gz](../xjtu_transfer_boost/results/test.csv.gz). Ключ — ячейка и номер исходной строки Wang.
+## Files and provenance
 
-## Входы и момент оценки
-
-1. [Извлечение сигналов](../../soh/online/charge.py) берёт первую зарядку до сброса времени или смены знака тока. Интеграл тока по времени в А·ч делится на номинальные 2 А·ч. Рост температуры и напряжения, длительность зарядки и доля заряда при высоком напряжении помогают учесть начальное состояние.
-2. [История ячейки](../../soh/online/features.py) строится по всем записям в порядке измерений. Для каждого момента доступны только текущие и предыдущие значения. Скользящие максимумы помогают при неполном разряде, повторение приращений с периодом пять — при регулярной смене нагрузки. Делитель возраста равен 500 для всех ячеек.
-3. [Таблица соответствия](charge_results/alignment.csv.gz) связывает 23 146 строк с позициями в MAT по статистикам зарядки. Из 27 642 записей до сопоставления у четырёх не удалось выделить фазу. В сопоставленных данных это одна строка разработки и две тестовые строки satellite № 8. Сохранили предыдущие значения и выставили признак пропуска. Строки не фильтровали по ёмкости.
-4. [Модели](../../soh/online/estimators.py) обучались с одинаковым суммарным весом ячеек. Сеть адаптивно сочетает прямую оценку и поправку в пределах ±3 п.п. к оценке по заряду. Медиана и размах между 10-м и 90-м процентилями для масштабирования сети рассчитаны на обучающей части каждого разбиения.
-5. [Подбор](../../soh/online/selection.py) использует только 17 559 прогнозов для отложенных ячеек разработки. Из трёх контрольных эпох выбрана 240-я. Сетка с шагом 0,01 минимизирует среднюю RMSE по ячейкам среди комбинаций до трёх моделей. [План](charge_results/plan.json) содержит веса, пять начальных состояний и контрольные суммы кода. Этап predict останавливается при изменении кода после валидации.
-
-## Как читать результаты
-
-В [таблице по режимам](charge_results/summary.csv) для каждого запуска взято среднее по ячейкам, затем медиана пяти запусков и среднее шести режимов. Для [нового ансамбля](charge_results/cells.csv) сохранены и прогнозы отдельных компонентов. Для предыдущего [ChargeGate](charge_results/chargegate.csv) опубликованы ошибки по ячейкам и запускам. Его состав — сеть 41% и два CatBoost 36% и 23%.
-
-[Сравнение](charge_results/comparison.csv) показывает снижение средней RMSE с 0,2012 до 0,1711 п.п. [Парный бутстрэп](charge_results/intervals.csv) использует 10 000 выборок целых ячеек внутри режима. Оценка условна при уже обученных моделях и фиксированных прогнозах. На RW обе метрики выросли. В R3, RW и satellite эталон восстановлен по диагностическим разрядам. Результаты на этих ячейках ранее анализировались командой. Для внешней проверки нужны новые ячейки.
-
-## Предыдущий эксперимент со сглаживанием
-
-[Подбор весов](stack.py) разделяет прогноз на медленную составляющую и отклонение от неё. Для каждой части выбираются веса на ячейках разработки. [Сценарий сравнения](experiment.py) проверяет совпадение ключей и целевых значений перед объединением прогнозов. [План](results/plan.json) содержит веса и параметры сглаживания.
-
-Опыт использует сохранённые результаты TabPFN. В старой серии влияние соседних запросов на результат не проверялось для каждой строки. По этой причине полученные оценки не входят в основную таблицу [потокового эксперимента](../xjtu_stream/README.md). Для применения без метки режима там используются четыре инициализации одной сети.
-
-[Статьи, условия сравнения и внешние наборы](LITERATURE.md)
+- [`../xjtu_balance/results/plan.json`](../xjtu_balance/results/plan.json)
+- [`../xjtu_balance/results/validation.csv.gz`](../xjtu_balance/results/validation.csv.gz)
+- [`../xjtu_transfer_boost/results/test.csv.gz`](../xjtu_transfer_boost/results/test.csv.gz)
+- [`../../soh/online/charge.py`](../../soh/online/charge.py)
+- [`../../soh/online/features.py`](../../soh/online/features.py)
+- [`charge_results/alignment.csv.gz`](charge_results/alignment.csv.gz)
+- [`../../soh/online/estimators.py`](../../soh/online/estimators.py)
+- [`../../soh/online/selection.py`](../../soh/online/selection.py)
+- [`charge_results/plan.json`](charge_results/plan.json)
+- [`charge_results/summary.csv`](charge_results/summary.csv)
+- [`charge_results/cells.csv`](charge_results/cells.csv)
+- [`charge_results/chargegate.csv`](charge_results/chargegate.csv)
+- [`charge_results/comparison.csv`](charge_results/comparison.csv)
+- [`charge_results/intervals.csv`](charge_results/intervals.csv)
+- [`stack.py`](stack.py)
+- [`experiment.py`](experiment.py)
+- [`results/plan.json`](results/plan.json)
+- [`../xjtu_stream/README.md`](../xjtu_stream/README.md)
+- [`LITERATURE.md`](LITERATURE.md)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_frontier/README.md)

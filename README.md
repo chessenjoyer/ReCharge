@@ -1,407 +1,244 @@
-# ReCharge · оценка состояния аккумулятора по зарядке
+# ReCharge · Cross-cell battery health estimation
 
-[Отчёт по CALCE CS2](reports/ReCharge_SoH_CALCE_CS2.docx) · [Отчёт XJTU и CX2](reports/ReCharge_SoH_benchmark26.docx) · [Общий отчёт SoH](reports/ReCharge_SoH.docx) · [Как читать код](GUIDE.md) · [Ревью](REPOSITORY_REVIEW.md) · [RUL на NASA и CALCE](https://github.com/chessenjoyer/ReCharge-RUL)
+**When Does a Sequence Model Improve Cross-Cell Battery Health Estimation?**
 
-ReCharge оценивает, какую долю ёмкости сохранила литий-ионная ячейка (SoH). Модель выдаёт одну оценку на цикл по данным зарядки. Эталон зависит от набора данных. В XJTU это `capacity` из файлов Wang, делённая на номинальные 2 А·ч. В трёх из шести режимов значение `capacity` расходится с количеством заряда, которое ячейка отдала за тот же цикл. В наборе Stanford эталоном служит нормированная кривая, которую авторы построили по диагностическим измерениям. [Проверка эталона XJTU на исходных записях](experiments/xjtu_partial_charge/results/target_audit.csv)
+Research code and data tables for the manuscript by Vladislav Kiselev.
 
-## Сравнение на CALCE CS2 после обучения на других ячейках этой серии
+[Reproduce the results](paper/README.md) · [Study design](REVIEW_CORE_ONLINE.md) · [XJTU](experiments/benchmark26/README.md) · [CALCE CS2](experiments/cs2_benchmark/README.md) · [Code guide](GUIDE.md)
 
-На четырёх ячейках повторили все 15 вариантов из сравнения на XJTU и добавили восемь проверок. В каждом разбиении одну ячейку откладывали целиком. На трёх остальных выбирали эпохи и веса по внутренней валидации. Модели видят только историю зарядок к моменту окончания текущей сессии. Эталон — ёмкость последующего разряда относительно 1,1 А·ч. Из 3 937 прогнозов проверили все 3 911 с измеренным эталоном.
+At the end of a charge, can a model estimate the current state of health (SoH) of a cell it has never seen in training? We compare **B**, a blend of two CatBoost models, with **H**, a blend that also uses a neural network over recent charges. Both receive the same charge records. Validation cells determine the weights and checkpoints.
 
-| Метод | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
-|---|---:|---:|
-| CatBoost, поправка к повторяющемуся профилю | 0,7757 / 0,5887 | 0,6611 / **0,5205** |
-| PIKAN_opt · Liu | 1,0930 / 1,5265 | 0,8249 / 1,0905 |
-| Лучшая одиночная модель по валидации каждого разбиения | 0,7535 / 0,5977 | 0,6764 / 0,5378 |
-| Состав и веса с XJTU, компоненты обучены на CALCE | 0,7705 / 0,8009 | 0,6220 / 0,6532 |
-| Два CatBoost | 0,6690 / **0,5813** | 0,5745 / 0,5272 |
-| Основной ансамбль, два CatBoost и сеть | 0,6527 / 0,6100 | **0,5736** / 0,5422 |
-| Поиск с добавлением четырёх парных сетей | **0,6481** / 0,6410 | 0,5932 / 0,5698 |
+**The answer depends on the reference measurement.** On XJTU, adding the network reduced average RMSE by 10.8%. The gain came from the three regimes with retrospectively reconstructed labels. In the three regimes with directly measured capacity, the two CatBoost models alone gave lower point estimates for both errors. On CALCE CS2, the network slightly reduced RMSE and increased MAPE.
 
-RMSE указана в п.п. SoH, MAPE в процентах. Сначала усредняли ошибки ячеек с одинаковым весом, затем брали медиану пяти запусков. Относительно фиксированных весов XJTU основной ансамбль снизил RMSE на 7,8% и MAPE на 17,0%. Относительно двух CatBoost выигрыш по RMSE составил всего 0,00085 п.п. при росте MAPE на 2,8%.
+## Ten training seeds with fixed model choices
 
-**Где ошибается модель.** На 26 измерений сразу после пропуска эталона приходится 40,4% суммы квадратов ошибок. Эти строки сохранили. На тех же ячейках уже проверяли [меньший набор моделей](experiments/charge_transfer/README.md). Результат ограничен одной серией лабораторных испытаний.
+Each pair is **RMSE in SoH percentage points / MAPE in percent**. Lower is better. The last column gives the change in RMSE from B to H and its 95% paired cell bootstrap interval. Differences use unrounded scores.
 
-[Все 23 варианта, веса по ячейкам и запуск](experiments/cs2_benchmark/README.md) · [График ошибок после пропусков](experiments/cs2_benchmark/results/gaps.png) · [Таблица CSV](experiments/cs2_benchmark/results/summary.csv) · [RUL тех же ячеек](https://github.com/chessenjoyer/ReCharge-RUL/blob/main/CALCE_CS2.md)
-
-## Сравнение на XJTU с моделями 2026 года
-
-[Протокол и запуск](experiments/benchmark26/README.md) · [Проверка лидерства и устойчивости результата](experiments/xjtu_evidence/README.md) · [Результаты по режимам](experiments/benchmark26/results/by_group.csv) · [Ревью данных и кода](REVIEW_CORE_ONLINE.md) · [Проверка на CALCE CX2](experiments/long_holdout/README.md)
-
-**ReCharge занял первое место по обеим метрикам в нашем online-сравнении на XJTU.** На 13 тестовых ячейках средняя по шести режимам RMSE составила **0,1558 п.п.**, MAPE — **0,1111%**. Относительно лучшей из проверенных новых сетей, CCT-Net, RMSE снизилась на 16,5%, MAPE — на 14,4%. [Все результаты](experiments/benchmark26/results/summary.csv) · [Сравнение на одних и тех же ячейках](experiments/benchmark26/results/paired.csv).
-
-На 42 ячейках разработки проверили 8 кандидатов. Валидация выбрала два CatBoost с поправками к оценке по истории (52%) и повторяющемуся профилю (17%), а также SE-CNN-LSTM (31%). При таком составе тестовая RMSE снизилась на 8,9% относительно исходного ансамбля. На 2C и 3C исходный состав точнее. На трёх режимах с непосредственно измеренной ёмкостью средняя RMSE выросла с 0,1236 до 0,1283 п.п.
-
-| Все 17 559 обучающих строк | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
-|---|---:|---:|
-| Новый состав ReCharge, дополнительный опыт | **0,2688 / 0,1800** | **0,1558 / 0,1111** |
-| Исходный ReCharge | 0,2845 / 0,1828 | 0,1711 / 0,1202 |
-| CatBoost с поправкой к оценке по истории | 0,2982 / 0,1881 | 0,1802 / 0,1256 |
-| Liang и др. · CCT-Net | 0,3577 / 0,2491 | 0,1866 / 0,1297 |
-| CNN–Transformer без CBAM | 0,3719 / 0,2590 | 0,1918 / 0,1394 |
-| Wang и др. · SC-PINN | 0,3880 / 0,2772 | 0,2008 / 0,1508 |
-| Zhang и др. · SE-CNN-LSTM | 0,3636 / 0,2529 | 0,2033 / 0,1507 |
-| GRU без физических слагаемых | 0,3682 / 0,2663 | 0,2077 / 0,1540 |
-
-**Границы вывода о SOTA.** RMSE указана в п.п. SoH, MAPE в процентах. В таблице приведены наши запуски на 92 общих признаках и 5 587 одинаковых тестовых строках. Условия исходных статей отличаются. Веса рассчитаны только на валидации, но набор кандидатов расширили после первого сравнения на этих же тестовых ячейках. Мировое лидерство по этим данным подтвердить нельзя. Для независимой проверки нужны новые ячейки с прямыми измерениями ёмкости и заранее закреплённый состав моделей.
-
-![Изменение RMSE на шести режимах XJTU](experiments/benchmark26/results/regimes.png)
-
-### Перенос на новые ячейки CALCE CX2
-
-| Тестовые ячейки | Число оценок | Обучение на XJTU, новый состав | Обучение на шести CX2, BalanceNetwork | Обучение на шести CX2, CatBoost |
+| Test cohort | Cells | B · two CatBoost models | H · trees and sequence model | RMSE change [95% interval] |
 |---|---:|---:|---:|---:|
-| CX2_35 и CX2_38 | 3 746 | 5,0811 / 7,1340 | **1,0203 / 1,3200** | 3,4390 / 4,8283 |
-| CX2_8 и CX2_4 | 3 154 | 19,9578 / 13,8094 | 10,5716 / 11,0611 | **8,3391 / 9,4041** |
+| XJTU · six regimes | 13 | 0.1746 / 0.1237 | **0.1558 / 0.1113** | −0.0188 [−0.0245, −0.0146] |
+| XJTU · measured | 7 | **0.1264 / 0.0842** | 0.1284 / 0.0900 | +0.0020 [−0.0023, +0.0060] |
+| XJTU · reconstructed | 6 | 0.2229 / 0.1632 | **0.1832 / 0.1326** | −0.0397 [−0.0504, −0.0320] |
+| CALCE CS2 · four outer folds | 4 | 0.5802 / **0.5236** | **0.5748** / 0.5347 | −0.0055 [−0.0158, −0.0010] |
 
-В колонках указаны RMSE в п.п. и MAPE в процентах. Для [переноса без обучения на CX2](experiments/benchmark26/README.md#перенос-на-четыре-ячейки-calce-cx2) сохранили веса ансамбля XJTU и переобучили компоненты только на XJTU с 72 общими признаками. У CX2_4 порядок файлов неоднозначен, поэтому в каждом из 118 журналов [история и окна сети начинаются заново](experiments/benchmark26/sessions.py). Пауза регистратора исказила интеграл тока. В дополнительном расчёте с ограничением шага интегрирования до 120 с RMSE переноса на второй паре составила 11,1492 п.п. [Сводка и контроль интегрирования](experiments/benchmark26/results/sessions/summary.csv).
+![Paired changes in RMSE and MAPE. H improves both metrics only in the reconstructed XJTU subset and the pooled six-regime comparison.](paper/paired.png)
 
-## Сравнение с физически информированными сетями на XJTU
+[Full estimates and intervals](paper/intervals.csv) · [XJTU cell scores](paper/seeds_xjtu/by_cell_10.csv) · [CS2 cell scores](paper/seeds_cs2/scores.csv) · [Five-seed ablation by regime](paper/ablation.csv)
 
-Все пять методов получили те же 92 признака. Разработка охватила 42 ячейки, тест — 13 ячеек и 5 587 оценок. Ансамбль переобучили на обеих записях каждой из 15 272 пар, по которым обучали сети. Веса и эпохи выбрали на валидации. В таблице приведены наши запуски адаптированных моделей.
+## Verify the table on a CPU
 
-| Метод | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
-|---|---:|---:|
-| **ReCharge на тех же парах** | **0,2866 / 0,1842** | **0,1786 / 0,1214** |
-| Liu и др. · PIKAN_opt | 0,4183 / 0,3141 | 0,2574 / 0,1911 |
-| Zhao и др. · PGKAN | 0,4392 / 0,3272 | 0,2755 / 0,2047 |
-| Yohannes и др. · IAW-PI-EKAN | 0,7799 / 0,4827 | 0,4888 / 0,3377 |
-| Wang и др. · PINN4SOH | 1,0976 / 0,8643 | 1,0356 / 0,7979 |
-
-У ReCharge средняя RMSE ниже, чем у PIKAN_opt, на 30,6%. На satellite по RMSE выиграла PIKAN_opt. Команда уже исследовала эти 13 ячеек. На новом наборе ZJU перенос готовых весов дал RMSE 4,5698 п.п., после обучения на местных данных получили 0,4742 п.п. против 0,4772 у одиночного CatBoost. Результат ограничен этими условиями.
-
-[Отчёт с графиками](reports/ReCharge_online_comparison.docx) · [Протокол, веса и повторный запуск](experiments/online_challenge/README.md) · [Проверка на ZJU](experiments/external_holdout/README.md) · [Ещё пять наборов](experiments/charge_transfer/README.md)
-
-## Быстрый запуск
-
-Из корня репозитория выполните команды в окружении Python 3.12. Версии библиотек указаны в `constraints-replay.txt`.
+Run from the root of this branch with Python 3.12. This calculation needs only NumPy, pandas and the included cell scores.
 
 ```bash
-python -m pip install -c constraints-replay.txt -e ".[test]"
-python -m experiments.benchmark26.score --check
-python -m experiments.benchmark26.transfer check
-python -m experiments.benchmark26.sessions check
+git clone --branch codex/english --single-branch https://github.com/chessenjoyer/ReCharge.git
+cd ReCharge
+python -m pip install -c constraints-replay.txt numpy pandas
+python paper/intervals.py --check
 ```
 
-Первая проверка заново выбирает веса по сохранённым прогнозам валидации и сверяет итог **0,1558 / 0,1111**. Вторая проверяет перенос на CX2_35 и CX2_38. Третья пересчитывает CX2_4 и CX2_8 с независимой историей журналов CX2_4. Архивы и GPU нужны только для [повторного обучения моделей](experiments/benchmark26/README.md#повторное-обучение).
+The check compares 24 rows, including both five-seed subsets, all ten seeds and both error metrics. It takes no raw battery files. For retraining, follow the [XJTU](paper/seeds_xjtu/README.md) and [CALCE](paper/seeds_cs2/README.md) instructions.
 
-## Исходный ансамбль XJTU с BalanceNetwork
+## What the experiment measures
 
-Команда `python -m recharge frontier` воспроизводит исходный состав **0,1711 / 0,1202**. Итоговые файлы лежат в `runs/frontier/`. [Подготовка XJTU и обучение исходного состава](experiments/xjtu_frontier/README.md).
+- **Inputs.** Current, voltage, timing and available history through this charge. XJTU includes temperature. We exclude cell identity, regime labels, future measurements and the held-out cell's discharge capacity. The target is reference capacity divided by nominal capacity.
+- **XJTU.** We split 55 cells into 42 development cells and 13 test cells. Three folds on development cells determine model choices. B combines history and profile corrections at 72% and 28%. H uses 52% and 17% for the same corrections and 31% for an SE-CNN-LSTM at epoch 130.
+- **CALCE CS2.** Each of four cells serves once as the outer test cell. Inner validation on the other three chooses the [fold-specific weights and network](paper/seeds_cs2/README.md). Models are trained locally on CS2.
+- **Uncertainty.** Training seeds vary initialization. They do not add independent cells. Intervals resample whole cells within regimes, keeping both models and all seeds paired. They condition on the fitted predictions.
+- **Scope.** We explored the XJTU test split in earlier work and added the two-model comparison retrospectively. Regime and label construction vary together. These data cannot isolate a causal effect of label reconstruction or establish a universal ranking.
 
-Из 55 ячеек 42 использовали для разработки, 13 отложили для теста. В тесте 5 587 зарядок. Модели видят текущую зарядку и прошлые записи той же ячейки. Масштабирование обучается на тренировочных ячейках. Разрядная ёмкость тестовой ячейки нужна только для расчёта ошибки. Веса и настройки выбраны на валидации.
+The broader comparison used **five seeds** for all candidates. See the [15 XJTU methods](experiments/benchmark26/README.md), [23 CS2 methods](experiments/cs2_benchmark/README.md) and [reference-label audit](experiments/xjtu_evidence/README.md). Only B and H have ten-seed results.
 
-**Один ансамбль без метки режима.** На входе ток, напряжение, температура за завершённую зарядку и история предыдущих зарядок. Веса выбраны на 42 ячейках в трёх разбиениях по целым ячейкам. У двух CatBoost веса 58% и 25%, у адаптивной сети BalanceNetwork — 17%. На валидации получено 0,2845 п.п. RMSE / 0,1828% MAPE.
+## Earlier experiments
 
-| XJTU | Тестовых ячеек | ChargeGate, RMSE / MAPE | BalanceNetwork, RMSE / MAPE | Исходный ансамбль, RMSE / MAPE |
-|---|---:|---:|---:|---:|
-| 2C | 2 | 0,1078 / 0,0808 | 0,1091 / 0,0875 | **0,0902 / 0,0707** |
-| 3C | 3 | 0,0921 / 0,0631 | 0,0987 / 0,0716 | **0,0874 / 0,0597** |
-| R2.5 | 2 | 0,2909 / 0,2204 | 0,2211 / 0,1342 | **0,1932 / 0,1141** |
-| R3 | 2 | 0,1928 / 0,1655 | 0,2098 / 0,1764 | **0,1228 / 0,1045** |
-| RW | 2 | **0,2350 / 0,1756** | 0,3229 / 0,2464 | 0,2454 / 0,1814 |
-| satellite | 2 | 0,2885 / **0,1608** | 0,3405 / 0,2066 | **0,2874** / 0,1909 |
-| Среднее шести режимов | 13 всего | 0,2012 / 0,1444 | 0,2170 / 0,1538 | **0,1711 / 0,1202** |
-
-RMSE указана в п.п. SoH, MAPE в процентах. Относительно ChargeGate средняя RMSE снизилась на **15,0%**, MAPE на **16,7%**. Медианная RMSE улучшилась у 8 из 13 ячеек. На RW оба результата хуже. На satellite метрики изменились в разные стороны. На трёх режимах с прямым измерением ёмкости средняя RMSE составила 0,1236 против 0,1636 п.п. у ChargeGate. Для остальных режимов Wang восстанавливал эталон по диагностическим разрядам. Тестовые ячейки использовались в прежних исследованиях. Для подтверждения мирового лидерства этих данных недостаточно.
-
-[Ошибки по ячейкам](experiments/xjtu_frontier/charge_results/cells.csv) · [Парные интервалы](experiments/xjtu_frontier/charge_results/intervals.csv) · [Веса и проверка воспроизводимости](experiments/xjtu_frontier/README.md)
-
-**Сравнение с Peng.** На тех же 16 опубликованных признаках и их истории вариант со сглаживанием дал 0,7430 п.п. RMSE против 0,8602 в среднем по минимумам таблицы 10. Уступили на 3C и RW. В отдельной проверке по разделу 3.8 на 1 872 строках трёх режимов поправка по истории заряда, напряжению и температуре снизила RMSE с 0,3826 до 0,1229 п.п. Полная зарядная кривая даёт больше информации, чем 16 признаков. [Все 11 групп и условия сопоставления](experiments/online_comparisons/README.md).
-
-### Контрольные серии
-
-В первой серии без метки режима на 16 признаках Wang получили 0,8130 п.п. RMSE. Добавив запись тока и напряжения от начала зарядки, получили 0,2741 п.п. RMSE и 0,1896% MAPE. Медианная по пяти запускам RMSE снизилась у всех 13 ячеек. В этой серии изменились и входные сигналы, и модели.
-
-![Слева оценка SoH и заряд одной ячейки satellite, справа сравнение двух наборов входных сигналов](experiments/xjtu_balance/results/comparison.png)
-
-[Как устроена поправка по напряжению](experiments/xjtu_balance/README.md) · [Проверка по MAT](experiments/xjtu_balance/results/audit.csv) · [Сопоставимость со статьями](experiments/xjtu_stream/BENCHMARKS.md)
-
-**Насколько важны примеры конкретной нагрузки.** На 42 ячейках разработки средняя валидационная RMSE с кривой заряда выросла с 0,4886 до 1,3222 п.п., когда из обучения поочерёдно исключали все ячейки проверяемого режима. Наибольший рост наблюдался в satellite. Для пилота нужны контрольные измерения на реальном профиле парка. [Опыт с исключением целых режимов](experiments/xjtu_balance/README.md#если-нагрузка-не-встречалась-в-обучении).
-
-| Сценарий | Модель | Тест, RMSE в п.п. / MAPE в % |
-|---|---|---:|
-| Режим неизвестен, 16 признаков | Ядерная регрессия 61%, четыре сети по 9,75% | **0,8130 / 0,7044** |
-| Режим неизвестен, дополнительно есть кривая заряда | CatBoost с поправкой к интегралу 66%, прямой CatBoost 22%, три сети по 4% | **0,2741 / 0,1896** |
-| Режим известен, все режимы в обучении | Четыре сети по 23% и CatBoost 8% | **0,7643 / 0,6490** |
-| Режим известен, раздельно на выборках Peng | Сеть, CatBoost и ExtraTrees, [веса по режимам](experiments/xjtu_local/README.md) | **0,7769 / 0,6431** |
-| Peng и соавторы, [Deployable Self-Referenced Features, табл. 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) | Среднее минимумов по шести режимам XJTU | 0,8602 / — |
-
-**Сравнение с Peng при одинаковых обучающих метках.** Раздельный ансамбль снизил среднюю RMSE на 9,68% относительно среднего минимумов таблицы 10. Выигрыш есть в R3 и RW. Без R3 результат меняется на 0,8162 против 0,7968 в пользу Peng. Общие модели обучены на всех режимах сразу и получили больше обучающих данных. Эти 13 тестовых ячеек ранее изучались командой. Заявление о мировом рекорде потребовало бы независимой проверки.
-
-Команда `python -m recharge online` пересчитывает контрольные серии по сохранённым прогнозам. В `runs/xjtu_online/` откройте `balance/comparison.csv` для двух вариантов без метки и `local/comparison.csv` для сравнения с Peng. [Обучение с исходных данных](experiments/xjtu_balance/README.md#как-повторить) · [Базовая серия](experiments/xjtu_stream/README.md) · [Обзор литературы и внешних данных](experiments/xjtu_frontier/LITERATURE.md).
-
-## Пересчёт ранее опубликованных таблиц
-
-Команда `python -m recharge reproduce` восстанавливает сравнения из исходного отчёта. Основные таблицы в папке `runs/reproduced/`
-
-- `article_summary.csv` — сводка по девяти протоколам.
-- `article_metrics.csv` — модель из статьи, лучшая одиночная модель ReCharge, состав ансамбля и ошибки RMSE / MAPE на валидации и тесте для каждой группы.
-- `xjtu/heldout_comparison.csv` — сравнение двух общих ансамблей на 13 тестовых батареях XJTU.
-
-Команда `python -m recharge check` проверяет таблицы и ссылки. [Инструкция по запуску](GUIDE.md) · [Ревью кода и проверка ограничений](REPOSITORY_REVIEW.md).
-
-## Гайд по репозиторию
-
-- [Ячейки и их применимость к кикшерингу](#ячейки-и-их-применимость-к-кикшерингу) — модели ячеек, примеры техники и ограничения переноса на парк.
-- [Раздельное и общее обучение ансамблей на XJTU](#раздельное-и-общее-обучение-ансамблей-на-xjtu) · [Эксперимент с PIKAN и другими физически информированными моделями](experiments/xjtu_pooled_physics/README.md).
-- [Три эксперимента на XJTU](#три-эксперимента-на-xjtu) — вклад физических ограничений Wang, перенос на новый режим и оценка SoH по началу зарядки.
-- [Восемь вариантов ансамбля для online-протокола Peng](processed_results/peng_online_selection/README.md). На TJU-1 RMSE снизилась с 0,6781 до 0,6651 п.п., на XJTU-RW — с 0,7165 до 0,7003 п.п. На XJTU-2C и XJTU-3C RMSE осталась прежней.
-- [Сравнение со статьями](#recharge-и-результаты-статей), [правила выбора моделей в статьях](#как-авторы-выбирали-модели) и [результаты по датасетам](#метрики-и-ансамбли-по-датасетам).
-- [Как запустить проект](#воспроизведение) и [как читать код от данных до прогноза](GUIDE.md#в-каком-порядке-читать-код).
-- [Модели и их параметры](soh/README.md#описание-моделей) и [подбор весов ансамбля](processed_results/peng_cnn_blend/README.md#как-выбираем-модели-и-веса).
-- [Назначение Python-файлов](PYTHON_FILES.md) и [ноутбуки с экспериментами](Notebooks/README.md).
-- [Отчёт для научного руководителя (Word)](benchmarks/reports/SoH_ensembles_supervisor_XJTU.docx).
-- [Проверка подготовки данных в режиме online](REPOSITORY_REVIEW.md) и [поправка к сплайновому тренду с помощью бустинга](processed_results/pgkan_age_residual/README.md). На четырёх группах из кода Zhao средние тестовые ошибки RMSE / MAPE снизились с 0,9515 / 0,8193 у прежнего ансамбля ReCharge до **0,9303 / 0,8036**.
-
-## Ячейки и их применимость к кикшерингу
-
-<!-- battery-applications:start -->
-
-Во всех наборах эталонный SoH получен по лабораторным измерениям отдельных ячеек. Примеры техники показывают, где встречается тот же артикул или семейство. Состав батарей конкретного парка кикшеринга нужно сверить с оператором.
-
-<details open>
-<summary>Ячейки в экспериментах Wang, Liu и Peng</summary>
-
-| Датасет | Ячейка | Где используется | Применимость к кикшерингу | Источники |
-|---|---|---|---|---|
-| XJTU, 6 режимов | Lishen 18650, NCM, 2 А·ч. Артикул не указан. | Lishen выпускает ячейки 18650 для электровелосипедов. В показанной линейке ёмкость 2,6–3,5 А·ч. | Подходит для сравнения режимов старения одной модели. Совпадение с ячейкой серийного самоката не установлено. | [Wang · протокол XJTU](https://wang-fujin.github.io/) · [Lishen · ячейки для электровелосипедов](https://en.lishen.com.cn/content/details_618_2963.html) |
-| TJU-1 | Samsung INR18650-35E, NCA, 3,5 А·ч по данным TJU. | Сменный блок для самокатов E-Twow GT SE/SL, 48 В и 10,5 А·ч. | Тот же артикул в совместимом самокатном блоке. Для парка нужно сверить комплектацию. | [Zhu · ячейки TJU, Methods](https://doi.org/10.1038/s41467-022-29837-w) · [Save My Battery · E-Twow GT SE/SL](https://savemybattery.fr/gb/battery-for-e-twow-gt-se-sl/371-batterie-48v-105ah-e-twow-gt-se-sl-3760357480067.html) |
-| TJU-2 | LG INR18650-MJ1, NCM, 3,5 А·ч. | Штатная батарея самоката Dualtron Thunder, 60 В и 35 А·ч. | Точное совпадение модели ячейки в серийном самокате. Ошибку оценки SoH целого блока ещё предстоит измерить. | [Zhu · ячейки TJU, Methods](https://doi.org/10.1038/s41467-022-29837-w) · [MiniMotors · Dualtron Thunder](https://www.minimotors.ph/product/dualtron-thunder-electric-kick-scooter/) |
-| TJU-3 | Samsung INR18650-25R, смешанный катод NCM/NCA, 2,5 А·ч. | Электроскейт Atom Electric B10, батарея 36 В и 90 Вт·ч. | Близкий пример лёгкого электротранспорта. Для переноса нужно сравнить ток и температуру ячеек в самокате. | [Zhu · ячейки TJU, Methods](https://doi.org/10.1038/s41467-022-29837-w) · [Atom · Electric B10](https://www.atomlongboards.com/boards/40406-atom-electric-b10-longboard-skateboard-1000w-single-belt-drive-90wh-li-ion-battery) |
-| HUST | A123 Systems APR18650M1-A, LFP, 1,1 А·ч. | Испытательная сборка BatterySpace из пяти ячеек. | В HUST меняли профиль разряда. Полезно для проверки модели при разной нагрузке, если в парке применяется LFP. | [Peng · таблицы A1–A2](https://www.mdpi.com/1996-1073/19/20/4805#app1-energies-19-04805) · [BatterySpace · сборка A123](https://www.batteryspace.com/Custom-LiFePO4-A123-18650-Battery-16V-1100mAh-17.6Wh-APR18650M1A.aspx) |
-| MIT | A123 Systems APR18650M1-A, LFP, 1,1 А·ч. | Та же ячейка в испытательной сборке BatterySpace. | В MIT меняли режим быстрого заряда. Для станции кикшеринга нужно сверить химию и ток зарядки. | [Peng · таблицы A1–A2](https://www.mdpi.com/1996-1073/19/20/4805#app1-energies-19-04805) · [BatterySpace · сборка A123](https://www.batteryspace.com/Custom-LiFePO4-A123-18650-Battery-16V-1100mAh-17.6Wh-APR18650M1A.aspx) |
-
-В разделе Methods статьи Zhu производители 35E и MJ1 указаны в обратном порядке относительно спецификаций изделий. Строки TJU-1 и TJU-2 сопоставлены по артикулам.
-
-</details>
+The following studies used different inputs or scoring rules. Their scores belong to their own protocols. [Comparison tables and sources](BENCHMARKS.md) · [Repository checks](REPOSITORY_REVIEW.md) · [Original Russian documentation](https://github.com/chessenjoyer/ReCharge/tree/0baa3b1e9081daaa4741626c47b16d2bb805ec96)
 
 <details>
-<summary>Дополнительные наборы Yohannes</summary>
+<summary>Separate and pooled ensembles on XJTU with known operating regimes</summary>
 
-| Датасет | Ячейка | Где используется | Применимость к кикшерингу | Источники |
-|---|---|---|---|---|
-| CALCE · LCO | Призматические серии CS2 (1,10 А·ч) и CX2 (1,35 А·ч), LCO. Коммерческий артикул не указан. | CALCE публикует стендовые циклы обеих серий. Конкретное изделие не названо. | Сравнение методов на двух сериях LCO. Связь с тяговым блоком самоката не подтверждена. | [CALCE · CS2 и CX2](https://calce.umd.edu/battery-data) |
-| HNEI · NCM/LCO | LG Chem ICR18650 C2, смешанный катод NCM/LCO, 2,8 А·ч. | Аккумуляторы ноутбуков. Этот артикул указан в документации HP. | Можно исследовать разброс деградации между экземплярами. Для тяговой нагрузки нужна отдельная проверка. | [Devie · эксперимент HNEI](https://doi.org/10.3390/en11051031) · [HP · спецификация аккумулятора](https://h20195.www2.hp.com/v2/getpdf.aspx/c08876027.pdf#page=3) |
-| SNL · LFP | A123 Systems APR18650M1-A, LFP, 1,1 А·ч. | Испытательная сборка BatterySpace на той же ячейке. | Сравнение с HUST и MIT позволяет изучать одну модель при других условиях. Связь с парком зависит от его химии. | [Preger · ячейки SNL](https://doi.org/10.1149/1945-7111/abae37) · [BatterySpace · сборка A123](https://www.batteryspace.com/Custom-LiFePO4-A123-18650-Battery-16V-1100mAh-17.6Wh-APR18650M1A.aspx) |
-| Stanford · NCA | Цилиндрическая автомобильная ячейка с катодом NCA и анодом SiOₓ/графит. Артикул не установлен. | В Стэнфорде ячейки испытывали при 35 °C по профилям движения электромобилей. | Подходит для изучения переменной нагрузки. Температуру и нагрузку самокатов нужно проверить отдельно. | [Geslin · протокол Stanford](https://doi.org/10.1038/s41560-024-01675-8) |
-| Na-ion | Натрий-ионная ячейка 18650, 1,0 А·ч. Производитель не указан. | В описании набора нет примера серийного устройства с этой ячейкой. | Проверка метода при смене химии. Перенос в парк актуален только для натрий-ионных блоков. | [BatteryLife · характеристики Na-ion](https://github.com/Ruifeng-Tan/BatteryLife/blob/main/assets/Further_details_of_data_statistics.md) · [Yohannes · источники наборов](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH#4-datasets-and-additional-information) |
-
-Ещё три набора Yohannes входят в первую таблицу: NCM соответствует XJTU, NCA — TJU-1, NCM_NCA — TJU-3.
-
-</details>
-
-Для пилота ближе всего TJU-2 и TJU-1. Следующий шаг — сверить маркировку ячеек и схему сборки у оператора. На тех же блоках нужны записи BMS о токе, напряжении и температуре во время неполных зарядок и независимые измерения доступной ёмкости. Так можно измерить ошибку на уровне батареи, которую обслуживает парк.
-
-<!-- battery-applications:end -->
-
-## Раздельное и общее обучение ансамблей на XJTU
+Each entry reports RMSE / MAPE.
 
 <!-- xjtu-training:start -->
 
-На 13 тестовых ячейках (5 587 циклов) общий ансамбль после подбора конфигураций снизил среднюю RMSE на **10,8%**, а MAPE на **16,3%** относительно раздельных ансамблей. Обе ошибки снизились в 5 из 6 режимов.
+Across 13 test cells and 5,587 cycles, the tuned pooled ensemble reduced mean RMSE by **10.8%** and mean MAPE by **16.3%** relative to separate ensembles. Both errors fell in 5 of 6 regimes.
 
-| Режим (ячеек в тесте) | Валидация, раздельный | Валидация, общий | Тест, раздельный | Тест, общий | Снижение на тесте, RMSE / MAPE |
+| Regime (test cells) | Validation, separate | Validation, pooled | Test, separate | Test, pooled | Test reduction, RMSE / MAPE |
 |---|---:|---:|---:|---:|---:|
-| 2C (2) | **0,3879 / 0,3060** | 0,8555 / 0,6573 | 1,0201 / 0,8823 | **0,7969 / 0,6179** | 21,9% / 30,0% |
-| 3C (3) | **1,2326 / 0,9407** | 1,4623 / 1,1163 | 0,9856 / 0,8082 | **0,7391 / 0,6661** | 25,0% / 17,6% |
-| R2.5 (2) | **0,8709 / 0,6008** | 1,7776 / 1,2292 | **0,7144 / 0,5641** | 0,7495 / 0,6187 | −4,9% / −9,7% |
-| R3 (2) | 0,8994 / 0,7994 | **0,8589 / 0,6561** | 1,0408 / 0,9478 | **0,9931 / 0,8220** | 4,6% / 13,3% |
-| RW (2) | **0,6854 / 0,5182** | 1,2742 / 0,9674 | 0,7003 / 0,6385 | **0,6902 / 0,5322** | 1,4% / 16,6% |
-| satellite (2) | **1,2017 / 1,0263** | 1,7193 / 1,4373 | 0,8108 / 0,6841 | **0,7365 / 0,5289** | 9,2% / 22,7% |
-| **Среднее** | **0,8797 / 0,6986** | 1,3246 / 1,0106 | 0,8787 / 0,7542 | **0,7842 / 0,6310** | 10,8% / 16,3% |
+| 2C (2) | **0.3879 / 0.3060** | 0.8555 / 0.6573 | 1.0201 / 0.8823 | **0.7969 / 0.6179** | 21.9% / 30.0% |
+| 3C (3) | **1.2326 / 0.9407** | 1.4623 / 1.1163 | 0.9856 / 0.8082 | **0.7391 / 0.6661** | 25.0% / 17.6% |
+| R2.5 (2) | **0.8709 / 0.6008** | 1.7776 / 1.2292 | **0.7144 / 0.5641** | 0.7495 / 0.6187 | −4.9% / −9.7% |
+| R3 (2) | 0.8994 / 0.7994 | **0.8589 / 0.6561** | 1.0408 / 0.9478 | **0.9931 / 0.8220** | 4.6% / 13.3% |
+| RW (2) | **0.6854 / 0.5182** | 1.2742 / 0.9674 | 0.7003 / 0.6385 | **0.6902 / 0.5322** | 1.4% / 16.6% |
+| satellite (2) | **1.2017 / 1.0263** | 1.7193 / 1.4373 | 0.8108 / 0.6841 | **0.7365 / 0.5289** | 9.2% / 22.7% |
+| **Mean** | **0.8797 / 0.6986** | 1.3246 / 1.0106 | 0.8787 / 0.7542 | **0.7842 / 0.6310** | 10.8% / 16.3% |
 
 <!-- xjtu-training:end -->
 
-В ячейках указаны RMSE в процентных пунктах SoH и MAPE в процентах. Снижение рассчитано по исходным значениям как 100 × (1 − ошибка общего ансамбля / ошибка раздельного). Отрицательное значение означает рост ошибки. При усреднении каждый режим имеет одинаковый вес.
-
-На валидации в среднем точнее раздельные ансамбли. Для каждого режима ошибку считали по всем его валидационным циклам. На тесте у каждого режима было всего две или три новые ячейки. Их ошибки усредняли внутри режима и брали медиану пяти запусков. Только в режиме R2.5 обе тестовые ошибки оказались ниже у раздельного ансамбля. Помимо объёма обучающих данных менялись состав и настройки ансамблей, поэтому вклад самого объединения данных неизвестен.
-
-[Раздельные ансамбли](processed_results/peng_online_selection/comparison.csv) · [Общий ансамбль](experiments/xjtu_capacity/results/heldout_comparison.csv) · [Разбиение по ячейкам](experiments/xjtu_pooled/METHOD.md)
-
 <!-- xjtu-capacity:start -->
 
-**Состав общего ансамбля.** TabPFN 48%, MLP 18%, Wang PINN4SOH 14%, CatBoost 13%, RBF 7%. На 42 ячейках разработки проверили 27 моделей и ещё 61 вариант их настройки. После выбора весов сравнили 432 сочетания настроек пяти компонентов. Веса и настройки выбрали только по валидации. [Состав и параметры](experiments/xjtu_capacity/results/selection.json) · [Оценки по режимам](experiments/xjtu_capacity/results/selected_by_group.csv) · [Тест до и после настройки](experiments/xjtu_capacity/README.md#сравнение-на-13-тестовых-батареях)
+**Pooled ensemble.** TabPFN 48%, MLP 18%, Wang PINN4SOH 14%, CatBoost 13%, RBF 7%. The search on 42 development cells covered 27 models and 61 alternative configurations. After fixing the weights, we evaluated 432 combinations of settings for the five components. Both selection steps used validation results only. [Selected settings](experiments/xjtu_capacity/results/selection.json) · [Scores by regime](experiments/xjtu_capacity/results/selected_by_group.csv) · [Test results before and after tuning](experiments/xjtu_capacity/README.md)
 
-**Когда режим неизвестен.** TabPFN, MLP, CatBoost и RBF (86% веса) получают шесть бинарных индикаторов режима (one-hot). Для выбора раздельного ансамбля тоже нужен режим. Обе схемы требуют этой информации при прогнозе. [Отдельный эксперимент без метки режима](experiments/xjtu_online/README.md).
+**Regime labels.** TabPFN, MLP, CatBoost and RBF account for 86% of the weight and use six one-hot regime indicators. The separate ensembles also need a regime label to choose the right model at prediction time. [Experiment without regime labels](experiments/xjtu_online/README.md).
 
 <!-- xjtu-capacity:end -->
 
-## Если режим нагрузки неизвестен
+</details>
 
-В этом разделе приведена предыдущая серия с TabPFN. Для сохранённых прогнозов не подтверждена независимость каждого запроса от остальных строк пакета. В [новой серии](experiments/xjtu_stream/README.md) TabPFN исключён. Основные оценки формируются по одной записи.
-
-На тех же 13 ячейках XJTU проверили модель, которой при расчёте не нужен код режима. Состав и сглаживание выбрали на трёх разбиениях по 42 ячейкам разработки. Все шесть режимов встречались в обучении.
-
-| Модель без метки режима | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
-|---|---:|---:|
-| TabPFN 57% и CatBoost 43% | 1,4448 / 1,1017 | 0,8955 / 0,7653 |
-| Та же пара со сглаживанием по истории ячейки | **1,4299 / 1,0953** | **0,8532 / 0,7441** |
-
-Тестовая RMSE снизилась на 4,72%, MAPE — на 2,76%. В R2.5 обе ошибки выросли. У исходного ансамбля с меткой режима валидация сохранила вариант без сглаживания. [Результаты по режимам и проверка на тех же ячейках](experiments/xjtu_online/README.md)
-
-## Три эксперимента на XJTU
-
-RMSE указана в п.п. SoH, MAPE — в процентах. Для каждого опыта ниже указаны батареи и способ усреднения.
+<details>
+<summary>Loss terms, partial charging and transfer to new regimes</summary>
 
 <!-- xjtu-studies:start -->
 
-**Физические ограничения Wang PINN4SOH.** При перекрёстной проверке на 42 батареях в трёх разбиениях отдельная сеть дала RMSE / MAPE 5,1111 / 4,3254 при обучении только по меткам SoH, 3,1025 / 2,7521 после добавления невязки динамики и **3,0970 / 2,6978** с обоими штрафами. При усреднении у каждой батареи одинаковый вес. После 30 и после 60 эпох у отдельной сети с обоими штрафами ошибка была ниже. У ансамбля с долей Wang 14% выигрыш на 30-й эпохе сменился небольшим ростом ошибки на 60-й. [Контроль по эпохам и повторы на 13 ранее изученных тестовых батареях](experiments/xjtu_wang_loss_ablation/README.md)
+**Wang's PINN4SOH loss.** In three-fold cross-validation on 42 cells, the standalone network scored 5.1111 / 4.3254 with SoH labels alone, 3.1025 / 2.7521 with the dynamics residual and **3.0970 / 2.6978** with both penalties. Each cell carried equal weight. Both penalties reduced the network's RMSE at 30 and 60 epochs. In an ensemble with a 14% weight on PINN4SOH, RMSE fell at 30 epochs and rose slightly at 60. [Epoch controls and repeat runs on the 13 previously evaluated test cells](experiments/xjtu_wang_loss_ablation/README.md)
 
-**Перенос на новый режим зарядки и разрядки.** На тех же 42 батареях ошибки CatBoost составили **1,3531 / 1,1173**, когда в обучении были другие батареи того же режима, и 1,6295 / 1,3891 при полном исключении режима. В каждой паре моделей совпадали циклы для проверки, число обучающих батарей и seed (0). При усреднении все шесть режимов имели равный вес. Наибольший рост RMSE наблюдался в RW и 2C, в R3 она снизилась. Официальные 13 тестовых батарей в этом опыте не участвовали. [Разбиения, график и проверка переноса](experiments/xjtu_unseen_regime/README.md)
+**Transfer to unseen regimes.** On the same 42 cells, CatBoost scored **1.3531 / 1.1173** with other training cells from the target regime and 1.6295 / 1.3891 when that regime was excluded from training. Each pair used the same evaluation cycles, training cell count and seed (0). Each regime contributes equally to the mean. RMSE rose most in RW and 2C and fell in R3. The 13 test cells were excluded from this experiment. [Splits and transfer results](experiments/xjtu_unseen_regime/README.md)
 
-**Оценка SoH по началу зарядки.** Для каждого окна CatBoost получает признаки, рассчитанные по току, напряжению и времени с начала зарядки. На валидации использованы 17 558 циклов 42 батарей, на тесте — одни и те же 5 585 циклов 13 батарей. Сначала ошибку считали внутри батареи, затем усредняли по батареям. Время в таблице — медиана по тестовым циклам.
+**SoH from early charging.** CatBoost uses features derived from current, voltage and elapsed time within each charge window. All windows cover the same 17,558 validation cycles from 42 cells and 5,585 test cycles from 13 cells. We computed errors per cell and then averaged across cells. Times are medians over test cycles.
 
-| Наблюдаемый заряд | Время на тесте, мин | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
+| Charge observed | Median test time (min) | Validation RMSE / MAPE | Test RMSE / MAPE |
 |---|---:|---:|---:|
-| 0,10 А·ч | 1,51 | 2,2001 / 1,7825 | 2,1549 / 1,7370 |
-| 0,25 А·ч | 3,76 | 1,5647 / 1,2355 | 1,4947 / 1,2253 |
-| 0,50 А·ч | 7,51 | 1,3677 / 1,0896 | 1,3109 / 1,0896 |
-| Вся стадия заряда | 49,57 | 1,1839 / 1,0303 | 0,9279 / 0,8001 |
+| 0.10 Ah | 1.51 | 2.2001 / 1.7825 | 2.1549 / 1.7370 |
+| 0.25 Ah | 3.76 | 1.5647 / 1.2355 | 1.4947 / 1.2253 |
+| 0.50 Ah | 7.51 | 1.3677 / 1.0896 | 1.3109 / 1.0896 |
+| Full charge stage | 49.57 | 1.1839 / 1.0303 | 0.9279 / 0.8001 |
 
 <!-- xjtu-studies:end -->
 
-Окно 0,25 А·ч дало меньшую тестовую RMSE, чем 0,10 А·ч, у всех 13 батарей. Переход от 0,25 к 0,50 А·ч улучшил результат у 8 из 13. Сравнение проведено на циклах, для которых удалось сопоставить опубликованную метку и восстановить все четыре окна. В полевом пилоте отдельно потребуется измерить, какая доля зарядок действительно достигает выбранного порога. [Охват исходных сессий](experiments/xjtu_partial_charge/results/coverage.csv) · [Сопоставление меток и ограничения](experiments/xjtu_partial_charge/README.md)
+</details>
 
-## ReCharge и результаты статей
-
-Каждая пара чисел — **RMSE в процентных пунктах SoH / MAPE в процентах**. Меньшее значение лучше.
-
-RMSE — корень из среднего квадрата ошибки. Если SoH задан в долях, результат умножают на 100. Валидационная MAPE — среднее абсолютное отклонение относительно эталонного SoH, выраженное в процентах.
-
-На валидации каждый отложенный цикл имеет равный вес. В сравнении с Peng команда ReCharge выбирала одиночную модель и веса ансамбля по валидации. Peng выделил победителя каждой группы по тестовому результату. В итоговой строке теста все группы имеют равный вес. [Правила отбора в пяти статьях](#как-авторы-выбирали-модели) · [Условия отбора offline-моделей ReCharge](#условия-сравнения)
-
-Столбец «Статья» содержит данные из публикации или приложения. Прочерк означает, что для этой выборки нет подтверждённого значения. При подсчёте групп, где ошибка ReCharge ниже, учитываем только сопоставимые результаты и точность округления в статье.
-
-Ссылки в столбце «Состав ансамбля и веса» ведут к подробным таблицам. Для каждой группы указаны модели, веса и фильтр, если его применяли. Названия модели из статьи и лучшей одиночной модели ReCharge стоят под их тестовыми метриками. В строке «Итого» составы ансамблей могут различаться между группами.
+<details>
+<summary>Protocol comparisons with published studies</summary>
 
 <!-- article-comparison:start -->
 
+Scores are **RMSE (SoH percentage points) / MAPE (%)**. Lower is better. A dash means no verified score. Bold values mark the lowest comparable error for each metric at the published precision.
+
 ### Online
 
-Модель использует измерения, доступные к моменту прогноза. Параметры нормировки определяем по обучающим батареям.
+Each prediction uses only measurements available by that cycle. Scaling parameters come from training cells.
 
 <details>
-<summary>Сводная таблица online</summary>
+<summary>Online summary</summary>
 
-| Протокол | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Protocol | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **Peng · GBDT / TabPFN** | 0,8668 / — | **1,3719** / **0,8006** | **0,8341** / **0,7451** | 1,6274 / 1,0111 | 1,0269 / 0,9005 | [По группам (11)](#peng-online) |
-| **Liu · PIKAN** | — | **1,4067** / **0,8260** | **0,8086** / **0,7309** | 1,6274 / 1,0111 | 0,9859 / 0,8756 | [По группам (11)](#liu-online) |
-| **Wang · PINN4SOH** | — / 0,87 (справочно) | **1,4067** / **0,8260** | **0,8086** / **0,7309** | 1,6274 / 1,0111 | 0,9859 / 0,8756 | [По группам (11)](#wang-online) |
-| **Zhao · PGKAN** | — | **1,4370** / **0,9239** | **0,9303** / **0,8036** | 1,6185 / 1,0486 | 1,0398 / 0,8985 | [По группам (4)](#zhao-online) |
-| **Yohannes · PI-EKAN, до заряда** | 0,5294 / 0,4657 (справочно) | **0,7853** / **0,6790** | **0,9101** / **0,6599** | 0,8016 / 0,7034 | 1,1755 / 0,7357 | [По группам (8)](#yohannes-online-before-charge) |
-| **Yohannes · PI-EKAN, после заряда** | 0,5294 / 0,4657 (справочно) | **0,7781** / **0,6665** | 0,8548 / 0,6109 | 0,7938 / 0,6905 | **0,7667** / **0,6081** | [По группам (8)](#yohannes-online-after-charge) |
+| **Peng · GBDT / TabPFN** | 0.8668 / — | **1.3719** / **0.8006** | **0.8341** / **0.7451** | 1.6274 / 1.0111 | 1.0269 / 0.9005 | [Groups (11)](#peng-online) |
+| **Liu · PIKAN** | — | **1.4067** / **0.8260** | **0.8086** / **0.7309** | 1.6274 / 1.0111 | 0.9859 / 0.8756 | [Groups (11)](#liu-online) |
+| **Wang · PINN4SOH** | — / 0.87 (reference only) | **1.4067** / **0.8260** | **0.8086** / **0.7309** | 1.6274 / 1.0111 | 0.9859 / 0.8756 | [Groups (11)](#wang-online) |
+| **Zhao · PGKAN** | — | **1.4370** / **0.9239** | **0.9303** / **0.8036** | 1.6185 / 1.0486 | 1.0398 / 0.8985 | [Groups (4)](#zhao-online) |
+| **Yohannes · PI-EKAN, before charging** | 0.5294 / 0.4657 (reference only) | **0.7853** / **0.6790** | **0.9101** / **0.6599** | 0.8016 / 0.7034 | 1.1755 / 0.7357 | [Groups (8)](#yohannes-online-before-charge) |
+| **Yohannes · PI-EKAN, after charging** | 0.5294 / 0.4657 (reference only) | **0.7781** / **0.6665** | 0.8548 / 0.6109 | 0.7938 / 0.6905 | **0.7667** / **0.6081** | [Groups (8)](#yohannes-online-after-charge) |
 
 </details>
 
-**Число циклов на валидации.** Peng · GBDT / TabPFN, Liu · PIKAN, Wang · PINN4SOH — 242 435. Zhao · PGKAN — 242 738. Yohannes · PI-EKAN, до заряда — 15 713. Yohannes · PI-EKAN, после заряда — 15 734.
+**Validation cycles.** Peng · GBDT / TabPFN, Liu · PIKAN, Wang · PINN4SOH — 242 435. Zhao · PGKAN — 242 738. Yohannes · PI-EKAN, before charging — 15 713. Yohannes · PI-EKAN, after charging — 15 734.
 
-**Группы, где тестовая ошибка ансамбля ниже опубликованной.** Peng — 7/11 по RMSE.
+**Groups where the ensemble lowers the published test error.** Peng — 7/11 · RMSE.
 
-В тесте Peng 68 119 циклов. В таблице 10 автор приводит только RMSE. Для общей строки ReCharge усредняет минимальные значения RMSE из этой таблицы по 11 группам. [Таблица 10 Peng](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010)
+
+Peng evaluates 68 119 cycles. [Table 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) reports RMSE only. ReCharge computes the mean of the eleven group minima.
 
 ### Offline
 
-Для ретроспективной оценки доступна полная запись тестовой батареи, включая будущие циклы.
+This retrospective protocol uses the complete test-cell record, including future cycles.
 
 <details>
-<summary>Сводная таблица offline</summary>
+<summary>Offline summary</summary>
 
-| Протокол | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Protocol | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **Liu · PIKAN** | — | 0,6830 / **0,4554** | **0,4335** / **0,3911** | **0,6826** / 0,4914 | 0,5888 / 0,5292 | [По группам (11)](#liu-offline) |
-| **Wang · PINN4SOH** | — / 0,87 (справочно) | 0,6830 / **0,4554** | **0,4335** / **0,3911** | **0,6826** / 0,4914 | 0,5888 / 0,5292 | [По группам (11)](#wang-offline) |
-| **Yohannes · PI-EKAN** | **0,5294** / **0,4657** | **0,9264** / **0,6593** | 0,5407 / 0,4914 | 0,9858 / 0,8252 | 0,5862 / 0,5183 | [По группам (8)](#yohannes-offline) |
+| **Liu · PIKAN** | — | 0.6830 / **0.4554** | **0.4335** / **0.3911** | **0.6826** / 0.4914 | 0.5888 / 0.5292 | [Groups (11)](#liu-offline) |
+| **Wang · PINN4SOH** | — / 0.87 (reference only) | 0.6830 / **0.4554** | **0.4335** / **0.3911** | **0.6826** / 0.4914 | 0.5888 / 0.5292 | [Groups (11)](#wang-offline) |
+| **Yohannes · PI-EKAN** | **0.5294** / **0.4657** | **0.9264** / **0.6593** | 0.5407 / 0.4914 | 0.9858 / 0.8252 | 0.5862 / 0.5183 | [Groups (8)](#yohannes-offline) |
 
 </details>
 
-**Число циклов на валидации.** Liu · PIKAN, Wang · PINN4SOH — 242 547. Yohannes · PI-EKAN — 15 416.
+**Validation cycles.** Liu · PIKAN, Wang · PINN4SOH — 242 547. Yohannes · PI-EKAN — 15 416.
 
-**Группы, где тестовая ошибка ансамбля ниже опубликованной.** Wang — 10/10 по обеим метрикам, Yohannes — 5/8 по обеим метрикам.
+**Groups where the ensemble lowers the published test error.** Wang — 10/10 · both, Yohannes — 5/8 · both.
 
-У Wang десять сопоставимых групп. Оценка ретроспективная: на выбор части конфигураций ReCharge повлиял тест. Авторская MAPE использует прогноз в знаменателе, ошибки усредняются по сегментам. На MIT таблица 2 и приложение S6 расходятся. У Yohannes взято среднее ошибок десяти запусков из таблицы S4. [Условия отбора](#условия-сравнения) · [Таблица 2 Wang](https://www.nature.com/articles/s41467-024-48779-z/tables/2) · [Приложение Yohannes](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
 
-## Как авторы выбирали модели
+Test results influenced some offline configuration choices. For Wang, the authors' scorer averages segment errors and uses predictions in the MAPE denominator. Ten groups are comparable. MIT differs between [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) and Table S6. Yohannes reports the mean error of ten runs in [Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx).
 
-В каждой строке указаны правило отбора и группы, к которым оно относится. Валидационные ошибки в таблицах ниже рассчитаны в ReCharge. Для Peng в столбце «Статья (тест)» указана конфигурация с наименьшей опубликованной RMSE в каждой группе.
+## How the papers selected models
+
+ReCharge calculated the local validation errors. The Peng paper column shows the configuration with the lowest published test RMSE in each group.
 
 <details>
-<summary>Правила отбора по пяти статьям и всем датасетам</summary>
+<summary>Selection criteria across five studies</summary>
 
-| Статья и датасеты | Как выбирали модель или эпоху | Что означает результат на тесте |
+| Study and datasets | Model or epoch selection | Interpretation of test scores |
 |---|---|---|
-| **Peng · GBDT, Ridge и TabPFN**<br>XJTU (2C, 3C, R2.5, R3, RW, satellite), TJU (1–3), MIT, HUST. | Авторы заранее задали восемь сочетаний модели и признаков. Для каждой группы модели обучали на батареях разработки. В Pipeline B параметры нормировки рассчитывали по этим же батареям. Отдельного отбора победителя по валидации для таблицы 10 нет. | На одних тестовых батареях для каждого варианта вычисляли RMSE отдельно по ячейкам, усредняли её по ячейкам и брали медиану пяти запусков. Жирным выделен минимум среди восьми тестовых RMSE в каждой группе. На XJTU-2C это GBDT с историей (0,830 п.п.), на XJTU-3C — TabPFN на исходных признаках (0,780 п.п.). С этими минимумами сравниваем ансамбли ReCharge, зафиксированные по валидации. [Таблица 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) · [Обучение и тест](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp50_linear_baseline.py#L126-L155) · [Варианты GBDT и Ridge](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp56_strict_rerun.py#L59-L64) · [Варианты TabPFN](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp60_strict_tabpfn_cpu.py#L13-L24) |
-| **Liu · PIKAN**<br>XJTU B1–B6, TJU B1–B3, MIT, HUST. | В коде PIKAN_opt улучшение MSE на валидации запускает сохранение эпохи. Отдельный цикл перебирает коэффициенты функции потерь α и β. Для каждой пары он вызывает прогноз на тесте и сохраняет пару с наименьшей тестовой MAPE. Такой критерий есть в скриптах всех четырёх наборов. | В опубликованной версии скрипта основной цикл XJTU запускает только B6 (satellite). Из кода нельзя установить, как получено каждое число остальных батчей. Раздел 7.1 репозитория показывает варианты PIKAN отдельными строками. Точные журнальные RMSE и MAPE по этим группам не подтверждены, поэтому в основном сравнении оставлены прочерки. [PIKAN_opt](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/Model/PIKAN_opt.py#L224-L249) · [XJTU](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L104-L154) · [TJU](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_TJU.py#L198-L209) · [MIT](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_MIT.py#L121-L134) · [HUST](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_HUST.py#L122-L135) · [Таблица 7.1 репозитория](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/README.md#71-results-of-regular-experiments-on-four-datasets) |
-| **Wang · PINN4SOH**<br>XJTU B1–B6, TJU B1–B3, MIT, HUST. | По приложению (Note 3) авторы перебирали глубину, ширину сети и коэффициенты α и β. Выборка для сравнения этих вариантов не указана. Статья описывает разбиение батарей примерно 6:2:2. В коде тестовые ячейки отложены целиком, пары соседних циклов батарей разработки случайно разделены 80/20. При новом минимуме валидационной MSE сохраняется модель и вычисляется тестовая ошибка. | Критерий выбора эпохи — валидационная MSE. В таблице 2 приведены тестовые ошибки PINN4SOH по группам. В offline архив подтверждает округление для десяти групп. Для MIT показатели таблицы 2 расходятся с приложением S6. В online эти числа служат справочным ориентиром. [Методика статьи](https://www.nature.com/articles/s41467-024-48779-z) · [Поиск архитектуры, Note 3](https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-024-48779-z/MediaObjects/41467_2024_48779_MOESM1_ESM.pdf#page=14) · [Разбиение XJTU](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/main_XJTU.py#L11-L27) · [Загрузчик](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/dataloader/dataloader.py#L149-L174) · [Выбор эпохи](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/Model/Model.py#L277-L314) · [Таблица 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) |
-| **Zhao · PGKAN**<br>XJTU и TJU с объединёнными батчами, MIT, HUST. | В приложении авторы указывают, что на валидации настраивали гиперпараметры и выбирали момент остановки. В коде тест отложен по ячейкам, пары циклов из батарей разработки случайно разделены 80/20. У каждого набора заданы свои параметры. Тестовую ошибку записывают при снижении валидационной MSE. | Точные пары RMSE и MAPE для четырёх групп в числовом виде не подтверждены. Для TJU приложение указывает 105 батарей разработки и 25 тестовых, а открытый код и наш повтор дают 104 и 26. Расхождение приходится на третий батч TJU. В остальных трёх группах численности совпали. [Приложение, таблица I](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-mmc1.pdf) · [Разбиение TJU](https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/train_pgkan_pde.py#L291-L315) · [Выбор эпохи](https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/Model/PGKAN.py#L679-L701) |
-| **Yohannes · IAW-PI-EKAN**<br>XJTU/NCM, TJU/NCA, TJU/NCM_NCA, CALCE/LCO, SNL/LFP, HNEI (NCM_LCO в коде), Stanford/NCA, NA-ion. | В основном эксперименте архитектура PI-EKAN задана в конфигурации. Обучение, валидация и тест разделены по батареям. Эпоху сохраняют при относительном снижении валидационной MSE более чем на 0,1%. В этот момент считают тестовую ошибку. Опциональный случайный поиск в коде относится к моделям сравнения. | В таблице S4 приведено среднее тестовых ошибок десяти запусков PI-EKAN на каждом наборе. Например, на XJTU это 0,7148 п.п. RMSE и 0,5942% MAPE. Опубликованные показатели относятся к признакам текущей зарядки. Оба наших online-сценария имеют отдельные условия и сравниваются с S4 справочно. [Конфигурация сети](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/main_pi_ekan.py#L5-L43) · [Выбор эпохи и тест](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L257-L328) · [Список моделей для поиска](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/main_baseline.py#L17-L39) · [Таблицы S1 и S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) |
+| **Peng · GBDT, Ridge and TabPFN**<br>XJTU (2C, 3C, R2.5, R3, RW, satellite), TJU (1–3), MIT, HUST. | The study fixed eight model and feature combinations and trained them on development cells. Pipeline B also fitted scaling on those cells. Table 10 does not select a winner on a separate validation set. | For each configuration, the authors averaged per-cell test RMSE and took the median of five runs. Table 10 highlights the lowest of eight test scores per group, e.g. history-based GBDT at 0.830 pp on XJTU-2C and raw-feature TabPFN at 0.780 pp on XJTU-3C. ReCharge selects weights on validation data. [Table 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010) · [Training and test](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp50_linear_baseline.py#L126-L155) · [GBDT and Ridge](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp56_strict_rerun.py#L59-L64) · [TabPFN](https://github.com/13927/srl-battery-soh/blob/27306249f439c68c06bdd0f6a8f9fb23cda8aa7b/experiments/bexp60_strict_tabpfn_cpu.py#L13-L24) |
+| **Liu · PIKAN**<br>XJTU B1–B6, TJU B1–B3, MIT, HUST. | PIKAN_opt checkpoints when validation MSE improves. In all four dataset scripts, the outer search tests each pair of loss weights α and β and retains the pair with the lowest test MAPE. | The published XJTU loop runs only B6 (satellite), which leaves the other batches undocumented in that version. Repository Table 7.1 reports individual variants. Dashes indicate unverified journal scores. [PIKAN_opt](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/Model/PIKAN_opt.py#L224-L249) · [XJTU](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L104-L154) · [TJU](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_TJU.py#L198-L209) · [MIT](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_MIT.py#L121-L134) · [HUST](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_HUST.py#L122-L135) · [Repository Table 7.1](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/README.md#71-results-of-regular-experiments-on-four-datasets) |
+| **Wang · PINN4SOH**<br>XJTU B1–B6, TJU B1–B3, MIT, HUST. | Supplementary Note 3 describes a search over depth, width, α and β without specifying the selection split. The article reports a roughly 6:2:2 cell split. The code holds out whole test cells and randomly splits adjacent-cycle pairs from development cells 80/20. | A lower validation MSE triggers checkpointing and test evaluation. Archived predictions reproduce Table 2 for ten offline groups. MIT differs from Supplementary Table S6. Online comparisons use the published scores for context. [Methods](https://www.nature.com/articles/s41467-024-48779-z) · [Architecture search, Note 3](https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-024-48779-z/MediaObjects/41467_2024_48779_MOESM1_ESM.pdf#page=14) · [XJTU split](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/main_XJTU.py#L11-L27) · [Loader](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/dataloader/dataloader.py#L149-L174) · [Epoch selection](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/Model/Model.py#L277-L314) · [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) |
+| **Zhao · PGKAN**<br>XJTU and TJU with batches pooled within each dataset, MIT, HUST. | The supplement reports validation-based tuning and stopping. The code holds out test cells, splits development pairs randomly 80/20 and sets hyperparameters per dataset. It logs test scores when validation MSE improves. | We could not verify absolute RMSE and MAPE pairs for these four groups. On TJU, the supplement lists 105 development and 25 test cells. The code and our refit use 104 and 26. The difference is in batch 3. Counts agree elsewhere. [Supplementary Table I](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-mmc1.pdf) · [TJU split](https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/train_pgkan_pde.py#L291-L315) · [Epoch selection](https://github.com/USTC-AI4EEE/PGKAN/blob/ab77ef14edc4b0c4cafa65771b834950a4292fb4/Model/PGKAN.py#L679-L701) |
+| **Yohannes · IAW-PI-EKAN**<br>XJTU/NCM, TJU/NCA, TJU/NCM_NCA, CALCE/LCO, SNL/LFP, HNEI (NCM_LCO in code), Stanford/NCA, NA-ion. | The main experiment fixes the PI-EKAN architecture and assigns distinct cells to training, validation and testing. A relative improvement in validation MSE above 0.1% triggers checkpointing and test evaluation. The optional random search covers baseline models. | Table S4 averages ten test errors per dataset using current-charge features. XJTU gives 0.7148 pp RMSE and 0.5942% MAPE. Both online variants use different preprocessing, so S4 serves as a reference. [Network configuration](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/main_pi_ekan.py#L5-L43) · [Epoch selection and test](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/util/training.py#L257-L328) · [Baseline search](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/40efbcdbea2e04dd28c0190d50e6bd1ffd276aaa/main_baseline.py#L17-L39) · [Tables S1 and S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) |
 
 </details>
 
-## Метрики и ансамбли по датасетам
+## Results and ensembles by dataset
 
 <a id="peng-online"></a>
 
 ### Bo Peng · Deployable Self-Referenced Features · online
 
-Peng выделил минимальную тестовую RMSE среди восьми конфигураций в каждой группе. В ReCharge сравнивали от 39 до 42 одиночных моделей на группу. Выбирали модель с наименьшей RMSE по всем валидационным циклам группы, при равной RMSE — с наименьшей MAPE. На тесте сначала усредняли ошибки батарей внутри группы с равным весом, затем брали медиану пяти запусков. [Проверенные кандидаты](processed_results/selections/article_singles.csv) · [Как авторы выбирали модели](#как-авторы-выбирали-модели)
+Peng highlights the lowest test RMSE among eight configurations per group. ReCharge selected from 39–42 single models per group by the lowest RMSE across pooled validation cycles, breaking ties by MAPE. Test errors are equal-weight cell averages followed by the median across five runs. [Candidates](processed_results/selections/article_singles.csv) · [Selection rules](#how-the-papers-selected-models)
 
 <details>
-<summary>Метрики и составы ансамблей по группам (11)</summary>
+<summary>Scores and ensemble weights by group (11)</summary>
 
-В каждой группе берём наименьшую напечатанную тестовую RMSE. Значения из статьи умножены на 100 для перевода в п.п. SoH. Среднее по группам рассчитано в ReCharge. В таблице отсутствуют валидация и MAPE. [Таблица 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010)
+Each group uses the lowest reported test RMSE in Table 10, multiplied by 100 to give SoH percentage points. ReCharge calculates the mean across groups. The paper omits validation scores and MAPE here. [Table 10](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU-2C** | **0,830** / —<br>GBDT history | **0,3879** / **0,3060** | 1,0201 / **0,8823** | 0,4759 / 0,3548 | 1,0847 / 0,9279<br>`tabpfn_history` | `tabpfn_history` 49,34%<br>`tabpfn_raw` 21,45%<br>`pi_rbf_trend` 15,27%<br>`catboost_d6` 11,66%<br>`histgb_l31` 2,28%<br>Фильтр износа и восстановления |
-| **XJTU-3C** | **0,780** / —<br>TabPFN raw | **1,2326** / **0,9407** | 0,9856 / **0,8082** | 1,3726 / 1,0897 | 1,6086 / 1,3926<br>`cnn_cbam_transformer` | `tabpfn_history` 41%<br>`cnn_cbam_transformer` 30%<br>`tabpfn_raw` 14%<br>`histgb_l7` 10%<br>`rbf_trend` 5% |
-| **XJTU-R2.5** | 0,841 / —<br>GBDT raw | **0,8709** / **0,6008** | 0,7144 / **0,5641** | 0,9507 / 0,7453 | **0,7048** / 0,5951<br>`cnn_transformer` | `cnn_cbam_transformer` 29%<br>`cnn_transformer` 22%<br>`tabpfn_history` 21%<br>`transformer` 16%<br>`spline_trend` 12%<br>tabpfn_history, доля до 50% (высокий SoH) |
-| **XJTU-R3** | 1,177 / —<br>GBDT srl | **0,8994** / 0,7994 | **1,0408** / **0,9478** | 1,0161 / **0,7830** | 1,3823 / 1,1732<br>`tabpfn_history` | `tabpfn_history` 41,28%<br>`tabm_history` 28,26%<br>`rbf_raw` 18,96%<br>`tabpfn_raw` 11,51%<br>Холт (3)<br>локальный тренд, блок 4, доля 100% с учётом разногласия моделей |
-| **XJTU-RW** | **0,607** / —<br>TabPFN raw | **0,6854** / **0,5182** | 0,7003 / 0,6385 | 0,8913 / 0,6889 | 0,7589 / **0,6377**<br>`rbf_raw` | `tabm_raw` 32,63%<br>`ridge_0.1` 25,6%<br>`tabpfn_history` 21,44%<br>`rbf_raw` 20,33%<br>EMA с поправкой на запаздывание (4)<br>медиана компонент, доля до 75% (все циклы) |
-| **XJTU-satellite** | 0,926 / —<br>TabPFN history | **1,2017** / **1,0263** | **0,8108** / **0,6841** | 1,3776 / 1,1650 | 0,9381 / 0,7795<br>`additive_charge_gp` | `additive_charge_gp` 73%<br>`cnn_cbam_transformer` 27%<br>Холт (8)<br>локальный тренд, блок 32, доля 50% на каждом цикле |
-| **TJU-1** | **0,655** / —<br>TabPFN raw | **0,7026** / **0,6607** | 0,6651 / **0,6556** | 0,7949 / 0,7166 | 0,9497 / 0,8722<br>`cnn_transformer` | `tabpfn_raw` 33,25%<br>`histgb_l31` 24,21%<br>`spline_trend` 15,42%<br>`catboost_d6` 14,88%<br>`tabpfn_history` 12,24%<br>tabpfn_raw, доля до 75% (высокий SoH) |
-| **TJU-2** | 0,363 / —<br>TabPFN srl | **0,4466** / **0,4075** | **0,3232** / **0,3421** | 0,5323 / 0,4550 | 0,4809 / 0,4659<br>`spline_trend` | `pi_rbf_trend` 35,77%<br>`histgb_l7` 30,14%<br>`tabpfn_history` 19,17%<br>`tabm_history` 14,93%<br>Холт (3)<br>tabpfn_history, доля до 25% (высокий SoH) |
-| **TJU-3** | 1,119 / —<br>GBDT raw | **0,4665** / **0,4911** | **1,1173** / **1,3099** | 0,4902 / 0,5076 | 1,1535 / 1,3405<br>`gru` | `gru` 31,73%<br>`tabpfn_history` 26,55%<br>`tabpfn_raw` 15,97%<br>`kan` 13,62%<br>`transformer` 12,13%<br>EMA с поправкой на запаздывание (12)<br>медиана компонент, доля до 50% (все циклы) |
-| **HUST** | 2,059 / —<br>GBDT history | **1,9666** / **1,3550** | **1,6260** / **1,2523** | 2,3402 / 1,7768 | 2,0300 / 1,6013<br>`kan` | `tabm_history` 53,49%<br>`tabpfn_raw` 16,25%<br>`spline_trend` 15,54%<br>`tabpfn_history` 14,73%<br>Холт (8)<br>Фильтр износа и восстановления<br>медиана компонент, доля до 25% (все циклы) |
-| **MIT** | 0,178 / —<br>TabPFN history | **0,2430** / **0,1397** | **0,1710** / **0,1107** | 0,2848 / 0,1573 | 0,2042 / 0,1196<br>`tabpfn_raw` | `tabpfn_raw` 64%<br>`tabpfn_history` 25%<br>`cnn_cbam_transformer` 7%<br>`gru` 2%<br>`spline_trend` 2%<br>EMA с поправкой на запаздывание (4, только при снижении)<br>локальный тренд, блок 12, доля 100% с учётом разногласия моделей |
-| **Итого** | 0,8668 / — | **1,3719** / **0,8006** | **0,8341** / **0,7451** | 1,6274 / 1,0111 | 1,0269 / 0,9005 | — |
+| **XJTU-2C** | **0.830** / —<br>GBDT history | **0.3879** / **0.3060** | 1.0201 / **0.8823** | 0.4759 / 0.3548 | 1.0847 / 0.9279<br>`tabpfn_history` | `tabpfn_history` 49.34%<br>`tabpfn_raw` 21.45%<br>`pi_rbf_trend` 15.27%<br>`catboost_d6` 11.66%<br>`histgb_l31` 2.28%<br>Wear and recovery filter |
+| **XJTU-3C** | **0.780** / —<br>TabPFN raw | **1.2326** / **0.9407** | 0.9856 / **0.8082** | 1.3726 / 1.0897 | 1.6086 / 1.3926<br>`cnn_cbam_transformer` | `tabpfn_history` 41%<br>`cnn_cbam_transformer` 30%<br>`tabpfn_raw` 14%<br>`histgb_l7` 10%<br>`rbf_trend` 5% |
+| **XJTU-R2.5** | 0.841 / —<br>GBDT raw | **0.8709** / **0.6008** | 0.7144 / **0.5641** | 0.9507 / 0.7453 | **0.7048** / 0.5951<br>`cnn_transformer` | `cnn_cbam_transformer` 29%<br>`cnn_transformer` 22%<br>`tabpfn_history` 21%<br>`transformer` 16%<br>`spline_trend` 12%<br>tabpfn_history, weight up to 50% (high SoH) |
+| **XJTU-R3** | 1.177 / —<br>GBDT srl | **0.8994** / 0.7994 | **1.0408** / **0.9478** | 1.0161 / **0.7830** | 1.3823 / 1.1732<br>`tabpfn_history` | `tabpfn_history` 41.28%<br>`tabm_history` 28.26%<br>`rbf_raw` 18.96%<br>`tabpfn_raw` 11.51%<br>Holt (3)<br>local trend, block 4, weight 100% adjusted for model disagreement |
+| **XJTU-RW** | **0.607** / —<br>TabPFN raw | **0.6854** / **0.5182** | 0.7003 / 0.6385 | 0.8913 / 0.6889 | 0.7589 / **0.6377**<br>`rbf_raw` | `tabm_raw` 32.63%<br>`ridge_0.1` 25.6%<br>`tabpfn_history` 21.44%<br>`rbf_raw` 20.33%<br>EMA with lag correction (4)<br>component median, weight up to 75% (all cycles) |
+| **XJTU-satellite** | 0.926 / —<br>TabPFN history | **1.2017** / **1.0263** | **0.8108** / **0.6841** | 1.3776 / 1.1650 | 0.9381 / 0.7795<br>`additive_charge_gp` | `additive_charge_gp` 73%<br>`cnn_cbam_transformer` 27%<br>Holt (8)<br>local trend, block 32, weight 50% each cycle |
+| **TJU-1** | **0.655** / —<br>TabPFN raw | **0.7026** / **0.6607** | 0.6651 / **0.6556** | 0.7949 / 0.7166 | 0.9497 / 0.8722<br>`cnn_transformer` | `tabpfn_raw` 33.25%<br>`histgb_l31` 24.21%<br>`spline_trend` 15.42%<br>`catboost_d6` 14.88%<br>`tabpfn_history` 12.24%<br>tabpfn_raw, weight up to 75% (high SoH) |
+| **TJU-2** | 0.363 / —<br>TabPFN srl | **0.4466** / **0.4075** | **0.3232** / **0.3421** | 0.5323 / 0.4550 | 0.4809 / 0.4659<br>`spline_trend` | `pi_rbf_trend` 35.77%<br>`histgb_l7` 30.14%<br>`tabpfn_history` 19.17%<br>`tabm_history` 14.93%<br>Holt (3)<br>tabpfn_history, weight up to 25% (high SoH) |
+| **TJU-3** | 1.119 / —<br>GBDT raw | **0.4665** / **0.4911** | **1.1173** / **1.3099** | 0.4902 / 0.5076 | 1.1535 / 1.3405<br>`gru` | `gru` 31.73%<br>`tabpfn_history` 26.55%<br>`tabpfn_raw` 15.97%<br>`kan` 13.62%<br>`transformer` 12.13%<br>EMA with lag correction (12)<br>component median, weight up to 50% (all cycles) |
+| **HUST** | 2.059 / —<br>GBDT history | **1.9666** / **1.3550** | **1.6260** / **1.2523** | 2.3402 / 1.7768 | 2.0300 / 1.6013<br>`kan` | `tabm_history` 53.49%<br>`tabpfn_raw` 16.25%<br>`spline_trend` 15.54%<br>`tabpfn_history` 14.73%<br>Holt (8)<br>Wear and recovery filter<br>component median, weight up to 25% (all cycles) |
+| **MIT** | 0.178 / —<br>TabPFN history | **0.2430** / **0.1397** | **0.1710** / **0.1107** | 0.2848 / 0.1573 | 0.2042 / 0.1196<br>`tabpfn_raw` | `tabpfn_raw` 64%<br>`tabpfn_history` 25%<br>`cnn_cbam_transformer` 7%<br>`gru` 2%<br>`spline_trend` 2%<br>EMA with lag correction (4, on declines only)<br>local trend, block 12, weight 100% adjusted for model disagreement |
+| **Overall** | 0.8668 / — | **1.3719** / **0.8006** | **0.8341** / **0.7451** | 1.6274 / 1.0111 | 1.0269 / 0.9005 | — |
 
 </details>
 
-Базовые веса ансамбля из пяти или менее моделей подбирали на трёх валидационных разбиениях по батареям. В протоколе Peng дополнительно проверили условные веса и фильтр, который использует историю до текущего цикла. В столбце состава сначала указаны веса базовых моделей, затем поправка, если её применяли. [Базовые веса](processed_results/peng_cnn_blend/plans.json) · [Выбор по валидации](processed_results/peng_online_selection/README.md#как-выбирали-модели) · [Итоговые параметры](processed_results/peng_online_selection/plans.json)
+Three validation splits by cell determine the weights of up to five models. The Peng experiments also test conditional weights and a causal filter. Each recipe lists base weights followed by any correction. [Base weights](processed_results/peng_cnn_blend/plans.json) · [Selection](processed_results/peng_online_selection/README.md) · [Final parameters](processed_results/peng_online_selection/plans.json)
 
-### Когда можно оценить SoH в режиме online
+### When can the model estimate SoH?
 
-У Peng, Liu, Wang и Zhao для оценки текущего цикла нужны признаки его зарядки. В опытах Yohannes до заряда используем семь признаков последней завершённой зарядки и историю до неё. После заряда доступны признаки текущей зарядки. Этот режим также охватывает первую запись батареи. [Признаки и разбиения Yohannes](processed_results/yohannes_chemistries/README.md#когда-можно-дать-прогноз)
+The Peng, Liu, Wang and Zhao protocols use the current charge. Before charging, the Yohannes variant uses seven features from the last completed charge and the history up to that point. After charging, it uses the current record and can also score the first cycle. [Features and splits](processed_results/yohannes_chemistries/README.md)
 
-### Другие исследования
+### Other studies
 
-В online-сравнении по протоколам Liu и Wang использованы одни и те же тестовые циклы (66 751). Для каждого протокола указаны ошибки на валидации и тесте и состав ансамбля. [Условия сравнения](BENCHMARKS.md#что-совпадает-с-протоколами-статей) · [Источники опубликованных чисел](processed_results/selections/published_article_metrics.csv)
+The Liu and Wang online comparisons use the same 66 751 test cycles. [Protocol alignment](BENCHMARKS.md#protocol-alignment) · [Published scores](processed_results/selections/published_article_metrics.csv)
 
 <a id="liu-online"></a>
 
 #### Online · Liu · PIKAN
 
 <details>
-<summary>Метрики и составы ансамблей по группам (11)</summary>
+<summary>Scores and ensemble weights by group (11)</summary>
 
-В доступной журнальной версии абсолютные RMSE и MAPE для этих групп подтвердить не удалось. Отдельная таблица 7.1 репозитория авторов приведена в архивной сверке. [Страница статьи](https://doi.org/10.1016/j.est.2026.120860)
+We could not verify absolute RMSE and MAPE for these groups in the journal article. The archival analysis covers Table 7.1 of the authors' repository. [Article](https://doi.org/10.1016/j.est.2026.120860)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU_B1** | —<br>PIKAN | **0,3920** / **0,3082** | **1,0220** / **0,8836** | 0,4759 / 0,3548 | 1,0677 / 0,9075<br>`tabpfn_history` | `tabpfn_history` 49,34%<br>`tabpfn_raw` 21,45%<br>`pi_rbf_trend` 15,27%<br>`catboost_d6` 11,66%<br>`histgb_l31` 2,28% |
-| **XJTU_B2** | —<br>PIKAN | **1,3462** / **1,0304** | **0,6746** / **0,5827** | 1,3726 / 1,0897 | 1,4674 / 1,2887<br>`cnn_cbam_transformer` | `tabpfn_history` 39,88%<br>`wang_60x3_data` 21,61%<br>`histgb_l7` 20,39%<br>`tabpfn_raw` 13,84%<br>`rbf_trend` 4,28% |
-| **XJTU_B3** | —<br>PIKAN | **0,9390** / **0,7033** | 0,7916 / 0,6455 | 0,9507 / 0,7453 | **0,7003** / **0,5850**<br>`cnn_transformer` | `Transformer (ширина 140)` 46,15%<br>`tabm_history` 24,55%<br>`spline_trend` 15,63%<br>`tabpfn_history` 13,67% |
-| **XJTU_B4** | —<br>PIKAN | **0,9216** / 0,8051 | **1,0363** / **0,9454** | 1,0161 / **0,7830** | 1,3429 / 1,1459<br>`tabpfn_history` | `tabpfn_history` 41,28%<br>`tabm_history` 28,26%<br>`rbf_raw` 18,96%<br>`tabpfn_raw` 11,51% |
-| **XJTU_B5** | —<br>PIKAN | **0,7197** / **0,5570** | **0,6870** / 0,6449 | 0,8913 / 0,6889 | 0,6871 / **0,5843**<br>`rbf_raw` | `tabm_raw` 32,63%<br>`ridge_0.1` 25,6%<br>`tabpfn_history` 21,44%<br>`rbf_raw` 20,33% |
-| **XJTU_B6** | —<br>PIKAN | 1,7059 / 1,3863 | **0,7776** / **0,6416** | **1,3776** / **1,1650** | 0,8625 / 0,7645<br>`additive_charge_gp` | `tabpfn_raw` 28,87%<br>`tabm_raw` 26,89%<br>`histgb_l7` 24,76%<br>`LSTM (ширина 132)` 19,48% |
-| **TJU_B1** | —<br>PIKAN | **0,7053** / **0,6647** | **0,6631** / **0,6705** | 0,7949 / 0,7166 | 0,8940 / 0,8308<br>`cnn_transformer` | `tabpfn_raw` 33,25%<br>`histgb_l31` 24,21%<br>`spline_trend` 15,42%<br>`catboost_d6` 14,88%<br>`tabpfn_history` 12,24% |
-| **TJU_B2** | —<br>PIKAN | **0,4535** / **0,4124** | **0,3293** / **0,3487** | 0,5323 / 0,4550 | 0,4812 / 0,4687<br>`spline_trend` | `pi_rbf_trend` 35,77%<br>`histgb_l7` 30,14%<br>`tabpfn_history` 19,17%<br>`tabm_history` 14,93% |
-| **TJU_B3** | —<br>PIKAN | **0,4718** / **0,4990** | **1,1066** / **1,3061** | 0,4902 / 0,5076 | 1,1610 / 1,3564<br>`gru` | `GRU (ширина 73)` 31,73%<br>`tabpfn_history` 26,55%<br>`tabpfn_raw` 15,97%<br>`KAN (ширина 11)` 13,62%<br>`Transformer (ширина 96)` 12,13% |
-| **HUST** | —<br>PIKAN | **2,0001** / **1,3849** | **1,6472** / **1,2640** | 2,3402 / 1,7768 | 2,0112 / 1,5905<br>`kan` | `tabm_history` 53,49%<br>`tabpfn_raw` 16,25%<br>`spline_trend` 15,54%<br>`tabpfn_history` 14,73% |
-| **MIT** | —<br>PIKAN | **0,2579** / **0,1446** | **0,1591** / **0,1066** | 0,2848 / 0,1573 | 0,1698 / 0,1097<br>`tabpfn_raw` | `tabpfn_raw` 58,87%<br>`tabpfn_history` 32,65%<br>`spline_trend` 6,17%<br>`GRU (ширина 106)` 2,26%<br>`histgb_trend` 0,05% |
-| **Итого** | — | **1,4067** / **0,8260** | **0,8086** / **0,7309** | 1,6274 / 1,0111 | 0,9859 / 0,8756 | — |
+| **XJTU_B1** | —<br>PIKAN | **0.3920** / **0.3082** | **1.0220** / **0.8836** | 0.4759 / 0.3548 | 1.0677 / 0.9075<br>`tabpfn_history` | `tabpfn_history` 49.34%<br>`tabpfn_raw` 21.45%<br>`pi_rbf_trend` 15.27%<br>`catboost_d6` 11.66%<br>`histgb_l31` 2.28% |
+| **XJTU_B2** | —<br>PIKAN | **1.3462** / **1.0304** | **0.6746** / **0.5827** | 1.3726 / 1.0897 | 1.4674 / 1.2887<br>`cnn_cbam_transformer` | `tabpfn_history` 39.88%<br>`wang_60x3_data` 21.61%<br>`histgb_l7` 20.39%<br>`tabpfn_raw` 13.84%<br>`rbf_trend` 4.28% |
+| **XJTU_B3** | —<br>PIKAN | **0.9390** / **0.7033** | 0.7916 / 0.6455 | 0.9507 / 0.7453 | **0.7003** / **0.5850**<br>`cnn_transformer` | `Transformer (width 140)` 46.15%<br>`tabm_history` 24.55%<br>`spline_trend` 15.63%<br>`tabpfn_history` 13.67% |
+| **XJTU_B4** | —<br>PIKAN | **0.9216** / 0.8051 | **1.0363** / **0.9454** | 1.0161 / **0.7830** | 1.3429 / 1.1459<br>`tabpfn_history` | `tabpfn_history` 41.28%<br>`tabm_history` 28.26%<br>`rbf_raw` 18.96%<br>`tabpfn_raw` 11.51% |
+| **XJTU_B5** | —<br>PIKAN | **0.7197** / **0.5570** | **0.6870** / 0.6449 | 0.8913 / 0.6889 | 0.6871 / **0.5843**<br>`rbf_raw` | `tabm_raw` 32.63%<br>`ridge_0.1` 25.6%<br>`tabpfn_history` 21.44%<br>`rbf_raw` 20.33% |
+| **XJTU_B6** | —<br>PIKAN | 1.7059 / 1.3863 | **0.7776** / **0.6416** | **1.3776** / **1.1650** | 0.8625 / 0.7645<br>`additive_charge_gp` | `tabpfn_raw` 28.87%<br>`tabm_raw` 26.89%<br>`histgb_l7` 24.76%<br>`LSTM (width 132)` 19.48% |
+| **TJU_B1** | —<br>PIKAN | **0.7053** / **0.6647** | **0.6631** / **0.6705** | 0.7949 / 0.7166 | 0.8940 / 0.8308<br>`cnn_transformer` | `tabpfn_raw` 33.25%<br>`histgb_l31` 24.21%<br>`spline_trend` 15.42%<br>`catboost_d6` 14.88%<br>`tabpfn_history` 12.24% |
+| **TJU_B2** | —<br>PIKAN | **0.4535** / **0.4124** | **0.3293** / **0.3487** | 0.5323 / 0.4550 | 0.4812 / 0.4687<br>`spline_trend` | `pi_rbf_trend` 35.77%<br>`histgb_l7` 30.14%<br>`tabpfn_history` 19.17%<br>`tabm_history` 14.93% |
+| **TJU_B3** | —<br>PIKAN | **0.4718** / **0.4990** | **1.1066** / **1.3061** | 0.4902 / 0.5076 | 1.1610 / 1.3564<br>`gru` | `GRU (width 73)` 31.73%<br>`tabpfn_history` 26.55%<br>`tabpfn_raw` 15.97%<br>`KAN (width 11)` 13.62%<br>`Transformer (width 96)` 12.13% |
+| **HUST** | —<br>PIKAN | **2.0001** / **1.3849** | **1.6472** / **1.2640** | 2.3402 / 1.7768 | 2.0112 / 1.5905<br>`kan` | `tabm_history` 53.49%<br>`tabpfn_raw` 16.25%<br>`spline_trend` 15.54%<br>`tabpfn_history` 14.73% |
+| **MIT** | —<br>PIKAN | **0.2579** / **0.1446** | **0.1591** / **0.1066** | 0.2848 / 0.1573 | 0.1698 / 0.1097<br>`tabpfn_raw` | `tabpfn_raw` 58.87%<br>`tabpfn_history` 32.65%<br>`spline_trend` 6.17%<br>`GRU (width 106)` 2.26%<br>`histgb_trend` 0.05% |
+| **Overall** | — | **1.4067** / **0.8260** | **0.8086** / **0.7309** | 1.6274 / 1.0111 | 0.9859 / 0.8756 | — |
 
 </details>
 
@@ -410,24 +247,24 @@ Peng выделил минимальную тестовую RMSE среди во
 #### Online · Wang · PINN4SOH
 
 <details>
-<summary>Метрики и составы ансамблей по группам (11)</summary>
+<summary>Scores and ensemble weights by group (11)</summary>
 
-Опубликован режим offline. В этой online-сверке ReCharge оценивается на пересечении циклов по стандартному MAPE. [Таблица 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) MAPE 0,87% опубликована как общий показатель по тестовым батареям. В сводке ReCharge тестовые ошибки усредняются с равным весом 11 групп. Общая RMSE в аннотации не приведена. [Аннотация](https://doi.org/10.1038/s41467-024-48779-z)
+The paper reports offline scores. This online comparison uses matched cycles and standard MAPE. [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) The abstract reports 0.87% MAPE across test cells and no overall RMSE. The ReCharge summary gives each of eleven groups equal weight. [Abstract](https://doi.org/10.1038/s41467-024-48779-z)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU_B1** | 0,94 / 0,70 (справочно)<br>PINN4SOH | **0,3920** / **0,3082** | **1,0220** / **0,8836** | 0,4759 / 0,3548 | 1,0677 / 0,9075<br>`tabpfn_history` | `tabpfn_history` 49,34%<br>`tabpfn_raw` 21,45%<br>`pi_rbf_trend` 15,27%<br>`catboost_d6` 11,66%<br>`histgb_l31` 2,28% |
-| **XJTU_B2** | 1,22 / 1,13 (справочно)<br>PINN4SOH | **1,3462** / **1,0304** | **0,6746** / **0,5827** | 1,3726 / 1,0897 | 1,4674 / 1,2887<br>`cnn_cbam_transformer` | `tabpfn_history` 39,88%<br>`wang_60x3_data` 21,61%<br>`histgb_l7` 20,39%<br>`tabpfn_raw` 13,84%<br>`rbf_trend` 4,28% |
-| **XJTU_B3** | 1,00 / 0,86 (справочно)<br>PINN4SOH | **0,9390** / **0,7033** | 0,7916 / 0,6455 | 0,9507 / 0,7453 | **0,7003** / **0,5850**<br>`cnn_transformer` | `Transformer (ширина 140)` 46,15%<br>`tabm_history` 24,55%<br>`spline_trend` 15,63%<br>`tabpfn_history` 13,67% |
-| **XJTU_B4** | 1,05 / 0,71 (справочно)<br>PINN4SOH | **0,9216** / 0,8051 | **1,0363** / **0,9454** | 1,0161 / **0,7830** | 1,3429 / 1,1459<br>`tabpfn_history` | `tabpfn_history` 41,28%<br>`tabm_history` 28,26%<br>`rbf_raw` 18,96%<br>`tabpfn_raw` 11,51% |
-| **XJTU_B5** | 1,35 / 1,05 (справочно)<br>PINN4SOH | **0,7197** / **0,5570** | **0,6870** / 0,6449 | 0,8913 / 0,6889 | 0,6871 / **0,5843**<br>`rbf_raw` | `tabm_raw` 32,63%<br>`ridge_0.1` 25,6%<br>`tabpfn_history` 21,44%<br>`rbf_raw` 20,33% |
-| **XJTU_B6** | 0,97 / 0,63 (справочно)<br>PINN4SOH | 1,7059 / 1,3863 | **0,7776** / **0,6416** | **1,3776** / **1,1650** | 0,8625 / 0,7645<br>`additive_charge_gp` | `tabpfn_raw` 28,87%<br>`tabm_raw` 26,89%<br>`histgb_l7` 24,76%<br>`LSTM (ширина 132)` 19,48% |
-| **TJU_B1** | 1,58 / 1,64 (справочно)<br>PINN4SOH | **0,7053** / **0,6647** | **0,6631** / **0,6705** | 0,7949 / 0,7166 | 0,8940 / 0,8308<br>`cnn_transformer` | `tabpfn_raw` 33,25%<br>`histgb_l31` 24,21%<br>`spline_trend` 15,42%<br>`catboost_d6` 14,88%<br>`tabpfn_history` 12,24% |
-| **TJU_B2** | 1,32 / 1,19 (справочно)<br>PINN4SOH | **0,4535** / **0,4124** | **0,3293** / **0,3487** | 0,5323 / 0,4550 | 0,4812 / 0,4687<br>`spline_trend` | `pi_rbf_trend` 35,77%<br>`histgb_l7` 30,14%<br>`tabpfn_history` 19,17%<br>`tabm_history` 14,93% |
-| **TJU_B3** | 0,79 / 0,80 (справочно)<br>PINN4SOH | **0,4718** / **0,4990** | **1,1066** / **1,3061** | 0,4902 / 0,5076 | 1,1610 / 1,3564<br>`gru` | `GRU (ширина 73)` 31,73%<br>`tabpfn_history` 26,55%<br>`tabpfn_raw` 15,97%<br>`KAN (ширина 11)` 13,62%<br>`Transformer (ширина 96)` 12,13% |
-| **HUST** | 0,87 / 0,78 (справочно)<br>PINN4SOH | **2,0001** / **1,3849** | **1,6472** / **1,2640** | 2,3402 / 1,7768 | 2,0112 / 1,5905<br>`kan` | `tabm_history` 53,49%<br>`tabpfn_raw` 16,25%<br>`spline_trend` 15,54%<br>`tabpfn_history` 14,73% |
-| **MIT** | 0,74 / 0,65 (справочно)<br>PINN4SOH | **0,2579** / **0,1446** | **0,1591** / **0,1066** | 0,2848 / 0,1573 | 0,1698 / 0,1097<br>`tabpfn_raw` | `tabpfn_raw` 58,87%<br>`tabpfn_history` 32,65%<br>`spline_trend` 6,17%<br>`GRU (ширина 106)` 2,26%<br>`histgb_trend` 0,05% |
-| **Итого** | — / 0,87 (справочно) | **1,4067** / **0,8260** | **0,8086** / **0,7309** | 1,6274 / 1,0111 | 0,9859 / 0,8756 | — |
+| **XJTU_B1** | 0.94 / 0.70 (reference only)<br>PINN4SOH | **0.3920** / **0.3082** | **1.0220** / **0.8836** | 0.4759 / 0.3548 | 1.0677 / 0.9075<br>`tabpfn_history` | `tabpfn_history` 49.34%<br>`tabpfn_raw` 21.45%<br>`pi_rbf_trend` 15.27%<br>`catboost_d6` 11.66%<br>`histgb_l31` 2.28% |
+| **XJTU_B2** | 1.22 / 1.13 (reference only)<br>PINN4SOH | **1.3462** / **1.0304** | **0.6746** / **0.5827** | 1.3726 / 1.0897 | 1.4674 / 1.2887<br>`cnn_cbam_transformer` | `tabpfn_history` 39.88%<br>`wang_60x3_data` 21.61%<br>`histgb_l7` 20.39%<br>`tabpfn_raw` 13.84%<br>`rbf_trend` 4.28% |
+| **XJTU_B3** | 1.00 / 0.86 (reference only)<br>PINN4SOH | **0.9390** / **0.7033** | 0.7916 / 0.6455 | 0.9507 / 0.7453 | **0.7003** / **0.5850**<br>`cnn_transformer` | `Transformer (width 140)` 46.15%<br>`tabm_history` 24.55%<br>`spline_trend` 15.63%<br>`tabpfn_history` 13.67% |
+| **XJTU_B4** | 1.05 / 0.71 (reference only)<br>PINN4SOH | **0.9216** / 0.8051 | **1.0363** / **0.9454** | 1.0161 / **0.7830** | 1.3429 / 1.1459<br>`tabpfn_history` | `tabpfn_history` 41.28%<br>`tabm_history` 28.26%<br>`rbf_raw` 18.96%<br>`tabpfn_raw` 11.51% |
+| **XJTU_B5** | 1.35 / 1.05 (reference only)<br>PINN4SOH | **0.7197** / **0.5570** | **0.6870** / 0.6449 | 0.8913 / 0.6889 | 0.6871 / **0.5843**<br>`rbf_raw` | `tabm_raw` 32.63%<br>`ridge_0.1` 25.6%<br>`tabpfn_history` 21.44%<br>`rbf_raw` 20.33% |
+| **XJTU_B6** | 0.97 / 0.63 (reference only)<br>PINN4SOH | 1.7059 / 1.3863 | **0.7776** / **0.6416** | **1.3776** / **1.1650** | 0.8625 / 0.7645<br>`additive_charge_gp` | `tabpfn_raw` 28.87%<br>`tabm_raw` 26.89%<br>`histgb_l7` 24.76%<br>`LSTM (width 132)` 19.48% |
+| **TJU_B1** | 1.58 / 1.64 (reference only)<br>PINN4SOH | **0.7053** / **0.6647** | **0.6631** / **0.6705** | 0.7949 / 0.7166 | 0.8940 / 0.8308<br>`cnn_transformer` | `tabpfn_raw` 33.25%<br>`histgb_l31` 24.21%<br>`spline_trend` 15.42%<br>`catboost_d6` 14.88%<br>`tabpfn_history` 12.24% |
+| **TJU_B2** | 1.32 / 1.19 (reference only)<br>PINN4SOH | **0.4535** / **0.4124** | **0.3293** / **0.3487** | 0.5323 / 0.4550 | 0.4812 / 0.4687<br>`spline_trend` | `pi_rbf_trend` 35.77%<br>`histgb_l7` 30.14%<br>`tabpfn_history` 19.17%<br>`tabm_history` 14.93% |
+| **TJU_B3** | 0.79 / 0.80 (reference only)<br>PINN4SOH | **0.4718** / **0.4990** | **1.1066** / **1.3061** | 0.4902 / 0.5076 | 1.1610 / 1.3564<br>`gru` | `GRU (width 73)` 31.73%<br>`tabpfn_history` 26.55%<br>`tabpfn_raw` 15.97%<br>`KAN (width 11)` 13.62%<br>`Transformer (width 96)` 12.13% |
+| **HUST** | 0.87 / 0.78 (reference only)<br>PINN4SOH | **2.0001** / **1.3849** | **1.6472** / **1.2640** | 2.3402 / 1.7768 | 2.0112 / 1.5905<br>`kan` | `tabm_history` 53.49%<br>`tabpfn_raw` 16.25%<br>`spline_trend` 15.54%<br>`tabpfn_history` 14.73% |
+| **MIT** | 0.74 / 0.65 (reference only)<br>PINN4SOH | **0.2579** / **0.1446** | **0.1591** / **0.1066** | 0.2848 / 0.1573 | 0.1698 / 0.1097<br>`tabpfn_raw` | `tabpfn_raw` 58.87%<br>`tabpfn_history` 32.65%<br>`spline_trend` 6.17%<br>`GRU (width 106)` 2.26%<br>`histgb_trend` 0.05% |
+| **Overall** | — / 0.87 (reference only) | **1.4067** / **0.8260** | **0.8086** / **0.7309** | 1.6274 / 1.0111 | 0.9859 / 0.8756 | — |
 
 </details>
 
@@ -435,66 +272,66 @@ Peng выделил минимальную тестовую RMSE среди во
 
 #### Online · Zhao · PGKAN
 
-В XJTU и TJU вес прогноза Ridge с поправкой HistGB составил 20%, в MIT и HUST — 0%. Ridge оценивает возрастной тренд, а HistGB предсказывает поправку по признакам зарядки. Вес их общего прогноза подбирали на валидации. [Сравнение с предыдущим ансамблем и отдельным кандидатом](processed_results/pgkan_age_residual/README.md)
+Ridge fits an age trend and HistGB predicts its residual from charge features. Validation gave this combined prediction 20% weight on XJTU and TJU, and zero on MIT and HUST. [Ablation](processed_results/pgkan_age_residual/README.md)
 
 <details>
-<summary>Метрики и составы ансамблей по группам (4)</summary>
+<summary>Scores and ensemble weights by group (4)</summary>
 
-Точные абсолютные значения для четырёх групп не указаны числом на рис. 5 и на рис. S1 приложения. В аннотации приведён относительный выигрыш MAPE. [Рис. 5](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-gr5_lrg.jpg)
+Figures 5 and S1 do not give exact absolute scores for these four groups. The abstract reports a relative MAPE reduction. [Figure 5](https://ars.els-cdn.com/content/image/1-s2.0-S2352152X26044324-gr5_lrg.jpg)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU** | —<br>PGKAN | **1,5612** / **1,2304** | **1,0035** / **0,8735** | 1,6585 / 1,2848 | 1,0560 / 0,9293<br>`histgb` | `histgb` 43,68%<br>`PI-KAN (ширина 8)` 29,12%<br>`сплайновый Ridge + HistGB по остаткам` 20%<br>`KAN (ширина 21)` 7,2% |
-| **TJU** | —<br>PGKAN | **0,7725** / **0,7069** | **0,8265** / **0,8737** | 0,8002 / 0,7408 | 0,8629 / 0,8895<br>`histgb` | `histgb` 68,99%<br>`сплайновый Ridge + HistGB по остаткам` 20%<br>`ridge` 9,41%<br>`kan_24x2_data` 1,6% |
-| **MIT** | —<br>PGKAN | 0,4127 / **0,2288** | 0,2573 / 0,2154 | **0,4087** / 0,2514 | **0,2504** / **0,1978**<br>`histgb` | `histgb` 58,56%<br>`LSTM (ширина 91)` 37,44%<br>`KAN (ширина 11)` 4% |
-| **HUST** | —<br>PGKAN | **1,9625** / **1,4170** | **1,6340** / **1,2518** | 2,2409 / 1,6576 | 1,9899 / 1,5775<br>`kan (ширина 21)` | `histgb` 45,57%<br>`LSTM (ширина 91)` 38,82%<br>`ridge` 12,61%<br>`KAN (ширина 21)` 3% |
-| **Итого** | — | **1,4370** / **0,9239** | **0,9303** / **0,8036** | 1,6185 / 1,0486 | 1,0398 / 0,8985 | — |
+| **XJTU** | —<br>PGKAN | **1.5612** / **1.2304** | **1.0035** / **0.8735** | 1.6585 / 1.2848 | 1.0560 / 0.9293<br>`histgb` | `histgb` 43.68%<br>`PI-KAN (width 8)` 29.12%<br>`spline Ridge + HistGB on residuals` 20%<br>`KAN (width 21)` 7.2% |
+| **TJU** | —<br>PGKAN | **0.7725** / **0.7069** | **0.8265** / **0.8737** | 0.8002 / 0.7408 | 0.8629 / 0.8895<br>`histgb` | `histgb` 68.99%<br>`spline Ridge + HistGB on residuals` 20%<br>`ridge` 9.41%<br>`kan_24x2_data` 1.6% |
+| **MIT** | —<br>PGKAN | 0.4127 / **0.2288** | 0.2573 / 0.2154 | **0.4087** / 0.2514 | **0.2504** / **0.1978**<br>`histgb` | `histgb` 58.56%<br>`LSTM (width 91)` 37.44%<br>`KAN (width 11)` 4% |
+| **HUST** | —<br>PGKAN | **1.9625** / **1.4170** | **1.6340** / **1.2518** | 2.2409 / 1.6576 | 1.9899 / 1.5775<br>`kan (width 21)` | `histgb` 45.57%<br>`LSTM (width 91)` 38.82%<br>`ridge` 12.61%<br>`KAN (width 21)` 3% |
+| **Overall** | — | **1.4370** / **0.9239** | **0.9303** / **0.8036** | 1.6185 / 1.0486 | 1.0398 / 0.8985 | — |
 
 </details>
 
 <a id="yohannes-online-before-charge"></a>
 
-#### Online · Yohannes · PI-EKAN, до заряда
+#### Online · Yohannes · PI-EKAN, before charging
 
 <details>
-<summary>Метрики и составы ансамблей по группам (8)</summary>
+<summary>Scores and ensemble weights by group (8)</summary>
 
-В S4 признаки получены из текущей зарядки. Оценка до заряда использует предыдущую запись и пропускает первый цикл. [Приложение, табл. S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) Общий результат, напечатанный в S4: среднее по восьми датасетам. [Приложение, табл. S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
+Table S4 uses the current charge. Estimates before charging use the preceding record and omit the first cycle. [Supplementary Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) Table S4 reports the mean across eight datasets. [Supplementary Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU (NCM)** | 0,7148 / 0,5942 (справочно)<br>PI-EKAN | **0,7704** / 0,6220 | **1,6030** / **1,3479** | 0,7755 / **0,6207** | 1,6543 / 1,3882<br>`spline` | `spline` 96%<br>`ridge` 4% |
-| **TJU (NCA)** | 0,3365 / 0,2798 (справочно)<br>PI-EKAN | **0,1789** / **0,1618** | **1,9640** / **0,3653** | 0,2346 / 0,1893 | 3,6864 / 0,5569<br>`rbf` | `GRU (ширина 226)` 30,41%<br>`rbf` 28,07%<br>`spline` 18,47%<br>`MLP` 18,05%<br>`ridge` 5% |
-| **TJU (NCM_NCA)** | 0,3868 / 0,3890 (справочно)<br>PI-EKAN | **0,4187** / **0,2555** | 0,3967 / 0,3881 | 0,4395 / 0,3719 | **0,3133** / **0,3245**<br>`rbf` | `spline` 44,47%<br>`Transformer (ширина 68)` 24,36%<br>`IAW-PI-EKAN` 18,17%<br>`rbf` 13% |
-| **CALCE (LCO)** | 0,5969 / 0,5317 (справочно)<br>PI-EKAN | **0,7528** / **0,6055** | 0,6471 / 0,5751 | 0,8242 / 0,7267 | **0,5803** / **0,5263**<br>`gru (ширина 457)` | `MLP` 40,7%<br>`CatBoost` 36,1%<br>`ridge` 19,2%<br>`PI-KAN (ширина 29)` 4% |
-| **HNEI (NCM_LCO)** | 0,5357 / 0,4504 (справочно)<br>PI-EKAN | **0,3776** / **0,3662** | **0,7397** / **0,8126** | 0,4242 / 0,4048 | 1,1084 / 1,2008<br>`rbf` | `rbf` 56,42%<br>`CatBoost` 26,55%<br>`MLP` 8,21%<br>`ridge` 5,82%<br>`Transformer (ширина 68)` 3% |
-| **SNL (LFP)** | 0,7429 / 0,6707 (справочно)<br>PI-EKAN | 0,9870 / 0,9966 | 1,2003 / 1,1795 | 0,9870 / 0,9966 | 1,2003 / 1,1795<br>`spline` | `spline` 100% |
-| **NA-ion** | 0,1763 / 0,1614 (справочно)<br>PI-EKAN | 0,3423 / **0,2473** | 0,1545 / 0,1452 | **0,3407** / 0,2641 | **0,1540** / **0,1431**<br>`MLP` | `PI-MLP` 88,5%<br>`Transformer (ширина 48)` 4,75%<br>`MLP` 3%<br>`spline` 1,94%<br>`IAW-PI-EKAN` 1,81% |
-| **Stanford (NCA)** | 0,7457 / 0,6486 (справочно)<br>PI-EKAN | **0,6364** / **0,5080** | **0,5757** / **0,4654** | 0,7010 / 0,5472 | 0,7072 / 0,5662<br>`rbf` | `rbf` 73%<br>`LSTM (ширина 278)` 27% |
-| **Итого** | 0,5294 / 0,4657 (справочно) | **0,7853** / **0,6790** | **0,9101** / **0,6599** | 0,8016 / 0,7034 | 1,1755 / 0,7357 | — |
+| **XJTU (NCM)** | 0.7148 / 0.5942 (reference only)<br>PI-EKAN | **0.7704** / 0.6220 | **1.6030** / **1.3479** | 0.7755 / **0.6207** | 1.6543 / 1.3882<br>`spline` | `spline` 96%<br>`ridge` 4% |
+| **TJU (NCA)** | 0.3365 / 0.2798 (reference only)<br>PI-EKAN | **0.1789** / **0.1618** | **1.9640** / **0.3653** | 0.2346 / 0.1893 | 3.6864 / 0.5569<br>`rbf` | `GRU (width 226)` 30.41%<br>`rbf` 28.07%<br>`spline` 18.47%<br>`MLP` 18.05%<br>`ridge` 5% |
+| **TJU (NCM_NCA)** | 0.3868 / 0.3890 (reference only)<br>PI-EKAN | **0.4187** / **0.2555** | 0.3967 / 0.3881 | 0.4395 / 0.3719 | **0.3133** / **0.3245**<br>`rbf` | `spline` 44.47%<br>`Transformer (width 68)` 24.36%<br>`IAW-PI-EKAN` 18.17%<br>`rbf` 13% |
+| **CALCE (LCO)** | 0.5969 / 0.5317 (reference only)<br>PI-EKAN | **0.7528** / **0.6055** | 0.6471 / 0.5751 | 0.8242 / 0.7267 | **0.5803** / **0.5263**<br>`gru (width 457)` | `MLP` 40.7%<br>`CatBoost` 36.1%<br>`ridge` 19.2%<br>`PI-KAN (width 29)` 4% |
+| **HNEI (NCM_LCO)** | 0.5357 / 0.4504 (reference only)<br>PI-EKAN | **0.3776** / **0.3662** | **0.7397** / **0.8126** | 0.4242 / 0.4048 | 1.1084 / 1.2008<br>`rbf` | `rbf` 56.42%<br>`CatBoost` 26.55%<br>`MLP` 8.21%<br>`ridge` 5.82%<br>`Transformer (width 68)` 3% |
+| **SNL (LFP)** | 0.7429 / 0.6707 (reference only)<br>PI-EKAN | 0.9870 / 0.9966 | 1.2003 / 1.1795 | 0.9870 / 0.9966 | 1.2003 / 1.1795<br>`spline` | `spline` 100% |
+| **NA-ion** | 0.1763 / 0.1614 (reference only)<br>PI-EKAN | 0.3423 / **0.2473** | 0.1545 / 0.1452 | **0.3407** / 0.2641 | **0.1540** / **0.1431**<br>`MLP` | `PI-MLP` 88.5%<br>`Transformer (width 48)` 4.75%<br>`MLP` 3%<br>`spline` 1.94%<br>`IAW-PI-EKAN` 1.81% |
+| **Stanford (NCA)** | 0.7457 / 0.6486 (reference only)<br>PI-EKAN | **0.6364** / **0.5080** | **0.5757** / **0.4654** | 0.7010 / 0.5472 | 0.7072 / 0.5662<br>`rbf` | `rbf` 73%<br>`LSTM (width 278)` 27% |
+| **Overall** | 0.5294 / 0.4657 (reference only) | **0.7853** / **0.6790** | **0.9101** / **0.6599** | 0.8016 / 0.7034 | 1.1755 / 0.7357 | — |
 
 </details>
 
 <a id="yohannes-online-after-charge"></a>
 
-#### Online · Yohannes · PI-EKAN, после заряда
+#### Online · Yohannes · PI-EKAN, after charging
 
 <details>
-<summary>Метрики и составы ансамблей по группам (8)</summary>
+<summary>Scores and ensemble weights by group (8)</summary>
 
-Таблица S4 относится к исходному протоколу авторов. В режиме online используются другая нормировка и отбор признаков. [Приложение, табл. S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) Общий результат, напечатанный в S4: среднее по восьми датасетам. [Приложение, табл. S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
+Online normalization and feature selection differ from the original protocol in Table S4. [Supplementary Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) Table S4 reports the mean across eight datasets. [Supplementary Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU (NCM)** | 0,7148 / 0,5942 (справочно)<br>PI-EKAN | **0,6904** / **0,5568** | **1,4745** / **1,2650** | 0,6945 / 0,5569 | 1,5112 / 1,2952<br>`spline` | `spline` 97%<br>`ridge` 3% |
-| **TJU (NCA)** | 0,3365 / 0,2798 (справочно)<br>PI-EKAN | **0,1602** / **0,1469** | 1,9081 / 0,3594 | 0,2123 / 0,1819 | **1,3180** / **0,3376**<br>`MLP` | `GRU (ширина 226)` 32,18%<br>`rbf` 29,7%<br>`spline` 18,48%<br>`MLP` 17,64%<br>`Transformer (ширина 48)` 2% |
-| **TJU (NCM_NCA)** | 0,3868 / 0,3890 (справочно)<br>PI-EKAN | **0,4192** / **0,2523** | 0,3669 / 0,3594 | 0,4709 / 0,3213 | **0,1872** / **0,1850**<br>`spline` | `spline` 54,91%<br>`IAW-PI-EKAN` 21,35%<br>`Transformer (ширина 68)` 16,74%<br>`PI-KAN (ширина 257)` 7% |
-| **CALCE (LCO)** | 0,5969 / 0,5317 (справочно)<br>PI-EKAN | **0,6635** / **0,4923** | 0,5425 / 0,4485 | 0,7386 / 0,6297 | **0,4078** / **0,3534**<br>`CatBoost` | `MLP` 39,96%<br>`CatBoost` 34,04%<br>`ridge` 26% |
-| **HNEI (NCM_LCO)** | 0,5357 / 0,4504 (справочно)<br>PI-EKAN | **0,3435** / **0,3432** | **0,6130** / **0,6678** | 0,3962 / 0,3885 | 0,8714 / 0,9687<br>`rbf` | `rbf` 54,7%<br>`CatBoost` 28,18%<br>`PI-MLP` 8,2%<br>`ridge` 7,92%<br>`MLP` 1% |
-| **SNL (LFP)** | 0,7429 / 0,6707 (справочно)<br>PI-EKAN | 1,0007 / 1,0072 | 1,2012 / 1,1813 | 1,0007 / 1,0072 | 1,2012 / 1,1813<br>`spline` | `spline` 100% |
-| **NA-ion** | 0,1763 / 0,1614 (справочно)<br>PI-EKAN | **0,3373** / **0,2341** | 0,1571 / 0,1429 | 0,3403 / 0,2648 | **0,1379** / **0,1248**<br>`PI-MLP` | `MLP` 85,26%<br>`spline` 13%<br>`IAW-PI-EKAN` 1,74% |
-| **Stanford (NCA)** | 0,7457 / 0,6486 (справочно)<br>PI-EKAN | **0,6429** / **0,5178** | 0,5749 / 0,4631 | 0,6994 / 0,5519 | **0,4991** / **0,4191**<br>`PI-MLP` | `rbf` 73,72%<br>`LSTM (ширина 278)` 23,28%<br>`ridge` 3% |
-| **Итого** | 0,5294 / 0,4657 (справочно) | **0,7781** / **0,6665** | 0,8548 / 0,6109 | 0,7938 / 0,6905 | **0,7667** / **0,6081** | — |
+| **XJTU (NCM)** | 0.7148 / 0.5942 (reference only)<br>PI-EKAN | **0.6904** / **0.5568** | **1.4745** / **1.2650** | 0.6945 / 0.5569 | 1.5112 / 1.2952<br>`spline` | `spline` 97%<br>`ridge` 3% |
+| **TJU (NCA)** | 0.3365 / 0.2798 (reference only)<br>PI-EKAN | **0.1602** / **0.1469** | 1.9081 / 0.3594 | 0.2123 / 0.1819 | **1.3180** / **0.3376**<br>`MLP` | `GRU (width 226)` 32.18%<br>`rbf` 29.7%<br>`spline` 18.48%<br>`MLP` 17.64%<br>`Transformer (width 48)` 2% |
+| **TJU (NCM_NCA)** | 0.3868 / 0.3890 (reference only)<br>PI-EKAN | **0.4192** / **0.2523** | 0.3669 / 0.3594 | 0.4709 / 0.3213 | **0.1872** / **0.1850**<br>`spline` | `spline` 54.91%<br>`IAW-PI-EKAN` 21.35%<br>`Transformer (width 68)` 16.74%<br>`PI-KAN (width 257)` 7% |
+| **CALCE (LCO)** | 0.5969 / 0.5317 (reference only)<br>PI-EKAN | **0.6635** / **0.4923** | 0.5425 / 0.4485 | 0.7386 / 0.6297 | **0.4078** / **0.3534**<br>`CatBoost` | `MLP` 39.96%<br>`CatBoost` 34.04%<br>`ridge` 26% |
+| **HNEI (NCM_LCO)** | 0.5357 / 0.4504 (reference only)<br>PI-EKAN | **0.3435** / **0.3432** | **0.6130** / **0.6678** | 0.3962 / 0.3885 | 0.8714 / 0.9687<br>`rbf` | `rbf` 54.7%<br>`CatBoost` 28.18%<br>`PI-MLP` 8.2%<br>`ridge` 7.92%<br>`MLP` 1% |
+| **SNL (LFP)** | 0.7429 / 0.6707 (reference only)<br>PI-EKAN | 1.0007 / 1.0072 | 1.2012 / 1.1813 | 1.0007 / 1.0072 | 1.2012 / 1.1813<br>`spline` | `spline` 100% |
+| **NA-ion** | 0.1763 / 0.1614 (reference only)<br>PI-EKAN | **0.3373** / **0.2341** | 0.1571 / 0.1429 | 0.3403 / 0.2648 | **0.1379** / **0.1248**<br>`PI-MLP` | `MLP` 85.26%<br>`spline` 13%<br>`IAW-PI-EKAN` 1.74% |
+| **Stanford (NCA)** | 0.7457 / 0.6486 (reference only)<br>PI-EKAN | **0.6429** / **0.5178** | 0.5749 / 0.4631 | 0.6994 / 0.5519 | **0.4991** / **0.4191**<br>`PI-MLP` | `rbf` 73.72%<br>`LSTM (width 278)` 23.28%<br>`ridge` 3% |
+| **Overall** | 0.5294 / 0.4657 (reference only) | **0.7781** / **0.6665** | 0.8548 / 0.6109 | 0.7938 / 0.6905 | **0.7667** / **0.6081** | — |
 
 </details>
 
@@ -503,24 +340,24 @@ Peng выделил минимальную тестовую RMSE среди во
 #### Offline · Liu · PIKAN
 
 <details>
-<summary>Метрики и составы ансамблей по группам (11)</summary>
+<summary>Scores and ensemble weights by group (11)</summary>
 
-В доступной журнальной версии абсолютные RMSE и MAPE для этих групп подтвердить не удалось. Отдельная таблица 7.1 репозитория авторов приведена в архивной сверке. [Страница статьи](https://doi.org/10.1016/j.est.2026.120860)
+We could not verify absolute RMSE and MAPE for these groups in the journal article. The archival analysis covers Table 7.1 of the authors' repository. [Article](https://doi.org/10.1016/j.est.2026.120860)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU_B1** | —<br>PIKAN | 0,5250 / 0,3753 | **0,3312** / **0,2950** | **0,4320** / **0,3263** | 0,4745 / 0,3785<br>`ProfileExtraTrees`<br>Фильтр `center15` | PIKAN · SmoothedMAPE 100% |
-| **XJTU_B2** | —<br>PIKAN | 1,2774 / 1,0491 | **0,6321** / **0,5487** | **0,9916** / **0,8580** | 0,9344 / 0,8573<br>`ProfileCurveNeighbor3`<br>Фильтр `center15` | PhysicsKAN 50%<br>Профильный KNN-3 18%<br>NeuralFilter 12%<br>PIKAN Opt soft-age 14%<br>PIKAN Medium 6% |
-| **XJTU_B3** | —<br>PIKAN | 1,1805 / 1,0190 | **0,7284** / **0,6012** | **0,9162** / **0,7589** | 0,9739 / 0,8238<br>`ProfileExtraTrees` | TrendKernel по полной записи 100% |
-| **XJTU_B4** | —<br>PIKAN | **0,5471** / **0,4721** | **0,4027** / **0,3945** | 0,7163 / 0,6530 | 0,5409 / 0,4150<br>`ProfileExtraTrees`<br>Фильтр `center15` | MLP по истории 46%<br>Профильный Ridge со сплайнами 19%<br>PIKAN Medium (авторы) 7%<br>ProfileExtraTrees 19%<br>TransferRidge 9% |
-| **XJTU_B5** | —<br>PIKAN | **1,0821** / **0,6553** | **0,3215** / **0,2655** | 1,2030 / 0,6767 | 0,5392 / 0,4884<br>`ExtraTrees_history`<br>Фильтр `center15` | TrendKernel по полной записи 45%<br>HistGB с физ. признаками 23%<br>NeuralFilter 16%<br>ExtraTrees по истории 16%<br>профильный корректор |
-| **XJTU_B6** | —<br>PIKAN | **1,4071** / 1,2278 | **0,5059** / **0,3343** | 1,4186 / **1,2260** | 0,5917 / 0,4068<br>`ProfileExtraTrees`<br>Фильтр `center7` | PhysicsKAN 23%<br>PIKAN Medium (авторы) 52%<br>HistGB по профилю 25% |
-| **TJU_B1** | —<br>PIKAN | **0,7384** / **0,6479** | **0,5614** / **0,5886** | 0,8159 / 0,7796 | 0,8223 / 0,8675<br>`CatBoost_history`<br>Фильтр `center15` | PhysicsKAN 55%<br>Профильный Ridge со сплайнами 15%<br>CatBoost по циклу 12%<br>CatBoost по истории 10%<br>HistGB с физ. признаками 8% |
-| **TJU_B2** | —<br>PIKAN | 0,5845 / 0,5089 | **0,3233** / **0,3300** | **0,5688** / **0,4874** | 0,3710 / 0,3918<br>`HistGB_physical`<br>Фильтр `center15` | ProfileExtraTrees 51%<br>Профильный KNN-3 49% |
-| **TJU_B3** | —<br>PIKAN | **0,4588** / **0,4262** | **0,3401** / **0,4002** | 0,4981 / 0,5194 | 0,4617 / 0,5297<br>`ProfileSplineRidge`<br>Фильтр `ema55` | Профильный Ridge со сплайнами 53%<br>Сплайн по возрасту 4%<br>Профильный KNN-1 43% |
-| **MIT** | —<br>PIKAN | 0,4242 / **0,1819** | **0,1515** / **0,1230** | **0,3340** / 0,1838 | 0,1714 / 0,1394<br>`HistGB_physical`<br>Фильтр `center15` | ExtraTrees по истории 100% |
-| **HUST** | —<br>PIKAN | **0,7475** / **0,5272** | **0,4704** / **0,4209** | 0,7801 / 0,5921 | 0,5953 / 0,5230<br>`ExtraTrees_history`<br>Фильтр `center15` | ProfileCatBoost 29%<br>ProfileExtraTrees 14%<br>Профильный KNN-3 21%<br>Профильный KNN-1 15%<br>Профильный Ridge со сплайнами 21% |
-| **Итого** | — | 0,6830 / **0,4554** | **0,4335** / **0,3911** | **0,6826** / 0,4914 | 0,5888 / 0,5292 | — |
+| **XJTU_B1** | —<br>PIKAN | 0.5250 / 0.3753 | **0.3312** / **0.2950** | **0.4320** / **0.3263** | 0.4745 / 0.3785<br>`ProfileExtraTrees`<br>Filter `center15` | PIKAN · SmoothedMAPE 100% |
+| **XJTU_B2** | —<br>PIKAN | 1.2774 / 1.0491 | **0.6321** / **0.5487** | **0.9916** / **0.8580** | 0.9344 / 0.8573<br>`ProfileCurveNeighbor3`<br>Filter `center15` | PhysicsKAN 50%<br>Profile KNN-3 18%<br>NeuralFilter 12%<br>PIKAN Opt soft-age 14%<br>PIKAN Medium 6% |
+| **XJTU_B3** | —<br>PIKAN | 1.1805 / 1.0190 | **0.7284** / **0.6012** | **0.9162** / **0.7589** | 0.9739 / 0.8238<br>`ProfileExtraTrees` | Full-history TrendKernel 100% |
+| **XJTU_B4** | —<br>PIKAN | **0.5471** / **0.4721** | **0.4027** / **0.3945** | 0.7163 / 0.6530 | 0.5409 / 0.4150<br>`ProfileExtraTrees`<br>Filter `center15` | History MLP 46%<br>Profile spline Ridge 19%<br>PIKAN Medium (authors) 7%<br>ProfileExtraTrees 19%<br>TransferRidge 9% |
+| **XJTU_B5** | —<br>PIKAN | **1.0821** / **0.6553** | **0.3215** / **0.2655** | 1.2030 / 0.6767 | 0.5392 / 0.4884<br>`ExtraTrees_history`<br>Filter `center15` | Full-history TrendKernel 45%<br>HistGB with physics features 23%<br>NeuralFilter 16%<br>History ExtraTrees 16%<br>profile correction |
+| **XJTU_B6** | —<br>PIKAN | **1.4071** / 1.2278 | **0.5059** / **0.3343** | 1.4186 / **1.2260** | 0.5917 / 0.4068<br>`ProfileExtraTrees`<br>Filter `center7` | PhysicsKAN 23%<br>PIKAN Medium (authors) 52%<br>Profile HistGB 25% |
+| **TJU_B1** | —<br>PIKAN | **0.7384** / **0.6479** | **0.5614** / **0.5886** | 0.8159 / 0.7796 | 0.8223 / 0.8675<br>`CatBoost_history`<br>Filter `center15` | PhysicsKAN 55%<br>Profile spline Ridge 15%<br>Cycle CatBoost 12%<br>History CatBoost 10%<br>HistGB with physics features 8% |
+| **TJU_B2** | —<br>PIKAN | 0.5845 / 0.5089 | **0.3233** / **0.3300** | **0.5688** / **0.4874** | 0.3710 / 0.3918<br>`HistGB_physical`<br>Filter `center15` | ProfileExtraTrees 51%<br>Profile KNN-3 49% |
+| **TJU_B3** | —<br>PIKAN | **0.4588** / **0.4262** | **0.3401** / **0.4002** | 0.4981 / 0.5194 | 0.4617 / 0.5297<br>`ProfileSplineRidge`<br>Filter `ema55` | Profile spline Ridge 53%<br>Age spline 4%<br>Profile KNN-1 43% |
+| **MIT** | —<br>PIKAN | 0.4242 / **0.1819** | **0.1515** / **0.1230** | **0.3340** / 0.1838 | 0.1714 / 0.1394<br>`HistGB_physical`<br>Filter `center15` | History ExtraTrees 100% |
+| **HUST** | —<br>PIKAN | **0.7475** / **0.5272** | **0.4704** / **0.4209** | 0.7801 / 0.5921 | 0.5953 / 0.5230<br>`ExtraTrees_history`<br>Filter `center15` | ProfileCatBoost 29%<br>ProfileExtraTrees 14%<br>Profile KNN-3 21%<br>Profile KNN-1 15%<br>Profile spline Ridge 21% |
+| **Overall** | — | 0.6830 / **0.4554** | **0.4335** / **0.3911** | **0.6826** / 0.4914 | 0.5888 / 0.5292 | — |
 
 </details>
 
@@ -529,24 +366,24 @@ Peng выделил минимальную тестовую RMSE среди во
 #### Offline · Wang · PINN4SOH
 
 <details>
-<summary>Метрики и составы ансамблей по группам (11)</summary>
+<summary>Scores and ensemble weights by group (11)</summary>
 
-Для десяти групп архивные прогнозы Wang воспроизводят напечатанные ошибки после округления при авторском разбиении на сегменты и авторском знаменателе MAPE. [Таблица 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) MIT: в таблице 2 напечатано 0,74 / 0,65; из 23 строк таблицы S6 получается 0,751 / 0,667. Архив подтверждает приложение. Сравнение с таблицей 2 оставлено справочным. [Таблица 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) MAPE 0,87% опубликована как общий показатель по тестовым батареям. В сводке ReCharge тестовые ошибки усредняются с равным весом 11 групп. Общая RMSE в аннотации не приведена. [Аннотация](https://doi.org/10.1038/s41467-024-48779-z)
+The original Wang predictions reproduce ten groups to the reported precision with the original segmentation and MAPE denominator. [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) For MIT, Table 2 reports 0.74 / 0.65. The 23 rows of Table S6 yield 0.751 / 0.667, which the archived predictions support. The Table 2 result is for reference only. [Table 2](https://www.nature.com/articles/s41467-024-48779-z/tables/2) The abstract reports 0.87% MAPE across test cells and no overall RMSE. The ReCharge summary gives each of eleven groups equal weight. [Abstract](https://doi.org/10.1038/s41467-024-48779-z)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU_B1** | 0,94 / 0,70<br>PINN4SOH | 0,5250 / 0,3753 | **0,3312** / **0,2950** | **0,4320** / **0,3263** | 0,4745 / 0,3785<br>`ProfileExtraTrees`<br>Фильтр `center15` | PIKAN · SmoothedMAPE 100% |
-| **XJTU_B2** | 1,22 / 1,13<br>PINN4SOH | 1,2774 / 1,0491 | **0,6321** / **0,5487** | **0,9916** / **0,8580** | 0,9344 / 0,8573<br>`ProfileCurveNeighbor3`<br>Фильтр `center15` | PhysicsKAN 50%<br>Профильный KNN-3 18%<br>NeuralFilter 12%<br>PIKAN Opt soft-age 14%<br>PIKAN Medium 6% |
-| **XJTU_B3** | 1,00 / 0,86<br>PINN4SOH | 1,1805 / 1,0190 | **0,7284** / **0,6012** | **0,9162** / **0,7589** | 0,9739 / 0,8238<br>`ProfileExtraTrees` | TrendKernel по полной записи 100% |
-| **XJTU_B4** | 1,05 / 0,71<br>PINN4SOH | **0,5471** / **0,4721** | **0,4027** / **0,3945** | 0,7163 / 0,6530 | 0,5409 / 0,4150<br>`ProfileExtraTrees`<br>Фильтр `center15` | MLP по истории 46%<br>Профильный Ridge со сплайнами 19%<br>PIKAN Medium (авторы) 7%<br>ProfileExtraTrees 19%<br>TransferRidge 9% |
-| **XJTU_B5** | 1,35 / 1,05<br>PINN4SOH | **1,0821** / **0,6553** | **0,3215** / **0,2655** | 1,2030 / 0,6767 | 0,5392 / 0,4884<br>`ExtraTrees_history`<br>Фильтр `center15` | TrendKernel по полной записи 45%<br>HistGB с физ. признаками 23%<br>NeuralFilter 16%<br>ExtraTrees по истории 16%<br>профильный корректор |
-| **XJTU_B6** | 0,97 / 0,63<br>PINN4SOH | **1,4071** / 1,2278 | **0,5059** / **0,3343** | 1,4186 / **1,2260** | 0,5917 / 0,4068<br>`ProfileExtraTrees`<br>Фильтр `center7` | PhysicsKAN 23%<br>PIKAN Medium (авторы) 52%<br>HistGB по профилю 25% |
-| **TJU_B1** | 1,58 / 1,64<br>PINN4SOH | **0,7384** / **0,6479** | **0,5614** / **0,5886** | 0,8159 / 0,7796 | 0,8223 / 0,8675<br>`CatBoost_history`<br>Фильтр `center15` | PhysicsKAN 55%<br>Профильный Ridge со сплайнами 15%<br>CatBoost по циклу 12%<br>CatBoost по истории 10%<br>HistGB с физ. признаками 8% |
-| **TJU_B2** | 1,32 / 1,19<br>PINN4SOH | 0,5845 / 0,5089 | **0,3233** / **0,3300** | **0,5688** / **0,4874** | 0,3710 / 0,3918<br>`HistGB_physical`<br>Фильтр `center15` | ProfileExtraTrees 51%<br>Профильный KNN-3 49% |
-| **TJU_B3** | 0,79 / 0,80<br>PINN4SOH | **0,4588** / **0,4262** | **0,3401** / **0,4002** | 0,4981 / 0,5194 | 0,4617 / 0,5297<br>`ProfileSplineRidge`<br>Фильтр `ema55` | Профильный Ridge со сплайнами 53%<br>Сплайн по возрасту 4%<br>Профильный KNN-1 43% |
-| **MIT** | 0,74 / 0,65 (справочно)<br>PINN4SOH | 0,4242 / **0,1819** | **0,1515** / **0,1230** | **0,3340** / 0,1838 | 0,1714 / 0,1394<br>`HistGB_physical`<br>Фильтр `center15` | ExtraTrees по истории 100% |
-| **HUST** | 0,87 / 0,78<br>PINN4SOH | **0,7475** / **0,5272** | **0,4704** / **0,4209** | 0,7801 / 0,5921 | 0,5953 / 0,5230<br>`ExtraTrees_history`<br>Фильтр `center15` | ProfileCatBoost 29%<br>ProfileExtraTrees 14%<br>Профильный KNN-3 21%<br>Профильный KNN-1 15%<br>Профильный Ridge со сплайнами 21% |
-| **Итого** | — / 0,87 (справочно) | 0,6830 / **0,4554** | **0,4335** / **0,3911** | **0,6826** / 0,4914 | 0,5888 / 0,5292 | — |
+| **XJTU_B1** | 0.94 / 0.70<br>PINN4SOH | 0.5250 / 0.3753 | **0.3312** / **0.2950** | **0.4320** / **0.3263** | 0.4745 / 0.3785<br>`ProfileExtraTrees`<br>Filter `center15` | PIKAN · SmoothedMAPE 100% |
+| **XJTU_B2** | 1.22 / 1.13<br>PINN4SOH | 1.2774 / 1.0491 | **0.6321** / **0.5487** | **0.9916** / **0.8580** | 0.9344 / 0.8573<br>`ProfileCurveNeighbor3`<br>Filter `center15` | PhysicsKAN 50%<br>Profile KNN-3 18%<br>NeuralFilter 12%<br>PIKAN Opt soft-age 14%<br>PIKAN Medium 6% |
+| **XJTU_B3** | 1.00 / 0.86<br>PINN4SOH | 1.1805 / 1.0190 | **0.7284** / **0.6012** | **0.9162** / **0.7589** | 0.9739 / 0.8238<br>`ProfileExtraTrees` | Full-history TrendKernel 100% |
+| **XJTU_B4** | 1.05 / 0.71<br>PINN4SOH | **0.5471** / **0.4721** | **0.4027** / **0.3945** | 0.7163 / 0.6530 | 0.5409 / 0.4150<br>`ProfileExtraTrees`<br>Filter `center15` | History MLP 46%<br>Profile spline Ridge 19%<br>PIKAN Medium (authors) 7%<br>ProfileExtraTrees 19%<br>TransferRidge 9% |
+| **XJTU_B5** | 1.35 / 1.05<br>PINN4SOH | **1.0821** / **0.6553** | **0.3215** / **0.2655** | 1.2030 / 0.6767 | 0.5392 / 0.4884<br>`ExtraTrees_history`<br>Filter `center15` | Full-history TrendKernel 45%<br>HistGB with physics features 23%<br>NeuralFilter 16%<br>History ExtraTrees 16%<br>profile correction |
+| **XJTU_B6** | 0.97 / 0.63<br>PINN4SOH | **1.4071** / 1.2278 | **0.5059** / **0.3343** | 1.4186 / **1.2260** | 0.5917 / 0.4068<br>`ProfileExtraTrees`<br>Filter `center7` | PhysicsKAN 23%<br>PIKAN Medium (authors) 52%<br>Profile HistGB 25% |
+| **TJU_B1** | 1.58 / 1.64<br>PINN4SOH | **0.7384** / **0.6479** | **0.5614** / **0.5886** | 0.8159 / 0.7796 | 0.8223 / 0.8675<br>`CatBoost_history`<br>Filter `center15` | PhysicsKAN 55%<br>Profile spline Ridge 15%<br>Cycle CatBoost 12%<br>History CatBoost 10%<br>HistGB with physics features 8% |
+| **TJU_B2** | 1.32 / 1.19<br>PINN4SOH | 0.5845 / 0.5089 | **0.3233** / **0.3300** | **0.5688** / **0.4874** | 0.3710 / 0.3918<br>`HistGB_physical`<br>Filter `center15` | ProfileExtraTrees 51%<br>Profile KNN-3 49% |
+| **TJU_B3** | 0.79 / 0.80<br>PINN4SOH | **0.4588** / **0.4262** | **0.3401** / **0.4002** | 0.4981 / 0.5194 | 0.4617 / 0.5297<br>`ProfileSplineRidge`<br>Filter `ema55` | Profile spline Ridge 53%<br>Age spline 4%<br>Profile KNN-1 43% |
+| **MIT** | 0.74 / 0.65 (reference only)<br>PINN4SOH | 0.4242 / **0.1819** | **0.1515** / **0.1230** | **0.3340** / 0.1838 | 0.1714 / 0.1394<br>`HistGB_physical`<br>Filter `center15` | History ExtraTrees 100% |
+| **HUST** | 0.87 / 0.78<br>PINN4SOH | **0.7475** / **0.5272** | **0.4704** / **0.4209** | 0.7801 / 0.5921 | 0.5953 / 0.5230<br>`ExtraTrees_history`<br>Filter `center15` | ProfileCatBoost 29%<br>ProfileExtraTrees 14%<br>Profile KNN-3 21%<br>Profile KNN-1 15%<br>Profile spline Ridge 21% |
+| **Overall** | — / 0.87 (reference only) | 0.6830 / **0.4554** | **0.4335** / **0.3911** | **0.6826** / 0.4914 | 0.5888 / 0.5292 | — |
 
 </details>
 
@@ -555,74 +392,77 @@ Peng выделил минимальную тестовую RMSE среди во
 #### Offline · Yohannes · PI-EKAN
 
 <details>
-<summary>Метрики и составы ансамблей по группам (8)</summary>
+<summary>Scores and ensemble weights by group (8)</summary>
 
-В таблице S4 приведено среднее ошибок десяти запусков на тестовых батареях таблицы S1. [Приложение, табл. S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) Общий результат, напечатанный в S4: среднее по восьми датасетам. [Приложение, табл. S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
+Table S4 averages ten runs' errors for the test cells in Table S1. [Supplementary Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx) Table S4 reports the mean across eight datasets. [Supplementary Table S4](https://ars.els-cdn.com/content/image/1-s2.0-S2666546826002545-mmc1.docx)
 
-| Группа | Статья (тест) | Ансамбль (валидация) | Ансамбль (тест) | Одиночная модель (валидация) | Одиночная модель (тест) | Состав ансамбля и веса |
+| Group | Paper (test) | Ensemble (validation) | Ensemble (test) | Single model (validation) | Single model (test) | Ensemble members and weights |
 |---|---:|---:|---:|---:|---:|---|
-| **XJTU (NCM)** | **0,7148** / **0,5942**<br>PI-EKAN | **0,7000** / **0,5485** | 1,4880 / 1,2593 | 0,7152 / 0,5546 | 1,5971 / 1,3453<br>`spline` | `PLS + сплайны` 92%<br>`квадратичный Ridge` 8% |
-| **TJU (NCA)** | 0,3365 / 0,2798<br>PI-EKAN | **0,1833** / **0,1682** | **0,2013** / 0,1926 | 0,1908 / 0,1755 | 0,2074 / **0,1913**<br>`MLP` | `PLS + сплайны` 38,58%<br>`MLP` 37,07%<br>`квадратичный Ridge` 13,35%<br>`PLS + RBF` 11% |
-| **TJU (NCM_NCA)** | 0,3868 / 0,3890<br>PI-EKAN | **0,2527** / **0,2198** | 0,3706 / 0,3788 | 0,2679 / 0,2731 | **0,2040** / **0,1953**<br>`spline` | `PLS + сплайны` 42,33%<br>`MLP` 40,67%<br>`IAW-PI-EKAN` 17% |
-| **CALCE (LCO)** | 0,5969 / 0,5317<br>PI-EKAN | **0,6770** / **0,5224** | **0,4435** / **0,4012** | 0,7138 / 0,5911 | 0,4788 / 0,4289<br>`CatBoost` | `MLP` 44,66%<br>`квадратичный Ridge` 32,34%<br>`CatBoost` 23% |
-| **HNEI (NCM_LCO)** | 0,5357 / **0,4504**<br>PI-EKAN | **0,2590** / **0,2700** | **0,4385** / 0,4678 | 0,3078 / 0,3117 | 0,5582 / 0,5558<br>`ridge` | `квадратичный Ridge` 49,76%<br>`CatBoost` 26,8%<br>`PLS + сплайны` 12%<br>`PLS + RBF` 11,44% |
-| **SNL (LFP)** | 0,7429 / 0,6707<br>PI-EKAN | **1,3039** / **1,0783** | **0,7150** / **0,6230** | 1,3867 / 1,4160 | 0,8587 / 0,7637<br>`CatBoost` | `IAW-PI-EKAN` 100% |
-| **NA-ion** | **0,1763** / **0,1614**<br>PI-EKAN | **0,1160** / **0,0939** | 0,2495 / 0,2394 | 0,2088 / 0,1514 | 0,2847 / 0,2709<br>`spline` | `PLS + сплайны` 62,87%<br>`MLP` 19,85%<br>`PLS + RBF` 11,28%<br>`PI-MLP` 6% |
-| **Stanford (NCA)** | 0,7457 / 0,6486<br>PI-EKAN | **0,4087** / **0,3346** | **0,4195** / **0,3689** | 0,4740 / 0,3836 | 0,5009 / 0,3951<br>`MLP` | `MLP` 58,34%<br>`CatBoost` 26,21%<br>`PI-MLP` 11%<br>`квадратичный Ridge` 4,45% |
-| **Итого** | **0,5294** / **0,4657** | **0,9264** / **0,6593** | 0,5407 / 0,4914 | 0,9858 / 0,8252 | 0,5862 / 0,5183 | — |
+| **XJTU (NCM)** | **0.7148** / **0.5942**<br>PI-EKAN | **0.7000** / **0.5485** | 1.4880 / 1.2593 | 0.7152 / 0.5546 | 1.5971 / 1.3453<br>`spline` | `PLS + splines` 92%<br>`quadratic Ridge` 8% |
+| **TJU (NCA)** | 0.3365 / 0.2798<br>PI-EKAN | **0.1833** / **0.1682** | **0.2013** / 0.1926 | 0.1908 / 0.1755 | 0.2074 / **0.1913**<br>`MLP` | `PLS + splines` 38.58%<br>`MLP` 37.07%<br>`quadratic Ridge` 13.35%<br>`PLS + RBF` 11% |
+| **TJU (NCM_NCA)** | 0.3868 / 0.3890<br>PI-EKAN | **0.2527** / **0.2198** | 0.3706 / 0.3788 | 0.2679 / 0.2731 | **0.2040** / **0.1953**<br>`spline` | `PLS + splines` 42.33%<br>`MLP` 40.67%<br>`IAW-PI-EKAN` 17% |
+| **CALCE (LCO)** | 0.5969 / 0.5317<br>PI-EKAN | **0.6770** / **0.5224** | **0.4435** / **0.4012** | 0.7138 / 0.5911 | 0.4788 / 0.4289<br>`CatBoost` | `MLP` 44.66%<br>`quadratic Ridge` 32.34%<br>`CatBoost` 23% |
+| **HNEI (NCM_LCO)** | 0.5357 / **0.4504**<br>PI-EKAN | **0.2590** / **0.2700** | **0.4385** / 0.4678 | 0.3078 / 0.3117 | 0.5582 / 0.5558<br>`ridge` | `quadratic Ridge` 49.76%<br>`CatBoost` 26.8%<br>`PLS + splines` 12%<br>`PLS + RBF` 11.44% |
+| **SNL (LFP)** | 0.7429 / 0.6707<br>PI-EKAN | **1.3039** / **1.0783** | **0.7150** / **0.6230** | 1.3867 / 1.4160 | 0.8587 / 0.7637<br>`CatBoost` | `IAW-PI-EKAN` 100% |
+| **NA-ion** | **0.1763** / **0.1614**<br>PI-EKAN | **0.1160** / **0.0939** | 0.2495 / 0.2394 | 0.2088 / 0.1514 | 0.2847 / 0.2709<br>`spline` | `PLS + splines` 62.87%<br>`MLP` 19.85%<br>`PLS + RBF` 11.28%<br>`PI-MLP` 6% |
+| **Stanford (NCA)** | 0.7457 / 0.6486<br>PI-EKAN | **0.4087** / **0.3346** | **0.4195** / **0.3689** | 0.4740 / 0.3836 | 0.5009 / 0.3951<br>`MLP` | `MLP` 58.34%<br>`CatBoost` 26.21%<br>`PI-MLP` 11%<br>`quadratic Ridge` 4.45% |
+| **Overall** | **0.5294** / **0.4657** | **0.9264** / **0.6593** | 0.5407 / 0.4914 | 0.9858 / 0.8252 | 0.5862 / 0.5183 | — |
 
 </details>
 
 <!-- article-comparison:end -->
 
-## Условия сравнения
+</details>
 
-Одинаковая измеренная ёмкость может давать разные метки SoH. Bo Peng делит разрядную ёмкость XJTU-2C на номинальные 2,00 А·ч. При измерении 1,80 А·ч получается 90%. В SC-PINN Pengxiang Wang делит её на медиану первых трёх разрядных ёмкостей той же ячейки. При медиане 1,95 А·ч получается 92,3%. Для сравнения ошибок также важны состав тестовых батарей и момент, когда модель выдаёт прогноз. [Протоколы и разбиения](BENCHMARKS.md#что-совпадает-с-протоколами-статей) · [Определение SoH в SC-PINN](https://doi.org/10.3390/batteries12100414)
+<details>
+<summary>Cell chemistries and possible applications</summary>
 
-В offline-сравнениях Liu и Wang семь из одиннадцати итоговых конфигураций выбраны с учётом ошибок на тесте. Для XJTU B2 и B5 компактная модель училась повторять на валидации прогнозы учителя, ранее выбранного по тому же тесту. Для XJTU B4 и TJU B1 веса компактного ансамбля подбирались по измеренному SoH валидационных батарей. Поэтому сводный offline-результат характеризует повтор на изученных батареях. [Отбор конфигураций](soh/release/summary.py) · [Подбор компактных ансамблей](soh/liu/pikan_compact_ensembles.py)
+<!-- battery-applications:start -->
 
-В сравнении с Yohannes команда ReCharge подбирала свои конфигурации и веса на авторской валидации. Для HNEI входное окно восстановили по совпадению тестовых меток и прогнозов десяти опубликованных запусков. [Подбор весов](soh/yohannes/refit_blend.py) · [Проверка окна HNEI](soh/yohannes/hnei_window_audit.py)
+The datasets use laboratory measurements of individual cells. A match with a commercial product does not establish which cells a fleet operator uses.
 
-Тестовые батареи из открытых наборов уже изучались в ходе разработки. На XJTU-3C и XJTU-satellite отдельная проверка показала, как несколько валидационных батарей повлияли на выбор веса CNN. [Разбор по батареям](processed_results/peng_cnn_stability/README.md)
+<details open>
+<summary>Cells studied by Wang, Liu and Peng</summary>
 
-## Публикации
+| Dataset | Cell | Example application | Relevance to shared scooters | Sources |
+|---|---|---|---|---|
+| XJTU, 6 regimes | Lishen 18650, NCM, 2 Ah. Part number unavailable. | Lishen lists 2.6–3.5 Ah 18650 cells for e-bikes. | Supports a six-regime aging comparison. The exact cell in production scooters remains unconfirmed. | [Wang · XJTU protocol](https://wang-fujin.github.io/) · [Lishen · e-bike cells](https://en.lishen.com.cn/content/details_618_2963.html) |
+| TJU-1 | Samsung INR18650-35E, NCA, 3.5 Ah per TJU. | Replacement pack for E-Twow GT SE/SL scooters, 48 V, 10.5 Ah. | The replacement pack uses this part number. Fleet specifications need verification. | [Zhu · TJU cells, Methods](https://doi.org/10.1038/s41467-022-29837-w) · [Save My Battery · E-Twow GT SE/SL](https://savemybattery.fr/gb/battery-for-e-twow-gt-se-sl/371-batterie-48v-105ah-e-twow-gt-se-sl-3760357480067.html) |
+| TJU-2 | LG INR18650-MJ1, NCM, 3.5 Ah. | Dualtron Thunder scooter battery, 60 V, 35 Ah. | The production scooter uses this cell. Pack-level SoH accuracy remains unknown. | [Zhu · TJU cells, Methods](https://doi.org/10.1038/s41467-022-29837-w) · [MiniMotors · Dualtron Thunder](https://www.minimotors.ph/product/dualtron-thunder-electric-kick-scooter/) |
+| TJU-3 | Samsung INR18650-25R, mixed NCM/NCA, 2.5 Ah. | Atom Electric B10 skateboard, 36 V, 90 Wh. | Compare current and temperature profiles before transferring to scooters. | [Zhu · TJU cells, Methods](https://doi.org/10.1038/s41467-022-29837-w) · [Atom · Electric B10](https://www.atomlongboards.com/boards/40406-atom-electric-b10-longboard-skateboard-1000w-single-belt-drive-90wh-li-ion-battery) |
+| HUST | A123 Systems APR18650M1-A, LFP, 1.1 Ah. | Five-cell BatterySpace test pack. | Variable discharge profiles help evaluate load sensitivity in LFP fleets. | [Peng · Tables A1–A2](https://www.mdpi.com/1996-1073/19/20/4805#app1-energies-19-04805) · [BatterySpace · A123 pack](https://www.batteryspace.com/Custom-LiFePO4-A123-18650-Battery-16V-1100mAh-17.6Wh-APR18650M1A.aspx) |
+| MIT | A123 Systems APR18650M1-A, LFP, 1.1 Ah. | BatterySpace test pack. | MIT varied fast charging. Check chemistry and charging currents against the fleet. | [Peng · Tables A1–A2](https://www.mdpi.com/1996-1073/19/20/4805#app1-energies-19-04805) · [BatterySpace · A123 pack](https://www.batteryspace.com/Custom-LiFePO4-A123-18650-Battery-16V-1100mAh-17.6Wh-APR18650M1A.aspx) |
 
-- **Bo Peng, 2026 · GBDT и TabPFN, таблица 10.** [Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation: Randomized Pairing Controls and Benchmarking](https://doi.org/10.3390/en19204805)
-- **Lei Liu, 2026 · PIKAN.** [Physics-informed and interpretable state of health estimation framework for lithium-ion batteries](https://doi.org/10.1016/j.est.2026.120860)
-- **Fujin Wang, 2024 · PINN4SOH.** [Physics-informed neural network for lithium-ion battery degradation stable modeling and prognosis](https://doi.org/10.1038/s41467-024-48779-z)
-- **Hongwei Zhao, 2026 · PGKAN.** [Interpretable physics-guided neural networks for state of health estimation of lithium-ion battery](https://doi.org/10.1016/j.est.2026.124768)
-- **Zekariyas Yohannes, 2026 · IAW-PI-EKAN.** [Cross-chemistry battery state-of-health estimation from adaptive partial charging using interpretable physics-informed Efficient Kolmogorov–Arnold networks](https://doi.org/10.1016/j.egyai.2026.100928)
-- **Fuyuan Liang, 2026 · CCT-Net.** [State-of-health estimation of lithium-ion batteries using end-of-charge features with cross-domain validation](https://doi.org/10.1016/j.est.2026.124183)
-- **Pengxiang Wang, 2026 · SC-PINN.** [Sequence-Conditioned Physics-Informed Neural Network for Lithium-Ion Battery State of Health Estimation Using Charging Segments at High State of Charge](https://doi.org/10.3390/batteries12100414)
-- **Yu Li, 2026 · QDSNet.** [Rapid lithium-ion battery health estimation from short initial charging data](https://doi.org/10.1016/j.est.2026.124250)
+Zhu et al. reverse the 35E and MJ1 manufacturers in Methods relative to the product specifications. We matched TJU-1 and TJU-2 by part number.
 
-## Воспроизведение
+</details>
 
-[Быстрый запуск](#быстрый-запуск) работает с файлами из Git. Для Peng он заново выбирает ансамбль на валидации и считает тестовую статистику из ошибок по батареям и seed. Для общего XJTU восстанавливает выбор по валидационным прогнозам и пересчитывает ошибки по тестовым циклам. Для Zhao пересчитывает ошибки по батареям, для Wang и Yohannes — доступные сводки авторских запусков. Остальные строки используют сохранённые метрики. Команда также сверяет результаты с таблицами README и опубликованным Word-отчётом.
+<details>
+<summary>Additional datasets in Yohannes et al.</summary>
 
-**Переобучение общего ансамбля XJTU на CPU.** После установки выполните ещё две команды. Первая загружает подготовленные Wang зарядные CSV и файлы протокола Peng из зафиксированных коммитов. Вторая обучает MLP, CatBoost и RBF для пяти seed, добавляет сохранённые прогнозы TabPFN и Wang PINN4SOH для тех же циклов и пересчитывает тест. Результат появится в `runs/reproduced_xjtu_refit/xjtu/heldout_comparison.csv`.
+| Dataset | Cell | Example application | Relevance to shared scooters | Sources |
+|---|---|---|---|---|
+| CALCE · LCO | Prismatic CS2 (1.10 Ah) and CX2 (1.35 Ah), LCO. Part numbers unavailable. | CALCE publishes bench cycles for both series. No product identified. | Compares two LCO series. No scooter pack match established. | [CALCE · CS2 and CX2](https://calce.umd.edu/battery-data) |
+| HNEI · NCM/LCO | LG Chem ICR18650 C2, mixed NCM/LCO, 2.8 Ah. | HP lists the cell in laptop battery documentation. | Useful for cell variability. Traction loads require separate validation. | [Devie · HNEI experiment](https://doi.org/10.3390/en11051031) · [HP · battery specification](https://h20195.www2.hp.com/v2/getpdf.aspx/c08876027.pdf#page=3) |
+| SNL · LFP | A123 Systems APR18650M1-A, LFP, 1.1 Ah. | BatterySpace test pack. | The same model also appears in HUST and MIT. Transfer depends on the fleet chemistry. | [Preger · SNL cells](https://doi.org/10.1149/1945-7111/abae37) · [BatterySpace · A123 pack](https://www.batteryspace.com/Custom-LiFePO4-A123-18650-Battery-16V-1100mAh-17.6Wh-APR18650M1A.aspx) |
+| Stanford · NCA | Cylindrical automotive cell with NCA cathode and SiOₓ/graphite anode. Part number unavailable. | Stanford tests at 35 °C under electric vehicle driving profiles. | Supports variable-load experiments. Scooter loads and temperatures need separate checks. | [Geslin · Stanford protocol](https://doi.org/10.1038/s41560-024-01675-8) |
+| Na-ion | Sodium-ion 18650, 1.0 Ah. Manufacturer unknown. | The dataset does not identify a production application. | Tests changes in chemistry. Relevant for sodium-ion packs. | [BatteryLife · sodium-ion cells](https://github.com/Ruifeng-Tan/BatteryLife/blob/main/assets/Further_details_of_data_statistics.md) · [Yohannes · dataset sources](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH#4-datasets-and-additional-information) |
 
-```bash
-python -m dataloader.prepare_sources --xjtu-refit artifacts
-python -m recharge reproduce --refit-xjtu artifacts
-```
+Three other Yohannes datasets appear above. NCM corresponds to XJTU, NCA to TJU-1 and NCM_NCA to TJU-3.
 
-[Состав входных файлов](dataloader/README.md) · [Настройки моделей и разбиение XJTU](experiments/xjtu_capacity/README.md)
+</details>
 
-**Три отдельных эксперимента XJTU.** Команды обучения, пересчёта и построения графиков приведены в папках [Wang](experiments/xjtu_wang_loss_ablation/README.md#проверки-и-воспроизведение), [переноса](experiments/xjtu_unseen_regime/README.md#воспроизведение) и [ранней зарядки](experiments/xjtu_partial_charge/README.md#воспроизведение). Для всех трёх команда `python -m dataloader.prepare_sources --xjtu-refit artifacts` готовит таблицы Wang, код PINN и протокол Peng. Для ранней зарядки дополнительно нужен исходный MAT-архив XJTU. Быстрый запуск сверяет таблицы с сохранёнными результатами. Новое обучение запускается отдельно.
+TJU-2 and TJU-1 have the closest product matches. Confirm cell markings and pack topology with the operator. To measure fleet-level accuracy, pair BMS current, voltage and temperature traces from partial charges with independent capacity measurements on the same packs.
 
-Для длительного обучения по протоколам авторов подготовьте датасеты, исходный код и веса по [инструкции полного запуска](benchmarks/README.md). Параметр `--list` выводит команды и пути до начала обучения.
+<!-- battery-applications:end -->
 
-```bash
-python -m benchmarks.full_run --output runs/training --device cuda --list
-python -m benchmarks.full_run --output runs/training --device cuda
-```
+</details>
 
-**Word-отчёт.** Для сборки из опубликованных таблиц выполните команды ниже.
+## When the operating regime is unknown
 
-```bash
-python -m pip install -e ".[report]"
-python -m results_analysis_code.supervisor_report --output runs/SoH_ensembles_supervisor_XJTU.docx
-```
+This earlier [feature-table experiment](experiments/xjtu_online/README.md) uses no regime labels. Its input representation differs from the charge curves used above.
 
-[Пересчёт валидации и таблиц](GUIDE.md#как-пересчитать-валидационные-таблицы) · [Пример в ноутбуке на XJTU-2C](Notebooks/Peng_Ridge_boosting.ipynb)
+| Model without regime labels | Validation RMSE / MAPE | Test RMSE / MAPE |
+|---|---:|---:|
+| TabPFN 57% and CatBoost 43% | 1.4448 / 1.1017 | 0.8955 / 0.7653 |
+| Same ensemble with causal smoothing | **1.4299 / 1.0953** | **0.8532 / 0.7441** |

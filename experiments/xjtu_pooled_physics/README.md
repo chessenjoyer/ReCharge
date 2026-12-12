@@ -1,41 +1,45 @@
-# PIKAN и физически информированные модели на объединённом XJTU
+# XJTU | Including physics-informed candidates after pooling
 
-Все базовые модели обучены на батареях шести режимов XJTU одновременно. Сравнение использует строгий online-протокол Peng и его 13 тестовых ячеек. Каждую ячейку оцениваем после очередной зарядки. Параметры масштабирования рассчитываются по обучающим ячейкам. Измеренная ёмкость тестовой ячейки нужна для расчёта ошибки.
+Can a pooled model exploit the larger set of development cells? Fit candidate estimators across all six regimes, using validation predictions for weight selection. The [method](METHOD.md) details the cell split and search. The [comparison tables](TABLES.md) include controls and per-regime performance.
 
-[Таблицы по всем моделям и веса по режимам](TABLES.md) · [Признаки, физические ограничения и выбор весов](METHOD.md) · [Таблица 10 Peng](https://www.mdpi.com/1996-1073/19/20/4805#energies-19-04805-t010)
+One shared mixture gives 48% to TabPFN, 18% to MLP, 14% to PINN4SOH, 13% to the filter's CatBoost estimator and 7% to RBF. Its test score is 0.7963 / 0.6424, versus 0.8787 / 0.7542 for the earlier separate ensembles. The RMSE falls below the published Peng column minima in five regimes, with RW the exception.
 
-**Один ансамбль с одинаковыми весами для всех режимов опередил опубликованную RMSE Peng в пяти из шести режимов.** Валидация выбрала 48% TabPFN, 18% MLP, 14% PINN4SOH Wang, 13% CatBoost и 7% RBF. Средние тестовые RMSE / MAPE составили **0,7963 п.п. / 0,6424%**. Исключением стал RW с RMSE 0,6777 при 0,607 у Peng. На 2C и 3C разница в пользу ансамбля мала — 0,0042 и 0,0024 п.п. соответственно. Каждый из этих режимов представлен лишь двумя или тремя тестовыми ячейками. Для части компонентов нужен известный режим заряда даже при общих весах.
+A pool without explicit physical constraints scores 0.7797 / 0.6227 on these cells. The results favor pooling in this comparison. They do not establish that a physics-informed component is responsible for the gain.
 
-**При отдельном выборе весов для каждого режима самый заметный результат получен на XJTU-R3.** Валидация выбрала 48% PI-RBF, 33% MLP и 19% TabPFN. На тесте RMSE / MAPE составили **0,6677 / 0,5077** против **0,7130 / 0,5221** у общего ансамбля из контрольных кандидатов и **1,0408 / 0,9478** у действующего ансамбля ReCharge. В таблице 10 Peng лучший результат для R3 — RMSE **1,177** у GBDT с признаками SRL. При удалении PI-RBF из выбранной смеси и пропорциональном увеличении остальных долей тестовая RMSE выросла на 0,1805 п.п.
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-На **3C** произошло обратное. После добавления физических кандидатов RMSE на данных подбора весов снизилась с 1,4551 до 1,3695, а на тесте выросла с 0,6649 до 0,7847. На этот раз контрольный ансамбль опередил опубликованные 0,780, смешанный оказался чуть выше. Вес PIKAN_small в смешанном варианте составил 13%. Эта же сеть получила 8% на 2C и 2% на satellite. PIKAN_opt проверена и отдельно, и как кандидат для всех шести ансамблей.
+## Run from the repository root
 
-В пуле сравнения **27 кандидатов** — 16 физически информированных вариантов и 11 контрольных. Пять опорных моделей взяты из предыдущего объединённого обучения. В смешанный пул вошли все 27 кандидатов. Веса подбирались для каждого режима на одних и тех же валидационных циклах с ограничением в пять компонентов. В отдельной проверке использовались единые веса для всех режимов.
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
-При групповых весах среднее по шести режимам составило **0,8029 / 0,6440** у смешанных ансамблей и **0,7797 / 0,6227** у контрольных. Разность RMSE равна +0,0231 п.п., парный 95%-й бутстрэп-интервал по батареям — от −0,0578 до +0,0995 п.п. Выигрыш от добавления физических кандидатов зависит от режима. По заранее заданному правилу сравнения с действующим ReCharge валидация одобрила замену только на R3. Такая замена снизила средние ошибки действующего решения с **0,8787 / 0,7542** до **0,8165 / 0,6808**. [Парные интервалы](results/physics_gain_intervals.csv) · [Вклад физических компонентов](results/remove_one.csv)
-
-У одиночной **PIKAN_opt Liu** средние тестовые ошибки равны **1,4118 / 1,0822**. Вариант той же сети на 512 соседних парах получил **1,5389 / 1,2264**. В отдельном сравнении мы перенесли шесть опубликованных конфигураций Peng на общий обучающий контекст. Средняя RMSE этих конфигураций выросла с опубликованных 0,8602 до 1,0506. Исключение — satellite, где общий TabPFN с историей получил 0,7614 при 0,926 в статье. [Конфигурации Peng на общем XJTU](results/peng_pooled_reference.csv)
-
-![Сравнение на шести режимах XJTU](results/comparison.png)
-
-## Как воспроизвести результат
-
-Из корня репозитория запустите пересчёт по сохранённым прогнозам. Он заново выбирает веса на валидации и проверяет их совпадение с зафиксированным планом, вычисляет тестовые ошибки пяти запусков, парные интервалы и строит график. Исходные прогнозы общих CatBoost, HistGB, Ridge, MLP и TabPFN входят в [предыдущий эксперимент](../xjtu_pooled/README.md).
+### Replay the mixture search
 
 ```bash
 python -m experiments.xjtu_pooled_physics.run
 ```
 
-Для переобучения новых сетей, фильтров и их контрольных вариантов укажите исходные репозитории, данные и новый каталог результатов. Команда берёт пять опорных моделей из сохранённого предыдущего прогона. Для повторного обучения этих пяти моделей сначала выполните [команды общего прогона и TabPFN](../xjtu_pooled/METHOD.md#воспроизведение). Для основного прогона Liu использованы PyTorch с CUDA и RTX 4060. Вариант Liu с двумя признаками и остальные новые модели обучены на CPU. Пример для локальной копии Zhao в отдельном каталоге:
+### Optional refit
 
 ```bash
 python -m experiments.xjtu_pooled_physics.run --refit --artifacts artifacts --pgkan-source path/to/PGKAN --results runs/xjtu_physics/results
 ```
 
-В `artifacts/article_sources` нужны локальные копии `peng_srl_soh`, `wang_pinn4soh_full` с файлами XJTU, `upstream_pikan` и `upstream_pi_ekan`. Для отдельного сравнения с TabPFN Peng на satellite также нужны CUDA и исходные веса v3 в `artifacts/article_sources/tabpfn_v3`. [Версия и контрольная сумма весов](../xjtu_pooled/TABPFN.md). Ревизии исходных репозиториев сверяются перед обучением. Проверка ключей, признаков и запрета чтения тестовых данных при подборе весов запускается отдельной командой.
+### Audit the inputs
 
 ```bash
 python -m experiments.xjtu_pooled_physics.audit --artifacts artifacts
 ```
 
-[Исходные RMSE и MAPE каждой модели](results/model_scores.csv) · [Ошибки по тестовым батареям](results/by_cell.csv) · [Зафиксированные веса](results/weights.json)
+## Files and provenance
+
+- [`results/physics_gain_intervals.csv`](results/physics_gain_intervals.csv)
+- [`results/remove_one.csv`](results/remove_one.csv)
+- [`results/peng_pooled_reference.csv`](results/peng_pooled_reference.csv)
+- [`results/comparison.png`](results/comparison.png)
+- [`../xjtu_pooled/README.md`](../xjtu_pooled/README.md)
+- [`../xjtu_pooled/METHOD.md`](../xjtu_pooled/METHOD.md)
+- [`../xjtu_pooled/TABPFN.md`](../xjtu_pooled/TABPFN.md)
+- [`results/model_scores.csv`](results/model_scores.csv)
+- [`results/by_cell.csv`](results/by_cell.csv)
+- [`results/weights.json`](results/weights.json)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_pooled_physics/README.md)

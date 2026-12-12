@@ -1,40 +1,36 @@
-# XJTU · отдельный CatBoost для каждого режима с ограничением Peng
+# XJTU | Separate CatBoost models with capped labels
 
-Проверяем прямую оценку SoH без переноса между режимами. Для каждого режима используем те же обучающие ячейки и до 2 048 размеченных строк, которые выбрала функция `subsample_context` из кода Peng. Индексы проверяем по SHA-256 в манифестах. Для RW при итоговом обучении доступны 1 191 строка.
+Train one model per known regime. Cap the final training sample at 2,048 labels per regime, with 1,191 available in RW. A cell can contribute an observable history between labeled observations. The choice of tree count uses validation data.
 
-## Валидация
-
-Прогнозы трёх разбиений объединены внутри каждого режима. RMSE в п.п. и MAPE в % рассчитаны по всем циклам режима. Для последней строки усреднены шесть пар ошибок с равным весом. Число деревьев выбрано по минимуму RMSE, при равенстве по MAPE.
-
-| Режим | Обучающих меток при итоговом обучении | Деревьев | Валидация, RMSE / MAPE |
+| Regime | Final training labels | Trees | Validation RMSE / MAPE |
 |---|---:|---:|---:|
-| 2C | 2 048 | 500 | 0,6975 / 0,5309 |
-| 3C | 2 048 | 500 | 1,5438 / 1,2086 |
-| R2.5 | 2 048 | 100 | 1,7525 / 1,2260 |
-| R3 | 2 048 | 500 | 1,3658 / 1,0966 |
-| RW | 1 191 | 500 | 1,3243 / 0,8569 |
-| satellite | 2 048 | 500 | 1,9429 / 1,5715 |
-| Среднее | | | **1,4378 / 1,0818** |
+| 2C | 2 048 | 500 | 0.6975 / 0.5309 |
+| 3C | 2 048 | 500 | 1.5438 / 1.2086 |
+| R2.5 | 2 048 | 100 | 1.7525 / 1.2260 |
+| R3 | 2 048 | 500 | 1.3658 / 1.0966 |
+| RW | 1 191 | 500 | 1.3243 / 0.8569 |
+| satellite | 2 048 | 500 | 1.9429 / 1.5715 |
+| Mean | | | **1.4378 / 1.0818** |
 
-У [общего CatBoost](../xjtu_transfer_boost/README.md) на тех же валидационных ячейках получено 1,3146 / 0,9851. Раздельная модель точнее в 2C, 3C и RW. Разница объединяет влияние нескольких факторов. Общая модель использовала другие режимы, больше размеченных строк и единое число деревьев. В обоих опытах валидация служила для выбора модели. Эти результаты нельзя напрямую сравнивать с тестовыми метриками таблицы 10 Peng.
+The [pooled model](../xjtu_transfer_boost/README.md) scores 1.3146 / 0.9851 against 1.4378 / 1.0818 here. Separate training wins in 2C, 3C and RW. The comparison also changes the number of labels and whether tree counts are shared. Use the [stream results](../xjtu_stream/README.md) for the corresponding held-out comparison.
 
-## Протокол
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-- Предсказываем текущую ёмкость, делённую на 2 А·ч, после завершения зарядки. По 42 ячейкам разработки получено 17 559 прогнозов вне обучения. Для каждого разбиения seed выборки строк равен 0, seed CatBoost равен 42. Проверены 100, 200, 350 и 500 деревьев глубины 5. Все выбранные числа оказались на границах сетки.
-- Из истории до текущего заряда доступны 82 признака. Ещё 23 показывают отклонения сигналов от медианы других обучающих ячеек того же режима по последнему доступному номеру строки не выше текущего. Шесть индикаторов режима постоянны внутри каждой модели. Нормировки по полной истории нет. В обучении каждая ячейка имеет одинаковый суммарный вес.
-- Для вычисления признаков доступны сигналы предыдущих зарядок, даже когда они не вошли в выборку размеченных строк. Значения `capacity` при обучении читаются только для выбранных индексов. Ёмкость проверяемой ячейки не участвует в признаках, сравнении с другими ячейками и отборе строк.
-- После фиксации плана для каждого режима обучаются пять моделей с seed 0–4. Проверка повторяет прогноз по первой половине каждой из 13 отложенных историй после замены значений `capacity` в копиях CSV на NaN, −1 и 1000. Признаки и прогнозы должны совпасть точно. Исходная ёмкость добавляется после расчёта всех прогнозов для совместимости с форматом ансамбля. Тестовые метрики здесь не рассчитываются.
+## Run from the repository root
 
-## Запуск
-
-Из корня SoH выполните
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
 ```bash
 python -m experiments.xjtu_separate_boost.experiment --artifacts ../artifacts
 ```
 
-Для запуска требуются каталоги `article_sources/wang_pinn4soh_full`, `article_sources/peng_srl_soh` и `soh_peng_full_20261201` с файлами `selection.json` и `contexts.json` каждого режима.
+## Files and provenance
 
-Выполненный прогон воспроизвёл размеры и хеши всех 48 контекстов [раздельной сети](../xjtu_separate_curve/README.md). При усечении истории и замене ёмкости проверены 13 955 прогнозов для пяти seed. Максимальное изменение прогноза равно нулю.
-
-[Подбор числа деревьев](results/trials.csv) · [План](results/selection.json) · [Контексты](results/contexts.csv) · [Проверка усечённых историй](results/prefix_checks.csv) · [Валидация](results/validation.csv.gz) · [Прогнозы на тесте](results/test.csv.gz)
+- [`../xjtu_separate_curve/README.md`](../xjtu_separate_curve/README.md)
+- [`results/trials.csv`](results/trials.csv)
+- [`results/selection.json`](results/selection.json)
+- [`results/contexts.csv`](results/contexts.csv)
+- [`results/prefix_checks.csv`](results/prefix_checks.csv)
+- [`results/validation.csv.gz`](results/validation.csv.gz)
+- [`results/test.csv.gz`](results/test.csv.gz)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_separate_boost/README.md)

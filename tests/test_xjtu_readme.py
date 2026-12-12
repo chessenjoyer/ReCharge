@@ -30,20 +30,22 @@ def release(tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize(("path", "number"), [
-    ("README.md", "0,7842 / 0,6310"), ("README.md", "0,7542"),
-    ("README.md", "0,7495 / 0,6187"), ("README.md", "1,3246 / 1,0106"),
-    ("README.md", "86% веса"), ("README.md", "10,8%"),
-    ("README.md", "1,7370"), ("README.md", "1,6295"), ("README.md", "5,1111"),
-    (EXPERIMENT / "README.md", "0,6902"), (EXPERIMENT / "README.md", "0,6310"),
+@pytest.mark.parametrize(("block", "number"), [
+    ("training", "0.7842 / 0.6310"), ("training", "0.7542"),
+    ("training", "0.7495 / 0.6187"), ("training", "1.3246 / 1.0106"),
+    ("capacity", "86% of the weight"), ("training", "10.8%"),
+    ("studies", "1.7370"), ("studies", "1.6295"), ("studies", "5.1111"),
+    ("heldout", "0.6902"), ("heldout", "0.6310"),
 ])
-def test_published_xjtu_result_must_match_source(release, path, number):
+def test_published_xjtu_result_must_match_source(release, block, number):
     update_xjtu_readmes(release, check=True)
-    path = release / path
+    path = (release / EXPERIMENT if block == "heldout" else release) / "README.md"
     valid = path.read_text(encoding="utf-8")
-    start = valid.index("<!-- xjtu-training:start -->") if path == release / "README.md" else 0
-    assert number in valid[start:]
-    path.write_text(valid[:start] + valid[start:].replace(number, "9,9999", 1), encoding="utf-8")
+    start = valid.index(f"<!-- xjtu-{block}:start -->")
+    end = valid.index(f"<!-- xjtu-{block}:end -->")
+    assert number in valid[start:end]
+    changed = valid[start:end].replace(number, "9.9999", 1)
+    path.write_text(valid[:start] + changed + valid[end:], encoding="utf-8")
     with pytest.raises(ValueError, match="differs from the released metrics"):
         update_xjtu_readmes(release, check=True)
     update_xjtu_readmes(release, check=False)

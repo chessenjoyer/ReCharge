@@ -2,6 +2,7 @@ import argparse
 import csv
 import gzip
 import json
+import re
 from statistics import mean
 from soh.constants import (
     MAX_ENSEMBLE_MODELS as MODEL_LIMIT,
@@ -26,16 +27,16 @@ def read_wide_observed(root=ROOT):
     """Compare saved full-history runs on the matched test of Table 7.1."""
     configurations = {
         "XJTU_B1": "PIKAN · SmoothedMAPE",
-        "XJTU_B2": "Ансамбль со сглаживанием",
-        "XJTU_B3": "Ансамбль с поправкой смещения",
-        "XJTU_B4": "Ансамбль с Ridge-калибровкой",
-        "XJTU_B5": "Ансамбль с профильной калибровкой",
-        "XJTU_B6": "Переносимый ансамбль",
-        "TJU_B1": "Ансамбль со сглаживанием",
-        "TJU_B2": "Гибрид профильного ансамбля и компактных моделей",
-        "TJU_B3": "Профильный ансамбль",
+        "XJTU_B2": "Smoothed ensemble",
+        "XJTU_B3": "Bias-corrected ensemble",
+        "XJTU_B4": "Ridge-calibrated ensemble",
+        "XJTU_B5": "Profile-calibrated ensemble",
+        "XJTU_B6": "Transfer ensemble",
+        "TJU_B1": "Smoothed ensemble",
+        "TJU_B2": "Hybrid profile and compact ensemble",
+        "TJU_B3": "Profile ensemble",
         "MIT": "HistGB + ExtraTrees",
-        "HUST": "Профильный ансамбль",
+        "HUST": "Profile ensemble",
     }
     sources = {
         "full_history/all_model_metrics.csv.gz": read_csv("full_history/all_model_metrics.csv.gz", root),
@@ -64,9 +65,9 @@ def read_wide_observed(root=ROOT):
                 model = recipe
                 if recipe.startswith("profile_"):
                     share = 100 * float(recipe.removeprefix("profile_"))
-                    model = f"Ансамбль с профильной поправкой {share:g}%"
+                    model = f"Ensemble with profile correction {share:g}%"
                 elif run == "full_history_profiles" and recipe.startswith("blend_top_"):
-                    model = "Профильный ансамбль"
+                    model = "Profile ensemble"
                 candidates.append((scores, model, source, run, recipe))
         scores, model, source, run, recipe = min(
             candidates, key=lambda item: round(max(score / limit for score, limit in zip(item[0], limits)), 12)
@@ -116,9 +117,9 @@ def read_replay_recipes(root=ROOT):
             raise ValueError(f"Invalid compact recipe size for {label}")
         components = weights_text(weights)
         if model_count > len(weights):
-            components += " + профильный корректор"
+            components += " + profile correction"
         recipe = saved["recipe"]
-        row.update(model="Компактный ансамбль", components=components, model_count=model_count,
+        row.update(model="Compact ensemble", components=components, model_count=model_count,
                    source=source, run="compact_five", recipe=recipe)
         for metric in METRICS:
             row[metric] = float(saved[f"author_{metric}"])
@@ -141,6 +142,7 @@ def read_best_observed(root=ROOT):
         for metric in METRICS:
             row[metric] = float(result[f"recharge_{metric}"])
             row[f"gain_{metric}"] = 100 * (1 - row[metric] / row[f"paper_{metric}"])
+        row['components'] = english_label(row['components'])
     return rows
 
 
@@ -157,9 +159,58 @@ def weights_text(weights):
     return " + ".join(f"{name} {ru(weight, 2).rstrip('0').rstrip(',')}%" for name, weight in entries)
 
 
+# Preserve archived model IDs and the notebook snapshot when rendering labels.
+_LABELS = {
+    "Фильтр износа и восстановления": "Wear and recovery filter",
+    "Холт": "Holt",
+    "все циклы": "all cycles",
+    "высокий SoH": "high SoH",
+    "низкий SoH": "low SoH",
+    "доля до": "weight up to",
+    "доля ": "weight ",
+    "локальный тренд, блок": "local trend, block",
+    "медиана компонент": "component median",
+    "на каждом цикле": "each cycle",
+    "с поправкой на запаздывание": "with lag correction",
+    "с учётом разногласия моделей": "adjusted for model disagreement",
+    "только при снижении": "on declines only",
+    "ширина ": "width ",
+    "по остаткам": "on residuals",
+    "сплайновый Ridge": "spline Ridge",
+    "Профильный Ridge со сплайнами": "Profile spline Ridge",
+    "Профильный ": "Profile ",
+    "TrendKernel по полной записи": "Full-history TrendKernel",
+    "MLP по истории": "History MLP",
+    "ExtraTrees по истории": "History ExtraTrees",
+    "CatBoost по истории": "History CatBoost",
+    "CatBoost по циклу": "Cycle CatBoost",
+    "HistGB по профилю": "Profile HistGB",
+    "Сплайн по возрасту": "Age spline",
+    "авторы": "authors",
+    "по истории": "on history",
+    "по полной записи": "on the full record",
+    "по профилю": "on the profile",
+    "по циклу": "by cycle",
+    "профильный корректор": "profile correction",
+    "с физ. признаками": "with physics features",
+    "со сплайнами": "with splines",
+    "квадратичный Ridge": "quadratic Ridge",
+    "сплайны": "splines",
+    "до заряда": "before charging",
+    "после заряда": "after charging",
+    "среднее ошибок": "mean of errors",
+}
+
+
+def english_label(text):
+    for key, label in _LABELS.items():
+        text = text.replace(key, label)
+    return re.sub(r"(?<=\d),(?=\d)", ".", text)
+
+
 def table71_lines():
     lines = [
-        "| Группа | Состав моделей ReCharge | Моделей | Минимумы статьи | ReCharge | Снижение к статье |",
+        "| Group | ReCharge components | Models | Table 7.1 minima | ReCharge | Error reduction |",
         "|---|---|---:|---:|---:|---:|",
     ]
     for row in read_best_observed():
@@ -168,7 +219,7 @@ def table71_lines():
         gains = " / ".join(f"{ru(row[f'gain_{m}'], 1)}%" for m in METRICS)
         label = row["label"].replace("_", " ")
         lines.append(f"| {label} | {row['components']} | {row['model_count']} | {paper} | **{ours}** | {gains} |")
-    return lines
+    return [english_label(line) for line in lines]
 
 
 def ncm_regime_results():
@@ -179,7 +230,7 @@ def ncm_regime_results():
 def ncm_regime_lines():
     scores = ncm_regime_results()
     lines = [
-        "| Режим | Батарей / циклов | IAW-PI-EKAN | E-KAN | ReCharge, общая модель | ReCharge с 3C-адаптацией | Снижение к PI-EKAN |",
+        "| Regime | Cells / cycles | IAW-PI-EKAN | E-KAN | ReCharge pooled | ReCharge with 3C adaptation | Reduction vs PI-EKAN |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     models = ("PI-EKAN", "EKAN", "ReCharge compact", "ReCharge 3C specialist")
@@ -187,10 +238,10 @@ def ncm_regime_lines():
         paper, _, _, specialist = [scores[model, regime] for model in models]
         values = [" / ".join(ru(float(scores[model, regime][metric]), 4) for metric in METRICS) for model in models]
         gains = " / ".join(f"{ru(100 * (1 - float(specialist[m]) / float(paper[m])), 1)}%" for m in METRICS)
-        scope = "NCM, весь тест" if regime == "NCM" else regime
+        scope = "NCM, full test set" if regime == "NCM" else regime
         lines.append(f"| {scope} | {paper['test_cells']} / {paper['test_rows']} | "
                      + " | ".join(values) + f" | {gains} |")
-    return lines
+    return [english_label(line) for line in lines]
 
 
 def print_final():

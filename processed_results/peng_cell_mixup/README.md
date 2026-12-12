@@ -1,25 +1,24 @@
-# Межбатарейная аугментация на близких значениях SoH
+# Cross-cell augmentation at similar SoH
 
-Проверяли, помогает ли модель зарядных признаков при переносе на другую батарею, если дополнить её обучение промежуточными вариантами показаний, соответствующими примерно одному SoH. Отобрали четыре группы, в которых текущая тестовая RMSE превышает минимум таблицы 10 Peng. Семь остальных служат контролем воспроизведения.
+Within each training context we mixed observations from different cells with similar labeled SoH. Synthetic rows received 70% of the original weight before normalization. Four groups selected after prior test comparisons were explored and the other seven served as replay checks.
 
-Внутри каждого из трёх фолдов использованы только строки авторского обучающего контекста (до 2048). Для каждой строки случайно выбирают строку другой обучающей батареи с разницей SoH до 0,0075 (0,75 п.п.). Если подходящего донора нет, искусственный пример не создаётся. Признаки и метку смешивают с одним коэффициентом. В 80% случаев коэффициент равномерно распределён от 0,2 до 0,8, в оставшихся случаях — от −0,15 до −0,03. Так получаются промежуточные состояния и небольшое продолжение наблюдавшейся разницы между батареями. Это преобразование готовых 81 признака `history`; его физическая реализуемость на исходной кривой заряда отдельно не проверена.
+HistGB improved both validation errors in three of four groups. On XJTU-RW its errors fell from 1.4468 / 0.9608 to 1.2328 / 0.7582. The existing blend still scored 0.7151 / 0.5488 on the same validation rows.
 
-Синтетической строке присваивается вес 0,7 от исходного. Общая сумма весов сохраняется. Проверены ExtraTrees, гистограммный градиентный бустинг и регрессия в восьми PLS-компонентах с линейным членом и ядром Матерна 3/2. У каждого есть контроль с теми же настройками без синтетических строк. PLS-проекция и центры ядра обучены на реальных обучающих строках в обоих вариантах. Для вычисления признаков новой батареи используются только наблюдения до оцениваемого цикла включительно. Смешивание строк выполняется только при обучении.
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-### Что дала аугментация самому HistGB
+## Saved evidence
 
-RMSE указана в п.п. SoH, MAPE — в процентах. Ошибки объединяют циклы трёх валидационных фолдов. Во всех трёх столбцах применён текущий причинный фильтр соответствующей группы.
+[comparison.csv](comparison.csv) · [validation_summary.csv](validation_summary.csv) · [validation.csv](validation.csv) · [test_cells.csv](test_cells.csv) · [plans.json](plans.json)
 
-| Группа | HistGB, без аугментации | HistGB, с аугментацией | Текущий ансамбль |
-|---|---:|---:|---:|
-| XJTU-2C | 0,5926 / 0,4272 | **0,5667 / 0,4227** | 0,3879 / 0,3060 |
-| XJTU-3C | 1,8693 / 1,5298 | **1,7501 / 1,3960** | 1,2326 / 0,9407 |
-| XJTU-RW | 1,4468 / 0,9608 | **1,2328 / 0,7582** | 0,7151 / 0,5488 |
-| TJU-1 | **0,9193 / 0,8477** | 0,9318 / 0,8647 | 0,7053 / 0,6647 |
+## Reproduction
 
-У HistGB обе ошибки снизились в трёх группах из четырёх. Проверили также добавление каждого из шести кандидатов в действующий ансамбль с весами 5%, 15%, 35%, 65% и 100% при ограничении в пять базовых моделей. На XJTU-2C доля 5% у модели Матерна без аугментации снизила валидационные ошибки ансамбля до 0,3848 / 0,2984. Парная оценка риска по батареям оказалась положительной (+0,0074); для принятия смеси требовалось значение ниже нуля. На всех 11 группах валидация сохранила исходное решение. [Варианты на валидации](validation.csv) · [Зафиксированные планы](plans.json) · [Результаты на тесте](comparison.csv)
+[peng_robust_boost.py](../../benchmarks/peng_robust_boost.py) · [Setup and commands](../../benchmarks/README.md)
+
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.peng_robust_boost --family mixup --artifacts artifacts --stage select
 python -m benchmarks.peng_robust_boost --family mixup --artifacts artifacts --stage score
 ```
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_cell_mixup/README.md)

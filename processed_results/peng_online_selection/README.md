@@ -1,53 +1,49 @@
-# Online-оценка SoH по протоколу Bo Peng
+# Selecting a separate online ensemble for each Peng group
 
-В четырёх группах исходная RMSE ReCharge превышала минимум из таблицы 10. У двух из них новый состав сократил разрыв. На TJU-1 до результата статьи осталось 0,0101 п.п., на XJTU-RW — 0,0933 п.п. На XJTU-2C и XJTU-3C валидация сохранила действующий ансамбль. [Таблица 10 в *Deployable Self-Referenced Features for Cross-Cell Battery State-of-Health Estimation*](https://doi.org/10.3390/en19204805)
+We aligned the candidates by cell and original row. Each training context contained up to 2,048 labeled source rows. Development cells rotate through three folds. A new component must lower both pooled validation errors and pass its family-specific stability check.
 
-| Группа | Прежний ансамбль, тест | Новый ансамбль, валидация | Новый ансамбль, тест | RMSE Peng | Модель Peng |
-|---|---:|---:|---:|---:|---|
-| XJTU-2C | 1,0201 / 0,8823 | 0,3879 / 0,3060 | 1,0201 / 0,8823 | **0,830** | GBDT, история |
-| XJTU-3C | 0,9856 / 0,8082 | 1,2326 / 0,9407 | 0,9856 / 0,8082 | **0,780** | TabPFN, базовые признаки |
-| XJTU-RW | 0,7165 / 0,6643 | 0,6854 / 0,5182 | **0,7003 / 0,6385** | 0,607 | TabPFN, базовые признаки |
-| TJU-1 | 0,6781 / 0,6791 | 0,7026 / 0,6607 | **0,6651 / 0,6556** | 0,655 | TabPFN, базовые признаки |
+Across eligible families we maximize the smaller relative gain in RMSE and MAPE, retaining the incumbent on ties. The selection step reads validation tables and candidate plans. The scoring step uses the fixed choices.
 
-В столбцах ReCharge указаны RMSE в процентных пунктах SoH и MAPE в процентах. Для этих четырёх групп средние тестовые ошибки изменились с 0,8501 / 0,7585 до 0,8428 / 0,7462. MAPE по группам в таблице 10 отсутствует. [Все 11 групп и обе версии](comparison.csv) · [Состав и параметры по каждой группе](plans.json)
+Validation pooled 242,435 rows and yielded 1.3719 / 0.8006. Test errors are averaged across cells by group and summarized by the median of five runs. The search narrowed the gap to Peng on TJU-1 and XJTU-RW. It left XJTU-2C and 3C unchanged. Four groups were targeted after reviewing earlier public test results.
 
-![Изменение ошибок в 11 группах](../../Figures/peng_online_selection.png)
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-Средние тестовые показатели по всем группам изменились с 0,8367 / 0,7489 до 0,8341 / 0,7451. Обе ошибки снизились в семи группах, остались прежними в двух и выросли в двух. На XJTU-R2.5 RMSE выросла с 0,6465 до 0,7144, на TJU-3 — с 1,0982 до 1,1173. Наибольшее снижение RMSE получилось у XJTU-satellite: с 0,8731 до 0,8108. Частота выигрыша у статьи осталась 7 из 11. Парный бутстрэп целых батарей внутри групп (2 000 повторов) даёт для изменения средней RMSE 95%-й интервал от −0,0169 до +0,0118 п.п., для MAPE — от −0,0160 до +0,0108 п.п. Оба интервала включают ноль. Пять запусков повторяют обучение на тех же батареях, поэтому в бутстрэпе они сохранены вместе. [По батареям](test_cells.csv) · [Интервалы](paired_intervals.csv)
+## Model selection by group
 
-Если применять только один класс поправок ко всему парку и сохранить исходные модели там, где он не прошёл валидацию, фильтр локального тренда даёт 0,8305 / 0,7436 в среднем по тестовым группам. Выигрыш приходится на четыре группы, в которых ReCharge уже опережал Peng. Во всех четырёх исходно отстающих группах этот фильтр сохранил контроль. Отдельный вариант только с условными весами получил 0,8401 / 0,7502. Для итоговой таблицы выбор семейства в каждой группе зафиксирован по валидации. [Фильтр](../peng_innovation_filter/comparison.csv) · [Условные веса](../peng_conditional_blend/test_summary.csv)
+The Peng column reproduces the published RMSE benchmark, without inferring an unreported MAPE. Validation pools observations within each group. Test scores give cells equal weight. On R2.5 the selected correction improved validation but raised both test errors.
 
-## Как выбирали модели
+| Group | Validation | Test | Peng model | Peng RMSE |
+|---|---:|---:|---:|---:|
+| XJTU-2C | 0.3879 / 0.3060 | 1.0201 / 0.8823 | GBDT history | 0.830 |
+| XJTU-3C | 1.2326 / 0.9407 | 0.9856 / 0.8082 | TabPFN raw | 0.780 |
+| XJTU-R2.5 | 0.8709 / 0.6008 | 0.7144 / 0.5641 | GBDT raw | 0.841 |
+| XJTU-R3 | 0.8994 / 0.7994 | 1.0408 / 0.9478 | GBDT srl | 1.177 |
+| XJTU-RW | 0.6854 / 0.5182 | 0.7003 / 0.6385 | TabPFN raw | 0.607 |
+| XJTU-satellite | 1.2017 / 1.0263 | 0.8108 / 0.6841 | TabPFN history | 0.926 |
+| TJU-1 | 0.7026 / 0.6607 | 0.6651 / 0.6556 | TabPFN raw | 0.655 |
+| TJU-2 | 0.4466 / 0.4075 | 0.3232 / 0.3421 | TabPFN srl | 0.363 |
+| TJU-3 | 0.4665 / 0.4911 | 1.1173 / 1.3099 | GBDT raw | 1.119 |
+| HUST | 1.9666 / 1.3550 | 1.6260 / 1.2523 | GBDT history | 2.059 |
+| MIT | 0.2430 / 0.1397 | 0.1710 / 0.1107 | TabPFN history | 0.178 |
 
-Одна строка — завершившийся цикл одной ячейки. Для включения строки проверяется конечность входных сигналов этого цикла. Масштаб признаков определяют на обучающих батареях. Ёмкость тестовой батареи нужна для расчёта ошибки. В исходном ансамбле до пяти компонент. Базовые прогнозы и варианты состава восстанавливаются по идентификатору ячейки, номеру строки и сохранённому разбиению. Новые обучаемые модели использовали авторский контекст до 2 048 исходных обучающих строк. Для моделей с аугментацией производные примеры строятся только из этого контекста.
+## Saved evidence
 
-1. Внутри семейства варианты оцениваются на трёх разбиениях по целым батареям. Кандидат должен улучшить обе ошибки по объединённым валидационным циклам и пройти предусмотренную семейством проверку устойчивости по батареям. Действующий состав всегда доступен.
-2. Между семействами сравнивается меньший из двух относительных выигрышей по валидации: `min(1 − RMSE / RMSE₀, 1 − MAPE / MAPE₀)`. Выбирается наибольшее значение. При равенстве с исходным составом сохраняется исходный. Этап `select` открывает только планы семейств и таблицы валидации. [Код](../../benchmarks/peng_online_selection.py) · [Все оценки кандидатов](validation_candidates.csv)
-3. На тесте модель каждой группы фиксирована. Сначала вычисляется ошибка отдельно по каждой батарее, затем среднее по батареям группы для каждого запуска и медиана пяти запусков. В общей тестовой строке у 11 групп одинаковый вес. Общая валидация считается по всем 242 435 циклам, RMSE / MAPE **1,3719 / 0,8006**. [55 результатов по запускам](test_by_seed.csv) · [Метрики валидации по группам](validation_summary.csv)
+[comparison.csv](comparison.csv) · [validation_summary.csv](validation_summary.csv) · [validation_candidates.csv](validation_candidates.csv) · [paired_intervals.csv](paired_intervals.csv) · [test_cells.csv](test_cells.csv) · [plans.json](plans.json)
 
-Контрольные метрики и список четырёх трудных групп были известны до этого поиска. Выбор модели внутри опыта использует только валидацию. Для оценки переноса после серии исследований на этих публичных тестах нужна независимая партия ячеек.
+## Reproduction
 
-## Какие гипотезы проверили
+[peng_online_selection.py](../../benchmarks/peng_online_selection.py) · [Setup and commands](../../benchmarks/README.md)
 
-| Семейство | Что проверили |
-|---|---|
-| [Условные веса](../peng_conditional_blend/validation_summary.csv) | Дополнительная доля одной из уже обученных моделей или медианы их прогнозов. На TJU-1 при высоком прогнозируемом SoH растёт вес TabPFN с базовыми признаками. На XJTU-RW 25% получает исходный прогноз и 75% — медиана прогнозов компонент. Измеренная ёмкость новой батареи для выбора веса не требуется. |
-| [Локальный тренд](../peng_innovation_filter/README.md) | Фильтр по двум смежным блокам наблюдений. В одном варианте размер поправки зависит от того, согласны ли компоненты относительно направления отклонения. |
-| [Режимы CC и CV](../peng_charge_partition/README.md) и [одномерный индикатор](../peng_health_marker/README.md) | Предсказывали SoH по характеристикам двух фаз заряда и по самому переносимому монотонному индикатору, который выбирался на внутренних обучающих батареях. |
-| [Сплайновый бустинг](../peng_robust_boost/README.md) и [регрессия внутри ячейки](../peng_within_cell/README.md) | Проверили равный вес обучающих батарей, штраф за систематическое смещение между ячейками, линейную экстраполяцию и взаимодействия признаков. |
-| [Приращения](../peng_increment_observer/README.md) | Ridge предсказывает изменение SoH между двумя зарядами. Абсолютный уровень задаёт ранее доступный прогноз ансамбля. На 2C валидация улучшилась с 0,38795 / 0,30601 до 0,38260 / 0,30410, но варьирование результата по шести ячейкам не позволило принять поправку. |
-| [Аугментация между батареями](../peng_cell_mixup/validation_summary.csv) | На четырёх трудных группах смешивали обучающие примеры от двух батарей с близким SoH и сравнивали с теми же моделями без аугментации. Качество одиночного HistGB на XJTU-RW по валидации выросло с 1,4468 / 0,9608 до 1,2328 / 0,7582. Лучший действующий ансамбль на той же валидации выполнял оценку с ошибками 0,7151 / 0,5488. |
-
-Идея менять веса с состоянием батареи встречается у Wei Jiang и соавторов, *A weight-evolution-based ensemble prediction method for state of health estimation and remaining useful life prediction of lithium-ion battery* (2026). Авторы изменяют веса с учётом ошибок моделей. В нашем варианте на новой ячейке доступны лишь текущие прогнозы компонент. Порог задавался заранее: доля плавно меняется между прогнозируемыми 87,5% и 92,5% SoH. Это отдельная проверка идеи на разбиениях Peng. [Статья Jiang и соавторов](https://doi.org/10.1016/j.est.2026.122293) · [Формула весов](../../soh/peng/conditional_blend.py)
-
-## Как воспроизвести сравнение
-
-Из корня репозитория после установки зависимостей выполнить:
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.peng_online_selection --stage select
 python -m benchmarks.peng_online_selection --stage score
-python -m benchmarks.update_blend_readme --check
 ```
 
-Эти команды воспроизводят выбор и итоговые метрики из сохранённых результатов восьми семейств. Для повторного расчёта предсказаний нужны исходные CSV, авторский код и архивы базовых прогнозов. [Запуск экспериментов](../../GUIDE.md)
+## Sources
+
+- [10.3390/en19204805](https://doi.org/10.3390/en19204805)
+- [10.1016/j.est.2026.122293](https://doi.org/10.1016/j.est.2026.122293)
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_online_selection/README.md)

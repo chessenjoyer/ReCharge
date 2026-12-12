@@ -91,7 +91,11 @@ def test_all_plans_checked_before_first_test_read(tmp_path, monkeypatch):
         run("score", tmp_path)
 
 
-def test_readme_uses_paired_runs_and_the_validation_winner(tmp_path):
+@pytest.mark.parametrize(("score", "model"), [
+    ("1.4448", "blind"), ("0.7653", "blind"),
+    ("1.0953", "blind_filtered"), ("0.8532", "blind_filtered"),
+])
+def test_readme_uses_paired_runs_and_the_validation_winner(tmp_path, score, model):
     from shutil import copytree
 
     from recharge.verification import check_online_table
@@ -102,6 +106,6 @@ def test_readme_uses_paired_runs_and_the_validation_winner(tmp_path):
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     (tmp_path / "README.md").write_text(readme, encoding="utf-8")
     check_online_table(tmp_path)
-    (tmp_path / "README.md").write_text(readme.replace("0,8532", "0,1111"), encoding="utf-8")
-    with pytest.raises(ValueError, match="blind_filtered"):
+    (tmp_path / "README.md").write_text(readme.replace(score, "0.1111"), encoding="utf-8")
+    with pytest.raises(ValueError, match=model):
         check_online_table(tmp_path)

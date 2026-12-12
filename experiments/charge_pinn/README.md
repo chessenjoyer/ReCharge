@@ -1,50 +1,30 @@
-# Физически информированные сети на полных зарядках XJTU
+# Physics-informed networks on charge histories
 
-Задача — оценить SoH новой ячейки в конце зарядки. Сравниваются архитектуры на одних и тех же 92 признаках. Числа этого опыта относятся к адаптациям авторских моделей в протоколе ReCharge. Признаки, разбиения и выбор параметров в исходных статьях отличаются.
+How do three published learning objectives compare under the same XJTU input and scoring rules? Each adaptation uses 92 inputs at the end of charge. Training pairs are consecutive observations of one cell. The 42 development cells determine the checkpoint. Five refits predict the same 13 held-out cells.
 
-## Результаты
-
-В ячейках приведены RMSE в процентных пунктах SoH и MAPE в процентах. Критерий выбора эпохи — RMSE на валидации. Сводные ошибки теста рассчитаны по пяти запускам.
-
-| Модель | Параметры | Эпоха | Валидация, 42 ячейки | Тест, 13 ячеек |
+| Model | Parameters | Epoch | Validation, 42 cells | Test, 13 cells |
 |---|---:|---:|---:|---:|
-| [PIKAN_opt · Liu](results/liu/summary.csv) | 267 960 | 190 | **0,4183 / 0,3141** | **0,2574 / 0,1911** |
-| [IAW-PI-EKAN · Yohannes](results/yohannes/summary.csv) | 38 203 | 180 | 0,7799 / 0,4827 | 0,4888 / 0,3377 |
-| [PINN4SOH · Wang](results/wang/summary.csv) | 27 162 | 170 | 1,0976 / 0,8643 | 1,0356 / 0,7979 |
+| [PIKAN_opt · Liu](results/liu/summary.csv) | 267 960 | 190 | **0.4183 / 0.3141** | **0.2574 / 0.1911** |
+| [IAW-PI-EKAN · Yohannes](results/yohannes/summary.csv) | 38 203 | 180 | 0.7799 / 0.4827 | 0.4888 / 0.3377 |
+| [PINN4SOH · Wang](results/wang/summary.csv) | 27 162 | 170 | 1.0976 / 0.8643 | 1.0356 / 0.7979 |
 
-PIKAN_opt получила наименьшие ошибки среди трёх адаптаций во всех шести режимах. Сравнение не разделяет вклад архитектуры, числа параметров и функции потерь. [Результаты ReCharge на тех же ячейках](../xjtu_frontier/charge_results/summary.csv) рассчитаны с отдельным подбором моделей и весов.
+Liu's PIKAN_opt gives the lowest RMSE of these three networks in all six regimes. Architecture, optimization and loss change together. For an isolated comparison of loss terms, see the [Wang ablation](../xjtu_wang_loss_ablation/README.md).
 
-## Условия сравнения
+[Wang](https://doi.org/10.1038/s41467-024-48779-z) uses a learned dynamics function. [Liu](https://doi.org/10.1016/j.est.2026.120860) adds a KAN estimator. [Yohannes](https://doi.org/10.1016/j.egyai.2026.100928) uses adaptive loss weights and a sinusoidal KAN. We adapted input dimensions and used a common maximum of 200 epochs, including for the model originally trained for up to 500 epochs.
 
-1. [Извлечение сигналов](../../soh/online/charge.py) заканчивается на границе первой фазы заряда. Ток интегрируется по времени. [Признаки истории](../../soh/online/features.py) строятся последовательно до текущей записи. Цель — опубликованная разрядная ёмкость, делённая на 2 А·ч. В R3, RW и satellite часть эталонной кривой [восстановлена интерполяцией](https://github.com/wang-fujin/Battery-dataset-preprocessing-code-library/blob/main/XJTUBatteryClass.py#L91-L114).
-2. Используются [списки ячеек и строк общего эксперимента](../xjtu_frontier/run_charge.py). Ни имя ячейки, ни режим, ни разрядная ёмкость на вход не поступают. Номер записи из доступной истории подаётся последним. Масштабирование в диапазон от −1 до 1 обучается на тренировочных ячейках каждого разбиения. Значения за пределами этого диапазона ограничиваются его границами.
-3. На этапе разработки 42 ячейки разделены на три части по 14. Для каждого разбиения сеть обучается заново на остальных 28 ячейках при seed 42. Каждые десять эпох до 200-й сохраняются прогнозы для исключённых ячеек. Критерий выбора единой эпохи — средняя RMSE по 42 ячейкам. Набор эпох, состав входов и seed записываются до расчёта тестовых прогнозов.
-4. При переобучении на 42 ячейках доступны 17 559 строк. Пара должна быть соседней в исходной записи MAT и опубликованной таблице CSV для одной ячейки. Получается 15 272 пары. В них участвует 17 341 различная строка. Остальные 218 учитываются только при расчёте границ масштаба. Это отличие от методов, использующих все одиночные обучающие метки.
-5. Проверка охватывает все 5 587 строк 13 тестовых ячеек, включая последние записи. Сначала для каждого запуска рассчитываем RMSE и MAPE каждой ячейки и усредняем их внутри режима. Затем берём медиану по пяти запускам (seed 0–4) и среднее шести режимов. Для валидации единица усреднения — ячейка, для итоговой строки теста — режим.
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-## Что взято у авторов
+## Run from the repository root
 
-| Работа и исходный код | Использовано в опыте | Изменения |
-|---|---|---|
-| [Wang и др., PINN4SOH](https://doi.org/10.1038/s41467-024-48779-z) · [PINN](https://github.com/wang-fujin/PINN4SOH/blob/cc3cc5053caf38f04e0665f7f88cb109144d035e/Model/Model.py) | Синусная MLP с dropout, динамическая сеть с производной по времени на входе, авторские forward, Adam и LR_Scheduler | Входы основной и динамической сетей расширены с 17 и 35 до 92 и 185. |
-| [Liu и др., PIKAN](https://doi.org/10.1016/j.est.2026.120860) · [PIKAN_opt](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/Model/PIKAN_opt.py) | Сплайновая KAN, динамическая сеть без производной по времени на входе, авторские forward, Adam и LR_Scheduler | Размерности 17 и 34 заменены на 92 и 184. [Авторский перебор коэффициентов](https://github.com/USTC-AI4EEE/PIKAN/blob/c8087c41e2a31831f9f6518fb03858c38e711bee/main_our_models_optimize_XJTU.py#L104-L140) сравнивает MAPE на тесте. В этом опыте коэффициенты фиксированы до обучения. |
-| [Yohannes и др., IAW-PI-EKAN](https://doi.org/10.1016/j.egyai.2026.100928) · [PIEKAN](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/main/model/pi_ekan.py) и [PIEKANTrainer](https://github.com/zackjohan/IAW-PI-EKAN-for-SOH/blob/main/util/training.py) | Синусная KAN, вычисление невязки, адаптивные веса трёх ошибок, регуляризация сплайнов, AdamW, ограничение нормы градиента и PIScheduler | Размерности 8 и 17 заменены на 92 и 185. Лимит 200 эпох вместо 500. Полная зарядка вместо выбранного окна. |
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
-У Wang и Liu функция потерь состоит из ошибки двух соседних оценок, квадрата невязки динамики с весом 0,7 и штрафа за противоположные направления изменений с весом 0,2. Штраф суммируется внутри пакета. У Yohannes он усредняется и вес подбирается самой сетью.
-
-Для всех трёх сетей размер пакета увеличен с 256 до 1 024 пар. Это меняет число обновлений за эпоху и относительное влияние суммируемого штрафа. [Обёртка Wang и Liu](authors.py) и [обёртка Yohannes](yohannes.py) обрабатывают две стороны пары одним вызовом. Для неполного пакета маска исключает добавленные строки из потерь. На GPU градиенты рассчитываются с CUDA Graph. Выбор контрольной эпохи заменяет авторские циклы ранней остановки.
-
-## Запуск из корня ReCharge-SoH
-
-**Сверка готовых результатов** выполняется без повторного обучения и скачивания данных. Команда пересчитывает выбранную эпоху, ошибки ячеек и итоговые таблицы, оставляя исходные файлы без изменений.
+### Check the stored scores
 
 ```bash
 python -m experiments.charge_pinn.score --check experiments/charge_pinn/results/wang experiments/charge_pinn/results/liu experiments/charge_pinn/results/yohannes
 ```
 
-### Обучение с нуля
-
-Понадобятся [набор XJTU](https://doi.org/10.5281/zenodo.10963339), окружение проекта с поддержкой PyTorch и `psutil`, а также локальные копии репозиториев авторов. В `../artifacts/article_sources/` ожидаются каталоги `wang_pinn4soh_full`, `upstream_pikan` и `upstream_pi_ekan`. Исходники загружаются из этих каталогов, хеши использованных файлов сохраняются в плане. Каждая команда запускается в отдельном процессе Python, поскольку у авторских пакетов повторяются имена модулей.
+### Refit after supplying the archive and upstream code
 
 ```bash
 python -m experiments.xjtu_frontier.run_charge extract --archive "Battery Dataset.zip" --data ../output/online_frontier/check_data
@@ -54,9 +34,7 @@ python -m experiments.charge_pinn.yohannes
 python -m experiments.charge_pinn.score ../output/charge_pinn/wang ../output/charge_pinn/liu ../output/charge_pinn/yohannes
 ```
 
-Для повторной валидации укажите новый каталог через `--out`. Для продолжения уже зафиксированного плана у Wang и Liu есть `--stage predict`. [Пересчёт метрик](score.py) повторно выбирает эпоху по сохранённым прогнозам валидации до открытия тестовых меток. В папке каждого метода сохраняются `plan.json`, `epochs.csv`, `validation.csv.gz`, пять файлов `pred_*.csv.gz` и сводки `cells.csv`, `seeds.csv`, `summary.csv`.
-
-### Контроль реализации
+### Test the implementation
 
 ```bash
 python -m pytest -q experiments/charge_pinn
@@ -64,4 +42,14 @@ python -m experiments.charge_pinn.check_loss wang
 python -m experiments.charge_pinn.check_loss liu
 ```
 
-[Проверка градиентов](check_loss.py) сопоставляет один исходный шаг `train_one_epoch` и расчёт с маской при одинаковых весах, в двойной точности и с отключённым dropout. На CPU максимальная абсолютная разность составила 4,44 × 10⁻¹⁶ у Wang и 2,78 × 10⁻¹⁷ у Liu. Этот тест охватывает формулу потерь и маску, но не гарантирует совпадения траекторий обучения на разном оборудовании.
+## Files and provenance
+
+- [`../xjtu_frontier/charge_results/summary.csv`](../xjtu_frontier/charge_results/summary.csv)
+- [`../../soh/online/charge.py`](../../soh/online/charge.py)
+- [`../../soh/online/features.py`](../../soh/online/features.py)
+- [`../xjtu_frontier/run_charge.py`](../xjtu_frontier/run_charge.py)
+- [`authors.py`](authors.py)
+- [`yohannes.py`](yohannes.py)
+- [`score.py`](score.py)
+- [`check_loss.py`](check_loss.py)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/charge_pinn/README.md)

@@ -1,24 +1,30 @@
-# Peng online · распределение заряда между участками CC и CV
+# Charge allocation across constant-current and constant-voltage phases
 
-На 11 группах сохранились исходные ансамбли. Пул по 242 435 валидационным циклам 305 батарей дал RMSE 1,3783 п.п. SoH и MAPE 0,8069%. На 68 119 тестовых циклах 82 батарей получили прежние 0,8367 / 0,7489. Тестовые числа усредняют ошибки батарей внутри группы, затем берут медиану по пяти исходным запускам и дают каждой группе равный вес. [Метрики по группам](comparison.csv) · [Ошибки каждой батареи и каждого запуска](test_cells.csv)
+We evaluated spline and boosting models with features describing the constant-voltage tail. The spline baseline had mean validation errors of 1.6719 / 1.3727. Adding decay features yielded 1.7058 / 1.4090.
 
-**Какие признаки проверили.** Исходные столбцы Wang описывают два участка в конце заряда. Из них вычислили долю CV в наблюдаемом заряде и времени, средние токи участков в единицах номинальной ёмкости, произведения длительности на наклон, а также отклонения от первых доступных наблюдений. Средние значения по участкам вычисляются из А·ч и секунд. При построении признаков цикла доступны текущая и более ранние зарядки этой же батареи. [Wang et al., *Physics-informed neural network for lithium-ion battery degradation stable modeling and prognosis*](https://doi.org/10.1038/s41467-024-48779-z) · [Код](../../soh/peng/charge_partition.py)
+All 11 groups retained their original ensembles. The pooled validation score over 242,435 cycles was 1.3783 / 0.8069. The equal-group test score was 0.8367 / 0.7489 on 82 cells. These aggregation rules differ.
 
-Дополнительно оценили форму спада тока в CV. При идеальной экспоненте $I(t)=I_0 e^{-t/\tau}$ и равномерной выборке на $[0,T]$ получаем $s_I^2/\bar I^2=(u/2)\coth(u/2)-1$, где $u=T/\tau$. Из среднего и стандартного отклонения измеренного тока приближённо восстановили $u$, ограничив диапазон $[0{,}01;250]$. В модель входили $\log(1+u)$ и $\log(1+T/u)$. Это оценка формы на наблюдаемом интервале. Ненулевая асимптота, нарушение одноэкспоненциального режима или неравномерный шаг меняют её физическую интерпретацию.
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-В работе *Robust battery state-of-health estimation from two-stage constant-current–constant-voltage charging records using physics-inspired learning* (август 2026) подход MambaPhysX обрабатывает последовательности тока, напряжения и времени обеих фаз. Здесь исходные входы — сводные показатели конца зарядки, поэтому проверялось восстановление одного признака из моментов тока. Дополнительный ориентир даёт независимая работа на 30 LG HE4: параметры двух RC-ветвей, оценённые после разрядных импульсов, зависели от режима работы, а связь их временных констант с SoH была слабее, чем у отклика напряжения на снятие нагрузки. Для заказчика имеет смысл запросить исходные ток и напряжение при переходах режима и температуру. [MambaPhysX](https://doi.org/10.1016/j.est.2026.122619) · [Aging Trends and Predictive Value of Equivalent Circuit Parameters](https://www.mdpi.com/2313-0105/12/11/442)
+## Saved evidence
 
-| Одиночный кандидат | Валидация RMSE / MAPE, среднее по 11 группам |
-|---|---:|
-| Аддитивные сплайны + Ridge | 1,6719 / 1,3727 |
-| Те же сплайны + признаки спада CV | 1,7058 / 1,4090 |
-| HistGB + признаки спада CV | 1,7172 / 1,3184 |
+[comparison.csv](comparison.csv) · [validation_summary.csv](validation_summary.csv) · [validation.csv](validation.csv) · [test_cells.csv](test_cells.csv) · [plans.json](plans.json)
 
-Во всех трёх строках использована та же причинная постобработка, что у действующего ансамбля соответствующей группы. Добавление признаков спада к сплайнам улучшило обе ошибки в трёх группах из 11. Для XJTU-R3 смесь с 10% HistGB улучшила объединённые валидационные RMSE и MAPE на 0,0292 п.п. и 0,0134 п.п. соответственно. Верхняя оценка относительной разности ошибок по батареям оказалась выше нуля (+0,0233), поэтому вес нового компонента остался нулевым.
+## Reproduction
 
-**Отбор.** Каждую модель обучали на сохранённом тренировочном контексте Peng. Квантили преобразования признаков считали только по выбранным строкам обучающих батарей. Рассматривали нулевую долю и доли 10%, 25%, 50%, 100%. При превышении пяти базовых моделей исключали прежнюю компоненту с минимальным весом. Решение принимали по размеченным валидационным батареям. Кандидату требовалось сохранить или улучшить обе объединённые ошибки, а также снизить худшую из двух средних относительных парных ошибок по батареям с запасом в одну стандартную ошибку. Все 11 решений зафиксировали до чтения тестовых прогнозов. [Планы](plans.json) · [Все валидационные варианты](validation.csv)
+[peng_charge_partition.py](../../benchmarks/peng_charge_partition.py) · [Setup and commands](../../benchmarks/README.md)
+
+Run from the repository root after preparing the input files.
 
 ```bash
 python -m benchmarks.peng_charge_partition --artifacts artifacts --stage select
 python -m benchmarks.peng_charge_partition --artifacts artifacts --stage score
 ```
+
+## Sources
+
+- [10.1038/s41467-024-48779-z](https://doi.org/10.1038/s41467-024-48779-z)
+- [10.1016/j.est.2026.122619](https://doi.org/10.1016/j.est.2026.122619)
+- [www.mdpi.com](https://www.mdpi.com/2313-0105/12/11/442)
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_charge_partition/README.md)

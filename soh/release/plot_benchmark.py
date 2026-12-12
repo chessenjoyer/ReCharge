@@ -102,7 +102,7 @@ def export_test_traces(artifacts, table):
 
 
 def display(value, digits=3):
-    return f"{value:.{digits}f}".replace(".", ",")
+    return f"{value:.{digits}f}"
 
 
 def title(fig, heading, detail, footer, detail_y=.916):
@@ -152,11 +152,11 @@ def readme_liu_figure(table):
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 7.3), sharey=True)
     fig.subplots_adjust(left=.117, right=.96, top=.80, bottom=.137, wspace=.18)
     positions = np.arange(len(table))
-    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
+    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE (SoH pp)"), ("mape", "MAPE (%)")), strict=True):
         cohort_axis(ax, table)
         maximum = table[[f"paper_{metric}", metric]].max().max()
         for column, name, color, shift, digits, hatch in (
-            (f"paper_{metric}", "Минимум Liu", "#dce4ec", -.18, 2, "///"),
+            (f"paper_{metric}", "Liu minimum", "#dce4ec", -.18, 2, "///"),
             (metric, "ReCharge", TEAL, .18, 3, None),
         ):
             values = table[column]
@@ -165,14 +165,14 @@ def readme_liu_figure(table):
             ax.bar_label(bars, labels=[display(v, digits) for v in values], padding=4, fontsize=9)
         ax.set_xlim(0, maximum * 1.18)
         ax.xaxis.set_major_locator(MaxNLocator(6))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
         metric_axis(ax, unit)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(.046, .869),
                frameon=False, ncols=2, fontsize=10.5)
     title(
-        fig, "Оценка SoH на тесте Liu",
-        "Ретроспективная оценка на 82 тестовых батареях в 11 группах.",
-        "Расчёт offline использует полную запись батареи. Для каждой метрики взят отдельный минимум таблицы 7.1.",
+        fig, "Test error on the Liu splits",
+        "Retrospective evaluation on 82 test cells in 11 groups.",
+        "Offline evaluation uses each cell’s complete record. The reference is the minimum for each metric in Table 7.1.",
     )
     return fig
 
@@ -185,10 +185,10 @@ def readme_ncm_regime_figure():
     fig.subplots_adjust(left=.11, right=.96, top=.735, bottom=.19, wspace=.23)
     models = (
         ("PI-EKAN", "IAW-PI-EKAN", "#dce4ec", -.24, "///"),
-        ("ReCharge compact", "ReCharge, общая модель", "#72a4ce", 0., ".."),
-        ("ReCharge 3C specialist", "ReCharge с 3C-адаптацией", TEAL, .24, None),
+        ("ReCharge compact", "ReCharge pooled", "#72a4ce", 0., ".."),
+        ("ReCharge 3C specialist", "ReCharge with 3C adaptation", TEAL, .24, None),
     )
-    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE, п.п. SoH"), ("mape", "MAPE, %")), strict=True):
+    for ax, (metric, unit) in zip(axes, (("rmse", "RMSE (SoH pp)"), ("mape", "MAPE (%)")), strict=True):
         maximum = 0
         for key, name, color, offset, hatch in models:
             values = [float(scores[key, regime][metric]) for regime in regimes]
@@ -196,16 +196,16 @@ def readme_ncm_regime_figure():
             bars = ax.barh(positions + offset, values, height=.21, color=color, edgecolor="#405261",
                            lw=.5, hatch=hatch, label=name, zorder=2)
             ax.bar_label(bars, labels=[display(value, 3) for value in values], padding=4, fontsize=9)
-        ax.set_yticks(positions, ("2C", "3C", "R2.5", "Весь тест"))
+        ax.set_yticks(positions, ("2C", "3C", "R2.5", "Full test set"))
         ax.set_ylim(len(regimes) - .5, -.5)
         ax.set_xlim(0, maximum * 1.20)
         ax.axhline(2.5, color=GRID, linewidth=1)
         ax.xaxis.set_major_locator(MaxNLocator(6))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
         metric_axis(ax, unit)
-    title(fig, "Оценка SoH по режимам XJTU/NCM",
-          "Одинаковые батареи и циклы для всех моделей внутри каждого режима.",
-          "Весь тест объединяет 2 536 циклов шести ячеек. Адаптация к 3C проверена ретроспективно.", detail_y=.882)
+    title(fig, "SoH estimation by XJTU/NCM regime",
+          "All models use the same test cells and cycles within each regime.",
+          "The full test set has 2,536 cycles from six cells. The 3C adaptation was evaluated retrospectively.", detail_y=.882)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(.052, .821),
                frameon=False, ncols=3)
     return fig
@@ -221,7 +221,7 @@ def readme_ncm_cell_figure():
 
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.7), sharex=True, sharey=True)
     fig.subplots_adjust(left=.15, right=.96, top=.75, bottom=.20, wspace=.22)
-    for ax, (metric, xlabel) in zip(axes, (("rmse", "Снижение RMSE, %"), ("mape", "Снижение MAPE, %")),
+    for ax, (metric, xlabel) in zip(axes, (("rmse", "RMSE reduction (%)"), ("mape", "MAPE reduction (%)")),
                                     strict=True):
         values = changes[metric]
         bars = ax.barh(cells, values, height=.55, color=[TEAL if value >= 0 else ORANGE for value in values])
@@ -232,9 +232,9 @@ def readme_ncm_cell_figure():
         ax.xaxis.set_major_locator(MaxNLocator(6))
         metric_axis(ax, xlabel)
 
-    title(fig, "Изменение ошибки на каждой батарее XJTU/NCM",
-          "ReCharge с 3C-адаптацией в сравнении с архивным ансамблем IAW-PI-EKAN.",
-          "Справа от нуля ошибка ReCharge ниже, слева — выше. Проценты рассчитаны относительно IAW-PI-EKAN.", detail_y=.875)
+    title(fig, "Change in error by XJTU/NCM cell",
+          "ReCharge with 3C adaptation compared with the archived IAW-PI-EKAN ensemble.",
+          "Positive values show lower errors for ReCharge. Reductions are relative to IAW-PI-EKAN.", detail_y=.875)
     return fig
 
 
@@ -242,11 +242,11 @@ def article_figure(table):
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 7.2), sharey=True)
     fig.subplots_adjust(left=.135, right=.966, top=.807, bottom=.135, wspace=.20)
     marks = (
-        ("paper_min", "Минимум таблицы", "D", ORANGE, -.20, False),
-        ("paper_opt", "PIKAN Opt из статьи", "o", PURPLE, 0, False),
-        ("author", "ReCharge · устойчивый ансамбль", "o", TEAL, .20, True),
+        ("paper_min", "Table minimum", "D", ORANGE, -.20, False),
+        ("paper_opt", "PIKAN Opt (reported)", "o", PURPLE, 0, False),
+        ("author", "ReCharge ensemble", "o", TEAL, .20, True),
     )
-    for ax, key, unit in zip(axes, ("rmse", "mape"), ("RMSE, п.п. SoH", "MAPE, %"), strict=True):
+    for ax, key, unit in zip(axes, ("rmse", "mape"), ("RMSE (SoH pp)", "MAPE (%)"), strict=True):
         cohort_axis(ax, table)
         ys = np.arange(len(table))
         for y in np.flatnonzero(table.both_below_table):
@@ -264,9 +264,9 @@ def article_figure(table):
     fig.legend(handles=legend, loc="center", bbox_to_anchor=(.5, .856), ncols=3, frameon=False,
                columnspacing=2.4)
     count = int(table.both_below_table.sum())
-    title(fig, "ReCharge и PIKAN на тестовых группах таблицы 7.1",
-          f"Ошибки рассчитаны по схеме авторов на сопоставленных циклах. Обе метрики ниже минимумов в {count} из 11 групп.",
-          "Зелёный фон отмечает группы, где обе ошибки ниже минимумов таблицы. Минимумы взяты отдельно для RMSE и MAPE.")
+    title(fig, "ReCharge and PIKAN on the test groups in Table 7.1",
+          f"Original scoring on matched cycles. Both metrics fall below the published minima in {count} of 11 groups.",
+          "Green shading indicates a reduction on both metrics. Each reference value is the minimum for that metric.")
     return fig
 
 
@@ -292,22 +292,22 @@ def improvement_figure(table):
                 ax.annotate(f"{display(value, digits)}%", (value, y), xytext=(-8 if value < 0 else 8, 0),
                             textcoords="offset points", ha="right" if value < 0 else "left", va="center",
                             color=INK, fontsize=9, annotation_clip=False)
-        metric_axis(ax, f"Изменение {key.upper()}, %")
+        metric_axis(ax, f"Change in {key.upper()} (%)")
     change = table[["change_rmse_pct", "change_mape_pct"]]
     improved = int(change.lt(-1e-7).all(axis=1).sum())
     equal = int(change.abs().le(1e-7).all(axis=1).sum())
-    title(fig, "Эффект нового ансамбля на всех тестовых циклах",
-          "Относительное изменение ошибки против прежнего ансамбля. Значения левее нуля соответствуют снижению ошибки.",
-          f"Групп с улучшением обеих метрик — {improved}. Групп с совпадающими метриками — {equal}.")
+    title(fig, "Change in ensemble error across all test cycles",
+          "Errors are relative to the previous ensemble. Negative values indicate lower error.",
+          f"Both errors fell in {improved} groups. Scores were unchanged in {equal} groups.")
     return fig
 
 
 def traces_figure(traces):
     fig, axes = plt.subplots(2, 2, figsize=(12.5, 7.1), sharex="col", sharey="row", height_ratios=[3, 1.25])
     fig.subplots_adjust(left=.095, right=.968, top=.780, bottom=.145, wspace=.18, hspace=.17)
-    styles = (("measured", "Измеренный SoH", INK, "-", 2.0),
-              ("previous", "Прежний ансамбль", ORANGE, "--", 1.4),
-              ("current", "Новый ансамбль", TEAL, "-", 1.6))
+    styles = (("measured", "Measured SoH", INK, "-", 2.0),
+              ("previous", "Previous ensemble", ORANGE, "--", 1.4),
+              ("current", "New ensemble", TEAL, "-", 1.6))
     for column, label in enumerate(TRACE_COHORTS):
         block = traces.loc[traces.label.eq(label)]
         ax, residual = axes[:, column]
@@ -318,7 +318,7 @@ def traces_figure(traces):
             if key != "measured":
                 residual.plot(block.cycle, block[key] - block.measured, color=color, lw=1.25, ls=pattern, zorder=z)
         residual.axhline(0, color="#89a0a9", lw=.9)
-        residual.set_xlabel("Номер цикла")
+        residual.set_xlabel("Cycle index")
         for pane in (ax, residual):
             pane.grid(axis="y", color=GRID, lw=.8)
             pane.spines[["top", "right", "left"]].set_visible(False)
@@ -326,12 +326,12 @@ def traces_figure(traces):
             pane.tick_params(length=0)
             pane.yaxis.set_major_formatter(FuncFormatter(lambda v, _: display(v, 1).rstrip("0").rstrip(",")))
     axes[0, 0].set_ylabel("SoH, %")
-    axes[1, 0].set_ylabel("Ошибка, п.п.")
+    axes[1, 0].set_ylabel("Error (pp)")
     legend = [Line2D([], [], color=c, lw=w, ls=s, label=name) for _, name, c, s, w in styles]
     fig.legend(handles=legend, loc="center", bbox_to_anchor=(.5, .855), ncols=3, frameon=False)
-    title(fig, "Как ансамбль отслеживает деградацию",
-          "Одна тестовая ячейка на группу. В нижних панелях показана разность между оценкой модели и измерением.",
-          "Для каждой группы показан первый файл тестовой батареи по имени. Метрики в сводной таблице учитывают все батареи.")
+    title(fig, "Estimated and measured SoH",
+          "One test cell per group. Residuals below show predicted minus measured SoH.",
+          "Examples use the alphabetically first test file in each group. The summary includes all test cells.")
     return fig
 
 
@@ -340,35 +340,35 @@ def write_report(table):
         return f"{display(row[f'{prefix}_rmse'])} / {display(row[f'{prefix}_mape'])}"
 
     rows = [
-        "# ReCharge и PIKAN. Сравнение на 11 тестовых группах",
+        "# ReCharge and PIKAN on 11 test groups",
         "",
-        "Во всех таблицах первая метрика — RMSE в п.п. SoH, вторая — MAPE в %.",
-        "Состав нового ансамбля выбран по валидации с проверкой устойчивости весов.",
+        "Pairs give RMSE (SoH percentage points) / MAPE (%).",
+        "Validation determined the ensemble composition and checked weight stability.",
         "",
-        "## Сравнение с таблицей 7.1",
+        "## Comparison with Table 7.1",
         "",
-        f"Ошибки ReCharge рассчитаны на сопоставленных тестовых циклах по методике авторов. "
-        f"Источник ориентиров — [таблица авторов]({PAPER_SOURCE}).",
+        f"ReCharge scores use the authors’ evaluation procedure on matched test cycles. "
+        f"The references come from the [authors’ results table]({PAPER_SOURCE}).",
         "",
-        "| Группа | ReCharge | PIKAN Opt из статьи | Минимумы таблицы | Победа по обеим |",
+        "| Group | ReCharge | Reported PIKAN Opt | Table minima | Lower on both metrics |",
         "|---|---:|---:|---:|:---:|",
     ]
     for row in table.to_dict("records"):
-        mark = "Да" if row["both_below_table"] else "—"
+        mark = "Yes" if row["both_below_table"] else "—"
         rows.append(f"| {row['label'].replace('_', ' ')} | {pair(row, 'author')} | "
                     f"{pair(row, 'paper_opt')} | {pair(row, 'paper_min')} | {mark} |")
     rows.extend([
         "",
-        f"Обе метрики ниже опубликованных минимумов в **{int(table.both_below_table.sum())} из 11 групп**. "
-        "Минимумы берутся отдельно по каждой метрике. В авторском расчёте MAPE используется прогноз в знаменателе.",
+        f"Both errors fall below the published minima in **{int(table.both_below_table.sum())} of 11 groups**. "
+        "The reference is the minimum per metric. The authors divide by predictions for MAPE.",
         "",
-        "![Метрики на сопоставленных тестовых циклах](../Figures/table71_comparison.webp)",
+        "![Errors on matched test cycles](../Figures/table71_comparison.webp)",
         "",
-        "## Прежний и новый ансамбли на всех тестовых циклах",
+        "## Both ensembles on all test cycles",
         "",
-        "Метрики усреднены по батареям. Для MAPE в знаменателе используется измеренный SoH.",
+        "Errors are averaged across cells. This comparison uses measured SoH in the MAPE denominator.",
         "",
-        "| Группа | Прежний ансамбль | Новый ансамбль | Батарей | Циклов |",
+        "| Group | Previous ensemble | New ensemble | Cells | Cycles |",
         "|---|---:|---:|---:|---:|",
     ])
     for row in table.to_dict("records"):
@@ -376,11 +376,11 @@ def write_report(table):
                     f"{pair(row, 'full')} | {row['test_cells']} | {row['full_rows']} |")
     rows.extend([
         "",
-        "![Изменение ошибок по всем тестовым циклам](../Figures/test_error_change.webp)",
+        "![Error changes across all test cycles](../Figures/test_error_change.webp)",
         "",
-        "![Оценки SoH и измерения на двух тестовых батареях](../Figures/test_soh_traces.webp)",
+        "![Estimated and measured SoH on two test cells](../Figures/test_soh_traces.webp)",
         "",
-        "[Сводная таблица CSV](benchmark_table71.csv) · [Данные для графиков SoH](test_traces.csv.gz)",
+        "[Summary CSV](benchmark_table71.csv) · [SoH traces](test_traces.csv.gz)",
     ])
     (RESULTS / "benchmark_table71.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
@@ -448,10 +448,10 @@ def main():
 def input_availability_figure():
     scores = pd.read_csv(RESULTS / "architecture_search/mode_ablation.csv")
     alternatives = [("online", "offline"), ("offline", "online"), ("offline", "offline")]
-    labels = ["Возраст\noffline", "Сигналы\noffline", "Полный\noffline"]
+    labels = ["Age\noffline", "Signals\noffline", "Both\noffline"]
     groups = scores.group.drop_duplicates()
     fig, axes = plt.subplots(1, 2, figsize=(10, 6.4), sharey=True, layout="constrained")
-    fig.suptitle("Изменение ошибки HistGB относительно online, %", fontsize=15, fontweight="bold")
+    fig.suptitle("HistGB error reduction relative to online preprocessing (%)", fontsize=15, fontweight="bold")
     palette = LinearSegmentedColormap.from_list("mode_ablation", ["#b44234", "#f7f7f7", "#087d76"])
     deltas = {}
     for label, column in (("RMSE", "macro_rmse_pp"), ("MAPE", "macro_mape_pct")):
@@ -469,7 +469,7 @@ def input_availability_figure():
         for (row, col), value in np.ndenumerate(delta):
             foreground = "white" if abs(norm(value) - 0.5) > 0.31 else INK
             ax.text(col, row, f"{value:+.0f}%", ha="center", va="center", color=foreground)
-        ax.set_xlabel("Плюс означает снижение ошибки", labelpad=10)
+        ax.set_xlabel("Positive values indicate lower error", labelpad=10)
         for spine in ax.spines.values():
             spine.set_visible(False)
     return fig

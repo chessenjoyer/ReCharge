@@ -1,58 +1,26 @@
-# Оценка SoH по последовательности зарядок XJTU
+# XJTU | Convolutional sequence baselines
 
-Проверили две опубликованные в 2026 году архитектуры и отдельно измерили вклад модуля внимания CBAM. Все модели оценивали состояние ячейки после текущей зарядки. Для сопоставления использовали [разбиение XJTU и 92 признака ReCharge](../xjtu_frontier/README.md). Показатели ниже получены при обучении наших реализаций. Изменились представление данных, состав ячеек и условия обучения.
+Compare [Liang's CCT-Net](https://doi.org/10.1016/j.est.2026.124183) with the same CNN–Transformer without CBAM, and [Zhang's SE-CNN-LSTM](https://doi.org/10.3390/wevj17100509). Each sequence uses ten charges and the 92 common features. Checkpoints are chosen on validation cells. The input definitions differ from the original papers.
 
-## Сравнение на тех же батареях
-
-RMSE указана в процентных пунктах SoH, MAPE в процентах. Сопоставили полную версию ReCharge с тремя одиночными сетями на всех 17 559 обучающих строках. У ReCharge веса зафиксированы ранее по валидации. Новые сети в этот ансамбль не входят.
-
-| Метод | Параметры сети | Эпоха | Валидация, RMSE / MAPE | Тест, RMSE / MAPE |
+| Model | Network parameters | Epoch | Validation | Test |
 |---|---:|---:|---:|---:|
-| ReCharge, два CatBoost и BalanceNetwork | 8 131 у BalanceNetwork | 240 | 0,2845 / 0,1828 | **0,1711 / 0,1202** |
-| Liang, CCT-Net | 18 328 | 190 | 0,3577 / 0,2491 | 0,1866 / 0,1297 |
-| CNN–Transformer без CBAM | 17 761 | 200 | 0,3719 / 0,2590 | 0,1918 / 0,1394 |
-| Zhang, SE-CNN-LSTM | 249 729 | 130 | 0,3636 / 0,2529 | 0,2033 / 0,1507 |
+| ReCharge, two CatBoost models and BalanceNetwork | 8 131 in BalanceNetwork | 240 | 0.2845 / 0.1828 | **0.1711 / 0.1202** |
+| Liang, CCT-Net | 18 328 | 190 | 0.3577 / 0.2491 | 0.1866 / 0.1297 |
+| CNN–Transformer without CBAM | 17 761 | 200 | 0.3719 / 0.2590 | 0.1918 / 0.1394 |
+| Zhang, SE-CNN-LSTM | 249 729 | 130 | 0.3636 / 0.2529 | 0.2033 / 0.1507 |
 
-У ReCharge средняя RMSE на 8,3% ниже, чем у адаптированной CCT-Net. По обеим метрикам на RW выиграла CCT-Net, на satellite — SE-CNN-LSTM. Разность RMSE «ReCharge минус CCT-Net» равна −0,0155 п.п. Условный 95%-й интервал от −0,0392 до +0,0120 п.п. включает ноль. На этих 13 ячейках данных недостаточно для уверенного вывода о превосходстве ReCharge над CCT-Net.
+Adding attention reduces test RMSE from 0.1918 to 0.1866 under this setup. The original tree and network ensemble scores 0.1711. The [expanded ensemble](../benchmark26/README.md) separately tests the value of these networks as components. An individual model's score alone cannot establish its contribution to a blend.
 
-В отдельном сравнении с той же архитектурой без CBAM модуль внимания снизил среднюю RMSE на 0,0052 п.п. и MAPE на 0,0097 п.п. Условный интервал для изменения RMSE составил от −0,0119 до −0,0032 п.п. Для каждой сети эпоху выбирали отдельно. Интервалы рассчитаны по 10 000 парных выборок целых ячеек внутри режимов с сохранением пяти прогнозов на ячейку. Исходные прогнозы фиксированы. Поправку на множественные сравнения не вводили.
+Unless labeled otherwise, paired scores give RMSE in SoH percentage points followed by MAPE in percent.
 
-[Таблица моделей](results/comparison.csv) · [Режимы](results/by_group.csv) · [Парные интервалы](results/paired.csv)
+## Run from the repository root
 
-## Выбор эпохи
-
-![RMSE и MAPE на отложенных ячейках разработки](results/validation.png)
-
-Метки на обоих графиках показывают эпоху с минимальной средней RMSE по 42 валидационным ячейкам. У SE-CNN-LSTM минимум MAPE приходится на другую эпоху. На тесте для обеих метрик использовали одну контрольную точку. У CNN–Transformer лучший результат получен на границе выбранного бюджета в 200 эпох.
-
-## Сопоставление со статьями
-
-**Liang и др.** [State-of-health estimation of lithium-ion batteries using end-of-charge features with cross-domain validation](https://doi.org/10.1016/j.est.2026.124183). В статье на шести режимах XJTU авторы использовали статистики концов зарядки, выделенных по току и напряжению. В таблице 7 средняя MAPE составила 0,492% для CCT-Net и 0,815% для CNN–Transformer. Сопоставлять эти числа напрямую с результатами на 92 признаках нельзя.
-
-В [реализации ReCharge](../../soh/peng/charge_attention.py) последовательная свёртка извлекает локальные признаки. Модуль CBAM взвешивает каналы, затем временные позиции. Слой Transformer с четырьмя головами использует представление последнего шага для оценки SoH. Для контроля заменили CBAM тождественным отображением. Общие слои обеих моделей инициализируются одинаково при совпадающем seed. Интерпретация ограничена доступным описанием архитектуры и [превью статьи](https://www.sciencedirect.com/science/article/abs/pii/S2352152X26038478). Точные настройки из таблицы 4 и авторский код CCT-Net подтвердить не удалось.
-
-**Zhang и др.** [Online State-of-Health Estimation of Lithium-Ion Batteries Based on CNN-LSTM Model with Multi-Head SE Attention](https://doi.org/10.3390/wevj17100509). В работе использованы четыре характеристики заряда и приращения ёмкости. Авторы обучали модель на первых 80% записей ячейки 5 из партии 2C, для валидации оставили последние 20%. На тестовых ячейках 1, 3 и 7 RMSE составила 0,4692, 0,4346 и 0,3508 п.п. соответственно [по таблице 5](https://www.mdpi.com/2032-6653/17/10/509).
-
-В [модели SE-CNN-LSTM](models.py) сохранили временную свёртку с ReLU и MaxPool, двухслойную LSTM с 128 скрытыми состояниями и dropout 0,1. По формулам 18–21 каждый блок SE получает среднее представление последовательности и рассчитывает собственные веса каналов. Усреднённые веса умножаем на выход LSTM. Четыре головы, ширину внутреннего слоя 12 и свёрточные каналы 32 и 48 задали для этой реализации. Первой свёртке подаются 92 входа. Модель содержит 249 729 параметров, авторы приводят около 241 тысячи.
-
-## Протокол
-
-1. [Окно](run.py) содержит текущую и до девяти предшествующих опубликованных записей одной ячейки. Иногда между ними есть пропущенные исходные циклы. Слева недостающие позиции заполняем первым доступным наблюдением. Внутренние признаки могут учитывать более долгую историю. Для каждого окна вычисляем только одну оценку на последнем шаге. Симметричная свёртка и внимание внутри такого окна видят лишь уже зарегистрированные значения.
-2. Цель равна ёмкости из файлов Wang, делённой на 2 А·ч. В R3, RW и satellite часть эталонной кривой [восстановлена по контрольным разрядам](../online_challenge/README.md). Значения разрядной ёмкости тестовой ячейки не передаются в сеть и не используются для исключения строк.
-3. На этапе разработки 17 559 строк от 42 ячеек разделены на три части по 14 ячеек. На каждой итерации сеть обучали на 28 ячейках с seed 42. Центр и стандартное отклонение признаков и цели рассчитывали только на тренировочной части. Нормированные входы ограничили диапазоном от −6 до 6.
-4. Минимизировали средний квадрат ошибки со взвешиванием строк обратно пропорционально числу записей ячейки. Использовали AdamW, пакет до 2 048 строк и косинусное убывание шага с 0,002 до 0,0001 за 200 эпох. Контрольные точки каждые 10 эпох. Планы [CCT-Net](results/liang/plan.json), [CNN–Transformer](results/plain/plan.json) и [SE-CNN-LSTM](results/zhang/plan.json) сохранены до расчёта тестовых прогнозов. Они содержат выбранную эпоху, состав ячеек, признаки и контрольные суммы.
-5. Все три сети заново обучали на 42 ячейках до выбранной эпохи с пятью начальными состояниями от 0 до 4. На тесте 5 587 строк от 13 других ячеек. Для каждого запуска ошибки ячеек усредняли внутри режима. Итог режима — медиана пяти запусков. В общей строке режимы имеют одинаковый вес. Ансамбль ReCharge взят из [серии на всех строках](../xjtu_frontier/charge_results/plan.json). Каждая новая сеть получает десять последовательных векторов, ансамбль использует последний вектор с признаками истории. Данные и тестовые примеры совпадают, форма входа у моделей отличается.
-
-## Как повторить
-
-Команды выполняются из корня репозитория в установленном окружении. Для пересчёта по готовым прогнозам достаточно выполнить
+For training, supply the external data and model sources at the paths used below. See the [data guide](../../Data/README.md).
 
 ```bash
 python -m experiments.xjtu_paper26.score --check
 python -m pytest -q experiments/xjtu_paper26
 ```
-
-Для обучения с нуля скачайте [Battery Dataset.zip](https://doi.org/10.5281/zenodo.10963339). Если файлы извлечены ранее, пропустите первую команду. Для отдельного запуска укажите новый каталог.
 
 ```bash
 python -m experiments.xjtu_frontier.run_charge extract --archive "Battery Dataset.zip"
@@ -60,4 +28,19 @@ python -m experiments.xjtu_paper26.run --data Data/cache/frontier --out runs/pap
 python -m experiments.xjtu_paper26.score --root runs/paper26
 ```
 
-Эксперименты выполнены на RTX 4060 Laptop GPU. Для другого оборудования возможно численное расхождение при обучении. График валидации строится по сохранённым данным командой `python -m experiments.xjtu_paper26.figure` с установленной зависимостью `plots`.
+## Files and provenance
+
+- [`../xjtu_frontier/README.md`](../xjtu_frontier/README.md)
+- [`results/comparison.csv`](results/comparison.csv)
+- [`results/by_group.csv`](results/by_group.csv)
+- [`results/paired.csv`](results/paired.csv)
+- [`results/validation.png`](results/validation.png)
+- [`../../soh/peng/charge_attention.py`](../../soh/peng/charge_attention.py)
+- [`models.py`](models.py)
+- [`run.py`](run.py)
+- [`../online_challenge/README.md`](../online_challenge/README.md)
+- [`results/liang/plan.json`](results/liang/plan.json)
+- [`results/plain/plan.json`](results/plain/plan.json)
+- [`results/zhang/plan.json`](results/zhang/plan.json)
+- [`../xjtu_frontier/charge_results/plan.json`](../xjtu_frontier/charge_results/plan.json)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/xjtu_paper26/README.md)

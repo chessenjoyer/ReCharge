@@ -1,27 +1,24 @@
-# Проверка компонентов на XJTU-2C и повторный online-подбор
+# Separating local regression from smoothing on XJTU-2C
 
-Для пяти групп Peng проверили добавление и замену одного прогноза в двух ранее подобранных составах. Среди кандидатов были TabM, TabPFN, бустинг на исходных и исторических признаках и две регрессии с радиальными базисными функциями в пространстве PLS. Долю компонента меняли с шагом 0,01. Тестовые метки открывались для оценки после записи планов всех групп. Пять групп были выбраны по результатам предыдущих публичных тестов.
+We tested replacements and additions to two earlier blends on five groups selected after reviewing test scores. Component weights changed in one-percentage-point steps.
 
-На валидации считали RMSE отдельно по батареям. К средней ошибке прибавляли стандартную ошибку парной разности с предыдущим ансамблем по батареям. Это повышает требование к вариантам, у которых выигрыш сильно отличается между ячейками. Критерий сохранил прежние веса во всех пяти группах. На TJU-1 тестовая RMSE равна 0,6593 п.п., у Peng — 0,6553 п.п.
+On XJTU-2C the baseline test score was 1.0428 / 0.8895. Smoothing alone yielded 1.0091 / 0.8377. Local partial least squares without smoothing yielded 1.1323 / 1.0065 despite lower validation RMSE. The exploratory design limits generalization.
 
-## Чем объясняется результат XJTU-2C
+Error pairs give RMSE in percentage points of SoH and MAPE in percent.
 
-В четырёх строках ниже относительные веса фоновых компонентов фиксированы. При добавлении локальной регрессии на восьми компонентах PLS ей выделяется 19,97% итогового веса. Сглаживание использует текущий и прошедшие прогнозы одной ячейки. Тест включает 750 наблюдений двух ячеек. Приведены медианы пяти запусков.
+## Saved evidence
 
-| Локальная PLS | Сглаживание | RMSE валидации, п.п. | RMSE теста, п.п. | MAPE теста, % |
-|---|---|---:|---:|---:|
-| Нет | Нет | 0,3888 | 1,0428 | 0,8895 |
-| Нет | Период 8 | 0,3763 | 1,0091 | 0,8377 |
-| Да | Нет | 0,3863 | 1,1323 | 1,0065 |
-| Да | Период 8 | 0,3572 | 1,0927 | 0,9495 |
+[all_groups.csv](all_groups.csv) · [test_by_cell.csv](test_by_cell.csv) · [test_by_seed.csv](test_by_seed.csv) · [validation.csv](validation.csv)
 
-На общем тесте сглаживание снизило RMSE в обеих парах. Эффект по батареям различался. Без PLS у батареи № 4 медианная RMSE выросла с 0,468 до 0,514, у № 8 снизилась с 1,619 до 1,505 п.п. Добавление PLS повысило тестовую RMSE при обоих вариантах сглаживания. Отдельный контроль на составе основного прогона дал 1,0290 п.п. без сглаживания и 0,9975 п.п. со сглаживанием. Оба контроля сохранены отдельно от результата выбора по валидации.
+## Reproduction
 
-[Все 11 групп](all_groups.csv) · [Веса и параметры](validation_lock.json) · [Метрики валидации](validation.csv) · [Тест по запускам](test_by_seed.csv) · [Тест по батареям](test_by_cell.csv)
+[peng_online_ablation.py](../../benchmarks/peng_online_ablation.py) · [Setup and commands](../../benchmarks/README.md)
 
-Команды используют исходные данные и прогнозы из [первого эксперимента](../peng_validation_challenger/README.md).
+Run from the repository root after preparing the input files.
 
 ```bash
-python -m benchmarks.peng_online_ablation select --artifacts /path/to/artifacts --output processed_results/peng_online_ablation
-python -m benchmarks.peng_online_ablation test --artifacts /path/to/artifacts --output processed_results/peng_online_ablation
+python -m benchmarks.peng_online_ablation select --artifacts /path/to/artifacts --output runs/peng_online_ablation
+python -m benchmarks.peng_online_ablation test --artifacts /path/to/artifacts --output runs/peng_online_ablation
 ```
+
+[Original research notes in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/processed_results/peng_online_ablation/README.md)

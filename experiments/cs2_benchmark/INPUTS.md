@@ -1,10 +1,33 @@
-# CALCE CS2 · происхождение и проверка данных
+# CALCE CS2 | From Arbin exports to a scored charge
 
-В экспериментах использованы четыре призматические ячейки CS2 с катодом LiCoO₂ и номинальной ёмкостью 1,1 А·ч. В [описании CALCE](https://calce.umd.edu/battery-data) они относятся к CS2 Type 2. Заряд начинается при 0,5C, после достижения 4,2 В напряжение поддерживается до снижения тока ниже 0,05 А. Номинальный режим разряда составляет 1C до 2,7 В. Данные записаны на стенде Arbin. Четыре ячейки одного типа дают ограниченную проверку переноса между экземплярами в одном лабораторном режиме.
+The [CS2 benchmark](README.md) uses Type 2 cells CS2_35 through CS2_38, 1.1 Ah prismatic LiCoO₂ cells. The protocol charges at 0.5C to 4.2 V, holds voltage until current falls to 0.05 A and discharges at 1C to 2.7 V.
 
-## Получение таблиц
+## Source workbooks
 
-Из корня репозитория в чистом окружении Python 3.12 выполните
+The preparation script downloads about 159 MB from CALCE and verifies each archive's SHA-256 digest. If downloading separately, put the original files in `runs/cs2_raw`. Dates below use day.month.year.
+
+| Archive | Workbooks / sessions | Dates | Samples | Charges | Scored |
+|---|---:|---|---:|---:|---:|
+| [CS2_35.zip](https://web.calce.umd.edu/batteries/data/CS2_35.zip) | 25 / 24 | 16.08.2010–03.02.2011 | 260 931 | 886 | 880 |
+| [CS2_36.zip](https://web.calce.umd.edu/batteries/data/CS2_36.zip) | 26 / 26 | 16.08.2010–02.02.2011 | 269 656 | 976 | 970 |
+| [CS2_37.zip](https://web.calce.umd.edu/batteries/data/CS2_37.zip) | 27 / 27 | 16.08.2010–02.02.2011 | 290 998 | 1 043 | 1 036 |
+| [CS2_38.zip](https://web.calce.umd.edu/batteries/data/CS2_38.zip) | 28 / 27 | 16.08.2010–03.02.2011 | 297 743 | 1 032 | 1 025 |
+| **Total** | **106 / 104** | | **1 119 328** | **3 937** | **3 911** |
+
+## Session reconstruction
+
+1. Read 106 workbooks and remove duplicate sessions to obtain 104 distinct recording sessions. Keep records in acquisition order within a session.
+2. Use positive current in steps 2 and 4 and elapsed step time. Sum right-endpoint current times the increment of `Step_Time(s)`, then divide by 3,960 A·s. This gives charge input in units of nominal capacity.
+3. Build the target separately from negative current in step 7 and check completion at step 8. A future discharge may supply a retrospective label. Its signals cannot enter the charge features.
+4. Predict all 3,937 charges. Keep 16 charges without a discharge and 10 followed by an interrupted discharge in the observable history. Only 3,911 observations have a usable target.
+
+## Meter audit
+
+The calculated input differs from the charge counter by a mean absolute 1.367808 percentage points. For the discharge label the discrepancy is 0.000653 points. Constant-voltage sampling intervals can reach 1,180.89 seconds, so interpreting the charge integral as an exact capacity measurement would be misleading.
+
+For cell protocols see [He et al.](https://doi.org/10.1016/j.jpowsour.2011.08.040), [Xing et al.](https://doi.org/10.1016/j.microrel.2012.12.003) and [Williard et al.](https://doi.org/10.36001/ijphm.2013.v4i1.1437).
+
+## Run from the repository root
 
 ```bash
 python -m pip install -c constraints-replay.txt -e ".[test]" python-calamine==0.5.4
@@ -12,41 +35,10 @@ python -m experiments.cs2_benchmark.prepare --check-meters
 python -m pytest -q experiments/cs2_benchmark/test_prepare.py
 ```
 
-[Скрипт подготовки](prepare.py) скачивает около 159 МБ с сервера университета. Если доступ к серверу ограничен, скачайте ZIP по ссылкам в таблице и положите в `runs/cs2_raw` с исходными именами. При повторном запуске достаточно этих четырёх файлов. SHA-256 каждого архива проверяется до чтения. При несовпадении скрипт остановится. Контрольные суммы зафиксированы нами при получении данных. CALCE может обновлять содержимое по тем же адресам.
+## Files and provenance
 
-В `runs/cs2_data` появятся `calce_x.csv.gz` и `calce_y.csv`. Перед записью скрипт проверяет SHA-256 содержимого обеих таблиц после распаковки и приведения переводов строк к LF. Параметр `--reference ПУТЬ` дополнительно проверяет ранее полученную пару файлов в другом каталоге. При повторном скачивании и сборке на Windows оба файла совпали с таблицами исходного эксперимента побайтно, включая сжатый файл признаков. Параметр `--check-meters` запускает отдельную сверку со счётчиками стенда уже после сохранения таблиц. Без него таблицы будут теми же.
-
-## Что лежит в архивах
-
-| Архив | Книги XLSX / уникальные сеансы | Период по Date_Time | Отсчёты | Зарядки | С эталоном |
-|---|---:|---|---:|---:|---:|
-| [CS2_35.zip](https://web.calce.umd.edu/batteries/data/CS2_35.zip) | 25 / 24 | 16.08.2010–03.02.2011 | 260 931 | 886 | 880 |
-| [CS2_36.zip](https://web.calce.umd.edu/batteries/data/CS2_36.zip) | 26 / 26 | 16.08.2010–02.02.2011 | 269 656 | 976 | 970 |
-| [CS2_37.zip](https://web.calce.umd.edu/batteries/data/CS2_37.zip) | 27 / 27 | 16.08.2010–02.02.2011 | 290 998 | 1 043 | 1 036 |
-| [CS2_38.zip](https://web.calce.umd.edu/batteries/data/CS2_38.zip) | 28 / 27 | 16.08.2010–03.02.2011 | 297 743 | 1 032 | 1 025 |
-| **Всего** | **106 / 104** | | **1 119 328** | **3 937** | **3 911** |
-
-[Функция cs2](../charge_transfer/prepare.py) читает листы `Channel*`. В архивах CS2_35 и CS2_38 файлы с окончаниями `_2_10_11.xlsx` и `_2_4_11.xlsx` повторяют один сеанс каждой ячейки. Совпадают все строки по семи полям времени, номера этапа и цикла, тока и напряжения. Функция оставляет по одной копии. Сеансы упорядочены по первой временной отметке внутри книги. После объединения время внутри каждой ячейки не убывает. У 9 419 отсчётов метка даты и времени совпадает с предыдущей до секунды, но сами записи различаются. Их сохранили. Интервалы интегрирования вычисляются по `Step_Time(s)` внутри этапов.
-
-## Что было известно к моменту оценки
-
-[Функция calce](../charge_transfer/extract.py) нумерует записи в порядке появления пар «сеанс, Cycle_Index» внутри каждой ячейки. В новом сеансе счётчик циклов может начинаться заново. Ключ обеих таблиц — `cell, row`, где `row` начинается с нуля.
-
-* Вход по завершении зарядки включает измерения на этапах 2 и 4. В первой таблице 16 полей помимо ключа — принятый заряд `q` в долях номинала, начальные ток и напряжение, среднее напряжение с весами по приращениям заряда, длительность, индикатор наличия кривой, пять отсчётов напряжения, три оценки заряда выше порога напряжения и две длительности хвоста тока. Для `q` суммируются произведения положительной части тока в конце интервала на его длительность с делением на 3 960 А·с. В 50 размеченных наблюдениях этап 4 отсутствует. Для них доступен этап 2.
-* Эталон `target` равен интегралу разрядного тока с обратным знаком на этапе 7, делённому на те же 3 960 А·с. Проверено, что разряд начинается после окончания зарядки. Переход на этап 8 подтверждает завершение разряда. У 16 записей отсутствует разряд, у 10 запись заканчивается на этапе 7. Все 26 остаются в истории зарядок, ошибка для них не вычисляется. По значению ёмкости строки не исключаются, в том числе при SoH выше 100%.
-* Счётчики накопленной ёмкости и результаты будущего разряда в признаки не входят. При контрольном пересчёте из журналов удалили все этапы, кроме 2 и 4. Все 3 937 строк входной таблицы совпали по каждому полю без округления, таблица эталонов осталась пустой. [Тесты](test_prepare.py) дополнительно проверяют, что изменение разрядного тока или обрыв журнала после зарядки сохраняет признаки. Результат относится к оценке по завершённой зарядке. Для прогноза в её начале потребовались бы другие входы.
-
-## Точность интегрирования
-
-В каждой записи изменение накопленного счётчика разряда между концом этапов 6 и 7 сверили с `target`. Для `q` сравнили прирост счётчика заряда с конца этапа 1 до конца этапа 4 или 2, если этапа 4 нет. Расхождения выражены в процентных пунктах номинальной ёмкости.
-
-| Величина | Число сравнений | Среднее абсолютное расхождение | Максимум |
-|---|---:|---:|---:|
-| Принятый заряд q | 3 937 | 1,367808 | 1,992357 |
-| Отданный заряд target | 3 911 | 0,000653 | 0,002883 |
-
-На этапе 7 ток близок к постоянному, интервал между отсчётами достигает 31,22 с. На этапе 4 ток снижается, отдельные интервалы достигают 1 180,89 с. Интегрирование по значению в конце такого интервала может занижать принятый заряд. Для сопоставимости способ расчёта сохранили. Счётчики и ток получены на одном стенде, поэтому сверка подтверждает согласованность расчёта с журналом, но не определяет абсолютную точность измерений.
-
-## Источники и использование
-
-CALCE предоставляет открытый доступ к измерениям. На страницах набора не указана отдельная лицензия на распространение самих ZIP. В репозитории хранятся ссылки, код и контрольные суммы. Для публикации [архив CALCE](https://web.calce.umd.edu/batteries/data/) просит сослаться на базу и как минимум три работы. В разделе CS2 указаны [He и др., 2011](https://doi.org/10.1016/j.jpowsour.2011.08.040), [Xing и др., 2013](https://doi.org/10.1016/j.microrel.2012.12.003) и [Williard и др., 2013](https://papers.phmsociety.org/index.php/ijphm/article/view/1437). Эти ссылки описывают источник данных. Протокол расчёта метрик команды приведён отдельно.
+- [`prepare.py`](prepare.py)
+- [`../charge_transfer/prepare.py`](../charge_transfer/prepare.py)
+- [`../charge_transfer/extract.py`](../charge_transfer/extract.py)
+- [`test_prepare.py`](test_prepare.py)
+- [Detailed original in Russian](https://github.com/chessenjoyer/ReCharge/blob/0baa3b1e9081daaa4741626c47b16d2bb805ec96/experiments/cs2_benchmark/INPUTS.md)

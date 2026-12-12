@@ -56,7 +56,7 @@ def precision(row, metric):
 
 
 def decimal(value, digits):
-    return f"{value:.{digits}f}".replace(".", ",")
+    return f"{value:.{digits}f}"
 
 
 def tests(row, methods):
@@ -84,7 +84,7 @@ def tests(row, methods):
     if all(pd.isna(row.get(column)) for column in METRICS.values()):
         pairs[0] = "—"
     elif not any(eligible(row, metric) for metric in METRICS):
-        pairs[0] += " (справочно)"
+        pairs[0] += " (reference only)"
     return pairs
 
 
@@ -113,9 +113,66 @@ def wins(groups, method):
             round(float(r[f"{method}_{metric}"]), precision(r, metric)) <
             round(float(r[column]), precision(r, metric)), axis=1)
     if masks["rmse"].equals(masks["mape"]) and masks["rmse"].any():
-        return f"{int((better['rmse'] & better['mape']).sum())}/{int(masks['rmse'].sum())} · обе"
+        return f"{int((better['rmse'] & better['mape']).sum())}/{int(masks['rmse'].sum())} · both"
     details = [f"{int(better[k].sum())}/{int(masks[k].sum())} · {k.upper()}" for k in METRICS if masks[k].any()]
     return "<br>".join(details) or "—"
+
+
+# Archived CSV metadata stays unchanged for reproducibility.
+_SOURCE_LABELS = {
+    "Таблица 10": "Table 10",
+    "Таблица 2": "Table 2",
+    "Страница статьи": "Article",
+    "Рис. 5": "Figure 5",
+    "Приложение, табл. S4": "Supplementary Table S4",
+    "Аннотация": "Abstract",
+}
+_SCOPE_NOTES = {
+    "В каждой группе берём наименьшую": (
+        "Each group uses the lowest reported test RMSE in Table 10, multiplied by 100 to give SoH "
+        "percentage points. ReCharge calculates the mean across groups. The paper omits validation scores "
+        "and MAPE here."
+    ),
+    "Для десяти групп архивные прогнозы": (
+        "The original Wang predictions reproduce ten groups to the reported precision with the original "
+        "segmentation and MAPE denominator."
+    ),
+    "Опубликован режим offline. В этой": (
+        "The paper reports offline scores. This online comparison uses matched cycles and standard MAPE."
+    ),
+    "MIT: в таблице 2 напечатано": (
+        "For MIT, Table 2 reports 0.74 / 0.65. The 23 rows of Table S6 yield 0.751 / 0.667, which the "
+        "archived predictions support. The Table 2 result is for reference only."
+    ),
+    "Точные абсолютные значения для четырёх": (
+        "Figures 5 and S1 do not give exact absolute scores for these four groups. The abstract reports a "
+        "relative MAPE reduction."
+    ),
+    "В S4 признаки получены из": (
+        "Table S4 uses the current charge. Estimates before charging use the preceding record and omit "
+        "the first cycle."
+    ),
+    "Таблица S4 относится к исходному": (
+        "Online normalization and feature selection differ from the original protocol in Table S4."
+    ),
+    "В S4 усреднены ошибки десяти": (
+        "Table S4 averages ten runs' errors. This comparison scores the mean prediction of ten networks."
+    ),
+    "В таблице S4 приведено среднее": (
+        "Table S4 averages ten runs' errors for the test cells in Table S1."
+    ),
+    "Общий результат, напечатанный в S4:": (
+        "Table S4 reports the mean across eight datasets."
+    ),
+    "В доступной журнальной версии абсолютные": (
+        "We could not verify absolute RMSE and MAPE for these groups in the journal article. The archival "
+        "analysis covers Table 7.1 of the authors' repository."
+    ),
+    "MAPE 0,87% опубликована как общий": (
+        "The abstract reports 0.87% MAPE across test cells and no overall RMSE. The ReCharge summary "
+        "gives each of eleven groups equal weight."
+    ),
+}
 
 
 def sources(data):
@@ -127,8 +184,10 @@ def sources(data):
     for row in references.drop_duplicates().itertuples(index=False):
         title, url, scope = row
         note = str(scope) if pd.notna(scope) else ""
+        note = _SCOPE_NOTES.get(" ".join(note.split()[:5]), note)
+        title = _SOURCE_LABELS.get(title, title)
         if pd.notna(url):
-            note += f" [{title if pd.notna(title) else 'Источник'}]({url})"
+            note += f" [{title if pd.notna(title) else 'Source'}]({url})"
         if note.strip():
             notes.append(note.strip())
-    return " ".join(notes) or "Для этого разбиения опубликованный результат не подтверждён."
+    return " ".join(notes) or "No published score could be verified for this split."
